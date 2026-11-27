@@ -1,0 +1,14 @@
+services:
+  app:
+    build: .
+    ports:
+      - "${HSP_PORT:-8740}:8740"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - hsp-data:/data
+    restart: unless-stopped
+
+volumes:
+  hsp-data:

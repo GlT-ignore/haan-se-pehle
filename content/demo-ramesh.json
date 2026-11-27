@@ -1,0 +1,17 @@
+{
+  "patient": { "name": "Ramesh Kumar", "age": 58 },
+  "procedureId": "gallbladder",
+  "language": "hi",
+  "turns": [
+    {
+      "partId": "risks",
+      "tryNo": 1,
+      "transcript": "bleeding aur infection ho sakta hai. kitne din ki chhutti leni padegi"
+    },
+    {
+      "partId": "risks",
+      "tryNo": 2,
+      "transcript": "pitt leak ho sakta hai aur bada chira lag sakta hai"
+    }
+  ]
+}
