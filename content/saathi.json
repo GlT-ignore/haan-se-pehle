@@ -1,0 +1,47 @@
+{
+  "intro": {
+    "hi": "नमस्ते, मैं साथी हूँ, अस्पताल की AI आवाज़। मैं कोई इंसान नहीं हूँ। मैं आपको आपका ऑपरेशन समझाऊँगा, फिर आपसे अपने शब्दों में बताने को कहूँगा।",
+    "en": "Namaste, I am Saathi, the hospital's AI voice. I am not a person. I will explain your operation, then ask you to tell it back in your own words.",
+    "audio": "saathi-intro"
+  },
+  "recordAsk": {
+    "hi": "आपका जवाब समझने के लिए आपकी आवाज़ को लिखा जाता है। क्या मैं आपकी आवाज़ की रिकॉर्डिंग रख सकता हूँ? हाँ या नहीं बोलिए। अगर आप नहीं कहें, तो आवाज़ रखी नहीं जाएगी।",
+    "en": "To understand your answer, your voice is turned into text. May I keep a recording of your voice? Say yes or no. If you say no, the audio is not stored.",
+    "audio": "saathi-record-ask"
+  },
+  "sorry": {
+    "hi": "माफ़ कीजिए, मैं ठीक से सुन नहीं पाया। कृपया फ़ोन के पास आकर फिर से बोलिए।",
+    "en": "Sorry, I could not hear that. Please come closer to the phone and say it again.",
+    "audio": "saathi-sorry"
+  },
+  "readbackPrefix": {
+    "hi": "मैंने सुना:",
+    "en": "Here is what I heard:",
+    "audio": "saathi-readback-prefix"
+  },
+  "readbackSuffix": {
+    "hi": "सही है?",
+    "en": "Is that right?",
+    "audio": "saathi-readback-suffix"
+  },
+  "thinking": {
+    "hi": "एक पल।",
+    "en": "One moment.",
+    "audio": "saathi-thinking"
+  },
+  "questionSaved": {
+    "hi": "यह अच्छा सवाल है। मैं इसे आपके सर्जन के लिए सेव कर रहा हूँ, वे आपसे इस पर बात करेंगे।",
+    "en": "That is a good question. I am saving it for your surgeon, who will talk it through with you.",
+    "audio": "saathi-question-saved"
+  },
+  "toDiscuss": {
+    "hi": "कोई बात नहीं। आपके सर्जन आपसे इस पर बात करेंगे।",
+    "en": "That is fine. Your surgeon will talk this through with you.",
+    "audio": "saathi-to-discuss"
+  },
+  "end": {
+    "hi": "धन्यवाद। आपके जवाब सर्जन तक पहुँच गए हैं।",
+    "en": "Thank you. Your answers have reached your surgeon.",
+    "audio": "saathi-end"
+  }
+}

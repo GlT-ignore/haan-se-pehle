@@ -1,0 +1,59 @@
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ["r2-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.13.1
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: No .env in the checkout
+        run: test ! -f .env
+      - run: docker compose up -d --build --wait
+      - run: curl -fsS http://localhost:8740/api/health
+      - run: curl -fsS http://localhost:8740/ | grep -q 'id="root"'
+      - run: curl -fsS http://localhost:8740/api/config | grep -q '"stt":"keyless"'
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down -v
+
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.13.1
+      - run: node scripts/guard.ts --tree
+      - if: github.event_name == 'pull_request'
+        run: git log --format='%an <%ae>%n%B' ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }} | node scripts/guard.ts --commits

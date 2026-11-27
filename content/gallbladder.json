@@ -1,0 +1,272 @@
+{
+  "id": "gallbladder",
+  "title": {
+    "hi": "पित्त की थैली निकालने का ऑपरेशन (दूरबीन से)",
+    "en": "Laparoscopic gallbladder removal"
+  },
+  "parts": [
+    {
+      "id": "about",
+      "title": { "hi": "ऑपरेशन क्या है", "en": "What the operation is" },
+      "lines": [
+        {
+          "id": "about-l1",
+          "hi": "TODO: Hindi text for this part, to be written and reviewed by the hospital.",
+          "en": "TODO: English text for this part, to be written and reviewed by the hospital.",
+          "audio": "about-l1"
+        }
+      ],
+      "ask": {
+        "hi": "TODO: Hindi ask line for this part.",
+        "en": "TODO: English ask line for this part.",
+        "audio": "about-ask"
+      },
+      "points": [],
+      "review": "needs hospital review"
+    },
+    {
+      "id": "risks",
+      "title": { "hi": "मुख्य खतरे", "en": "Main risks" },
+      "lines": [
+        {
+          "id": "risks-l1",
+          "hi": "हर ऑपरेशन में कुछ खतरे होते हैं।",
+          "en": "Every operation has some risks.",
+          "audio": "risks-l1"
+        },
+        {
+          "id": "risks-l2",
+          "hi": "ऑपरेशन के दौरान या बाद में खून बह सकता है।",
+          "en": "There may be bleeding during or after the operation.",
+          "audio": "risks-l2"
+        },
+        {
+          "id": "risks-l3",
+          "hi": "छोटे चीरों में या पेट के अंदर इन्फेक्शन हो सकता है।",
+          "en": "The small cuts, or the inside of the belly, can get an infection.",
+          "audio": "risks-l3"
+        },
+        {
+          "id": "risks-l4",
+          "hi": "बहुत कम मामलों में, पित्त की थैली वाली जगह से पित्त रिस सकता है।",
+          "en": "Rarely, bile can leak from where the gallbladder was.",
+          "audio": "risks-l4"
+        },
+        {
+          "id": "risks-l5",
+          "hi": "कभी-कभी सर्जन को ऑपरेशन सुरक्षित रूप से पूरा करने के लिए बड़ा खुला चीरा लगाना पड़ सकता है।",
+          "en": "Sometimes the surgeon may need to switch to a larger open cut to finish safely.",
+          "audio": "risks-l5"
+        }
+      ],
+      "ask": {
+        "hi": "अब अपने शब्दों में बताइए: इस ऑपरेशन के मुख्य खतरे क्या हैं?",
+        "en": "Now tell me in your own words: what are the main risks?",
+        "audio": "risks-ask"
+      },
+      "points": [
+        {
+          "id": "bleeding",
+          "label": { "hi": "खून बहना", "en": "bleeding" },
+          "words": [
+            "bleed*",
+            "bled",
+            "blood",
+            "hemorrhag*",
+            "haemorrhag*",
+            "खून",
+            "रक्त",
+            "रक्तस्राव",
+            "ब्लीडिंग",
+            "ब्लड",
+            "khoon",
+            "khun"
+          ],
+          "exclude": [
+            "blood test*",
+            "blood pressure",
+            "blood sugar",
+            "blood group",
+            "blood report*",
+            "blood sample*",
+            "blood check*",
+            "blood thinner*",
+            "blood thinning",
+            "blood transfusion*",
+            "blood patla*",
+            "blood ki kami",
+            "blood donat*",
+            "blood ka test*",
+            "blood ki test*",
+            "blood ke test*",
+            "blood ka sample*",
+            "blood ki sample*",
+            "blood ke sample*",
+            "blood ka report*",
+            "blood ki report*",
+            "blood ki jaanch",
+            "blood ki janch",
+            "khoon ka test*",
+            "khoon ki test*",
+            "khoon ke test*",
+            "khoon ka report*",
+            "khoon ki report*",
+            "khoon ki jaanch",
+            "khoon ki janch",
+            "khoon jaanch*",
+            "khoon patla*",
+            "khoon ki kami",
+            "khoon chadha*",
+            "खून का टेस्ट",
+            "खून की टेस्ट",
+            "खून के टेस्ट",
+            "खून की जांच",
+            "खून की जाँच",
+            "खून पतला*",
+            "खून की कमी",
+            "खून चढ़ा*",
+            "रक्त की जांच",
+            "रक्त की जाँच",
+            "रक्त जांच",
+            "रक्त परीक्षण",
+            "रक्त चाप",
+            "ब्लड टेस्ट*",
+            "ब्लड प्रेशर",
+            "ब्लड शुगर",
+            "ब्लड ग्रुप",
+            "ब्लड रिपोर्ट*",
+            "ब्लड सैंपल*",
+            "ब्लड पतला*",
+            "ब्लड की कमी"
+          ],
+          "reexplain": {
+            "hi": "ऑपरेशन के दौरान या बाद में खून बह सकता है। टीम इस पर ध्यान रखती है।",
+            "en": "Some bleeding can happen during or after the operation. The team watches for it closely.",
+            "audio": "risks-bleeding-re"
+          }
+        },
+        {
+          "id": "infection",
+          "label": { "hi": "इन्फेक्शन", "en": "infection" },
+          "words": [
+            "infect*",
+            "इन्फेक्शन",
+            "इंफेक्शन",
+            "इनफेक्शन",
+            "संक्रमण",
+            "संक्रमित",
+            "sankraman",
+            "sankramit",
+            "septic",
+            "सेप्टिक",
+            "pus",
+            "पस",
+            "मवाद"
+          ],
+          "reexplain": {
+            "hi": "छोटे चीरों में या पेट के अंदर इन्फेक्शन हो सकता है। आमतौर पर इसका इलाज दवा से होता है।",
+            "en": "The small cuts or the inside of the belly can get infected. This is usually treated with medicine.",
+            "audio": "risks-infection-re"
+          }
+        },
+        {
+          "id": "bile_leak",
+          "label": { "hi": "पित्त का रिसना", "en": "a bile leak" },
+          "words": [
+            "bile",
+            "बाइल",
+            "पित्त",
+            "pitt",
+            "leak*",
+            "ris",
+            "रिस",
+            "रिसना",
+            "रिसने",
+            "रिसता",
+            "रिसती",
+            "रिसाव",
+            "risaav",
+            "risav"
+          ],
+          "exclude": [
+            "पित्त की थैली",
+            "पित्त की थैलि",
+            "पित्त का थैली",
+            "पित्त के थैली",
+            "पित्त थैली",
+            "पित्त की पथरी",
+            "पित्त में पथरी",
+            "पित्त की नली",
+            "पित्त नली",
+            "pitt ki thaili",
+            "pitt ki theli",
+            "pitt thaili",
+            "pitt ki pathri",
+            "pitt mein pathri",
+            "pitt ki nali",
+            "bile duct"
+          ],
+          "reexplain": {
+            "hi": "पित्त पाचन का रस है। बहुत कम मामलों में थैली निकालने के बाद यह अंदर रिस सकता है, और इसके लिए दूसरी प्रक्रिया की ज़रूरत पड़ सकती है।",
+            "en": "Bile is a digestive juice. Rarely, it can leak inside after the gallbladder is removed, and this may need another procedure.",
+            "audio": "risks-bile-leak-re"
+          }
+        },
+        {
+          "id": "open_cut",
+          "label": { "hi": "बड़ा खुला चीरा", "en": "a larger open cut" },
+          "words": [
+            "open cut",
+            "open surgery",
+            "open operation",
+            "open me up",
+            "larger cut*",
+            "bigger cut*",
+            "big cut*",
+            "larger incision*",
+            "bigger incision*",
+            "बड़ा चीरा",
+            "बड़े चीरे",
+            "खुला चीरा",
+            "खुला ऑपरेशन",
+            "ओपन सर्जरी",
+            "बड़ा कट",
+            "पेट खोल*",
+            "bada chira",
+            "bada cheera",
+            "bada cut",
+            "bade chire",
+            "khula chira",
+            "khula cheera",
+            "pet khol*"
+          ],
+          "reexplain": {
+            "hi": "कभी-कभी छोटे छेद वाला तरीका असुरक्षित हो जाता है, और सर्जन ऑपरेशन पूरा करने के लिए एक बड़ा चीरा लगाते हैं।",
+            "en": "Sometimes the keyhole method becomes unsafe, and the surgeon makes one larger cut to finish the operation.",
+            "audio": "risks-open-cut-re"
+          }
+        }
+      ],
+      "review": "needs hospital review"
+    },
+    {
+      "id": "recovery",
+      "title": { "hi": "ऑपरेशन के बाद", "en": "After the operation" },
+      "lines": [
+        {
+          "id": "recovery-l1",
+          "hi": "TODO: Hindi text for this part, to be written and reviewed by the hospital.",
+          "en": "TODO: English text for this part, to be written and reviewed by the hospital.",
+          "audio": "recovery-l1"
+        }
+      ],
+      "ask": {
+        "hi": "TODO: Hindi ask line for this part.",
+        "en": "TODO: English ask line for this part.",
+        "audio": "recovery-ask"
+      },
+      "points": [],
+      "review": "needs hospital review"
+    }
+  ]
+}
