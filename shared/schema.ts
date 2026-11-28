@@ -24,7 +24,7 @@ const PartSchema = z.object({
   title: Text,
   lines: z.array(SpokenText.extend({ id: z.string().min(1) })).min(1),
   ask: SpokenText,
-  points: z.array(PointSchema),
+  points: z.array(PointSchema).min(1),
   review: z.enum(["needs hospital review", "reviewed"]),
 });
 
@@ -44,6 +44,7 @@ export const SaathiSchema = z.object({
   readbackSuffix: SpokenText,
   thinking: SpokenText,
   questionSaved: SpokenText,
+  partDone: SpokenText,
   toDiscuss: SpokenText,
   end: SpokenText,
 });
@@ -81,6 +82,56 @@ export const StartBody = z.object({
 });
 export const ConsentBody = z.object({ recordOk: z.boolean() });
 
+// Typed words, or words the browser heard when no Sarvam key is set.
+export const SpokenBody = z.object({
+  text: z.string().trim().max(2000),
+  source: z.enum(["typed", "browser"]),
+});
+export type AnswerSource = "voice" | z.infer<typeof SpokenBody>["source"];
+
+export const ConfirmBody = z.union([
+  z.object({ right: z.boolean() }),
+  SpokenBody,
+]);
+
+export const HeardSchema = z.discriminatedUnion("heard", [
+  z.object({ heard: z.literal(false) }),
+  z.object({
+    heard: z.literal(true),
+    id: z.number().int(),
+    transcript: z.string(),
+    readback: z.boolean(),
+  }),
+]);
+
+const OutcomeQuestion = z.object({
+  text: z.string().min(1),
+  topic: z.string().min(1).optional(),
+});
+// Two replies share understood: true, which a discriminated union cannot key on.
+export const ConfirmedSchema = z.union([
+  z.object({ understood: z.literal(false) }),
+  z.object({
+    understood: z.literal(true),
+    right: z.literal(false),
+    typing: z.boolean(),
+  }),
+  z.object({
+    understood: z.literal(true),
+    right: z.literal(true),
+    tryNo: z.number().int().min(1),
+    covered: z.array(z.string()),
+    missed: z.array(z.string()),
+    questions: z.array(OutcomeQuestion),
+    done: z.boolean(),
+  }),
+]);
+
+export const ConsentHeardSchema = z.discriminatedUnion("understood", [
+  z.object({ understood: z.literal(false) }),
+  z.object({ understood: z.literal(true), recordOk: z.boolean() }),
+]);
+
 export const PatientViewSchema = z.object({
   session: z.object({
     id: z.string().min(1),
@@ -117,6 +168,9 @@ export type Voice = z.infer<typeof VoiceSchema>;
 export type Mode = z.infer<typeof ModeSchema>;
 export type Config = z.infer<typeof ConfigSchema>;
 export type CreatedSession = z.infer<typeof CreatedSessionSchema>;
+export type Heard = z.infer<typeof HeardSchema>;
+export type Confirmed = z.infer<typeof ConfirmedSchema>;
+export type ConsentHeard = z.infer<typeof ConsentHeardSchema>;
 
 export function forVoice<T extends { hi: string; hiMale?: string }>(
   text: T,

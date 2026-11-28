@@ -4,11 +4,10 @@ import { card } from "./styles.ts";
 
 const text = copy.patient;
 
-export type Row = {
-  id: string;
-  line: Tri;
-  seconds: number;
-};
+// A patient's own words are shown once, as heard, never translated.
+export type Row =
+  | { id: string; who: "saathi"; line: Tri; seconds: number }
+  | { id: string; who: "you"; words: string; seconds: number };
 
 function clock(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -34,20 +33,33 @@ export function Conversation({
       </h2>
       <ol className="flex flex-col gap-1">
         {rows.map((row) => (
-          <li key={row.id} className="flex flex-col gap-1 px-5 py-3.5">
+          <li
+            key={row.id}
+            className={`flex flex-col gap-1 rounded-2xl px-5 py-3.5 ${row.who === "you" ? "bg-ramesh-tint" : ""}`}
+          >
             <p className="flex gap-2">
-              <span className="font-semibold text-saathi">
-                {pair(text.saathi, language)}
+              <span
+                className={`font-semibold ${row.who === "you" ? "text-ramesh" : "text-saathi"}`}
+              >
+                {pair(row.who === "you" ? text.you : text.saathi, language)}
               </span>
               <span className="text-ink-3">{clock(row.seconds)}</span>
             </p>
-            <p lang={language} className="text-body">
-              {row.line[language]}
-            </p>
-            {language !== "en" && (
-              <p lang="en" className="text-lg text-ink-2">
-                {row.line.en}
+            {row.who === "you" ? (
+              <p lang={language} className="text-body break-words">
+                {row.words}
               </p>
+            ) : (
+              <>
+                <p lang={language} className="text-body">
+                  {row.line[language]}
+                </p>
+                {language !== "en" && (
+                  <p lang="en" className="text-lg text-ink-2">
+                    {row.line.en}
+                  </p>
+                )}
+              </>
             )}
           </li>
         ))}

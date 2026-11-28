@@ -18,7 +18,8 @@ export type PlayerStatus = (typeof PlayerStatus)[keyof typeof PlayerStatus];
 
 const SLOW_RATE = 0.85;
 
-export type ScriptLine = SpokenLine & { id: string };
+// src overrides the clip path for audio made per answer, such as the read-back of the patient's words.
+export type ScriptLine = SpokenLine & { id: string; src?: string };
 export type Speech = { language: Language; voice: Voice };
 
 // The first play() runs inside the Start tap, so phones let the same <audio> element play every later clip.
@@ -28,6 +29,7 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
   const speech = useRef<Speech>(undefined);
   const retried = useRef(false);
   const stopped = useRef(false);
+  const afterEnd = useRef<() => void>(undefined);
   const [lines, setLines] = useState<ScriptLine[]>([]);
   const [index, setIndex] = useState(0);
   const [status, setStatus] = useState<PlayerStatus>(PlayerStatus.idle);
@@ -53,12 +55,14 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
     setLines(script);
     setIndex(at);
     setStatus(PlayerStatus.loading);
-    element.src = [
-      "/audio",
-      speech.current.voice,
-      speech.current.language,
-      `${line.audio}.mp3`,
-    ].join("/");
+    element.src =
+      line.src ??
+      [
+        "/audio",
+        speech.current.voice,
+        speech.current.language,
+        `${line.audio}.mp3`,
+      ].join("/");
     element.defaultPlaybackRate = slow ? SLOW_RATE : 1;
     element.playbackRate = element.defaultPlaybackRate;
     onLine(line);
@@ -78,15 +82,24 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
       setStatus(PlayerStatus.paused);
     },
     onEnded: () => {
-      if (index + 1 < lines.length) load(lines, index + 1);
-      else setStatus(PlayerStatus.done);
+      if (index + 1 < lines.length) {
+        load(lines, index + 1);
+        return;
+      }
+      setStatus(PlayerStatus.done);
+      const next = afterEnd.current;
+      afterEnd.current = undefined;
+      next?.();
     },
     onError: () => {
       const current = audio.current;
       // pause() leaves the src loading, so a late error must not retry a clip the patient stopped.
       if (!current || stopped.current) return;
       if (retried.current) {
-        console.error(`Clip ${current.src} did not load after a retry`);
+        // The src of a read-back holds the patient link token, so the line id is logged instead.
+        console.error(
+          `Clip for line ${lines[index]?.id} did not load after a retry`,
+        );
         setStatus(PlayerStatus.error);
         return;
       }
@@ -103,8 +116,15 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
     status,
     speaking,
     slow,
-    start: (script: ScriptLine[], at: number, next: Speech) => {
+    // after runs once, when the last line ends on its own; stop() and a new start() drop it.
+    start: (
+      script: ScriptLine[],
+      at: number,
+      next: Speech,
+      after?: () => void,
+    ) => {
       speech.current = next;
+      afterEnd.current = after;
       load(
         script.map((line) => forVoice(line, next.voice)),
         at,
@@ -128,6 +148,7 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
       audio.current.playbackRate = audio.current.defaultPlaybackRate;
     },
     stop: () => {
+      afterEnd.current = undefined;
       stopped.current = true;
       audio.current?.pause();
       setStatus(PlayerStatus.done);

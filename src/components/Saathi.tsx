@@ -20,23 +20,51 @@ export const SpeakerState = {
   ready: "ready",
   speaking: "speaking",
   error: "error",
+  listening: "listening",
+  typing: "typing",
+  checking: "checking",
+  readingBack: "readingBack",
+  again: "again",
 } as const;
 export type SpeakerState = (typeof SpeakerState)[keyof typeof SpeakerState];
 
-const STATE_TEXT = {
+const STATE_TEXT: Record<SpeakerState, Tri & { hiMale?: string }> = {
   ready: text.ready,
   speaking: text.speaking,
   error: text.voiceMissing,
+  listening: text.listening,
+  typing: text.typing,
+  checking: text.checking,
+  readingBack: text.readingBack,
+  again: text.explainingAgain,
 };
 
+const patientTurn = (state: SpeakerState) =>
+  state === SpeakerState.listening || state === SpeakerState.typing;
+
+const MOVING = new Set<SpeakerState>([
+  SpeakerState.speaking,
+  SpeakerState.listening,
+  SpeakerState.readingBack,
+  SpeakerState.again,
+]);
+
 // The meter is drawn, not measured: routing the clip through Web Audio to measure it can mute it on an iPhone in silent mode.
-function Meter({ bars, className }: { bars: number[]; className: string }) {
+function Meter({
+  bars,
+  className,
+  patient,
+}: {
+  bars: number[];
+  className: string;
+  patient: boolean;
+}) {
   return (
     <span aria-hidden="true" className={className}>
       {bars.map((height, index) => (
         <span
           key={index}
-          className="w-[3px] shrink-0 animate-meter rounded-full bg-saathi motion-reduce:animate-none"
+          className={`w-[3px] shrink-0 animate-meter rounded-full motion-reduce:animate-none ${patient ? "bg-ramesh" : "bg-saathi"}`}
           style={{ height, animationDelay: `${(index % 7) * -0.16}s` }}
         />
       ))}
@@ -47,13 +75,15 @@ function Meter({ bars, className }: { bars: number[]; className: string }) {
 function Avatar({
   language,
   welcome,
+  patient = false,
 }: {
   language: Language;
   welcome: boolean;
+  patient?: boolean;
 }) {
   const initial = (
     <span className="pt-0.5 font-semibold text-surface">
-      {text.initial[language]}
+      {(patient ? text.youInitial : text.initial)[language]}
     </span>
   );
   if (welcome)
@@ -68,9 +98,11 @@ function Avatar({
   return (
     <span
       aria-hidden="true"
-      className="grid size-[54px] shrink-0 place-items-center rounded-full border-3 border-saathi/28 lg:size-[62px]"
+      className={`grid size-[54px] shrink-0 place-items-center rounded-full border-3 lg:size-[62px] ${patient ? "border-ramesh/28" : "border-saathi/28"}`}
     >
-      <span className="grid size-10 place-items-center rounded-full bg-saathi lg:size-12">
+      <span
+        className={`grid size-10 place-items-center rounded-full lg:size-12 ${patient ? "bg-ramesh" : "bg-saathi"}`}
+      >
         {initial}
       </span>
     </span>
@@ -99,6 +131,27 @@ function Who({ language, split }: { language: Language; split: boolean }) {
   );
 }
 
+function YouListening({
+  language,
+  voice,
+  note,
+}: {
+  language: Language;
+  voice: Voice;
+  note: Tri | undefined;
+}) {
+  return (
+    <span className="min-w-0">
+      <span className="block font-semibold text-ramesh">
+        {pair(text.you, language)}
+      </span>
+      <span className="block text-ink-2">
+        {pair(note ?? forVoice(text.listeningTo, voice), language)}
+      </span>
+    </span>
+  );
+}
+
 function StateWord({
   language,
   voice,
@@ -109,7 +162,10 @@ function StateWord({
   state: SpeakerState;
 }) {
   return (
-    <p role="status" className="font-semibold text-saathi">
+    <p
+      role="status"
+      className={`font-semibold ${patientTurn(state) ? "text-ramesh" : "text-saathi"}`}
+    >
       {pair(forVoice(STATE_TEXT[state], voice), language)}
     </p>
   );
@@ -133,30 +189,40 @@ export function SpeakerCard({
   language,
   voice,
   state,
+  note,
   children,
 }: {
   language: Language;
   voice: Voice;
   state: SpeakerState;
+  note?: Tri;
   children: ReactNode;
 }) {
-  const speaking = state === SpeakerState.speaking;
+  const patient = patientTurn(state);
   return (
     <section className="rounded-[28px] bg-bezel p-1.5 shadow-speaker lg:rounded-[30px]">
       <div className="overflow-hidden rounded-3xl bg-surface">
-        <div className="flex min-h-36 flex-col justify-center gap-3 bg-linear-to-r from-saathi-deep to-saathi-pale py-3.5 pr-4 pl-3.5 lg:min-h-[98px] lg:flex-row lg:items-center lg:gap-5 lg:py-[18px] lg:pr-7 lg:pl-5">
+        <div
+          className={`flex min-h-36 flex-col justify-center gap-3 bg-linear-to-r py-3.5 pr-4 pl-3.5 lg:min-h-[98px] lg:flex-row lg:items-center lg:gap-5 lg:py-[18px] lg:pr-7 lg:pl-5 ${patient ? "from-ramesh-deep to-ramesh-pale" : "from-saathi-deep to-saathi-pale"}`}
+        >
           <div className="flex items-center gap-3 lg:contents">
-            <Avatar language={language} welcome={false} />
-            <Who language={language} split />
+            <Avatar language={language} welcome={false} patient={patient} />
+            {patient ? (
+              <YouListening language={language} voice={voice} note={note} />
+            ) : (
+              <Who language={language} split />
+            )}
           </div>
-          {speaking ? (
+          {MOVING.has(state) ? (
             <>
               <Meter
                 bars={PHONE_BARS}
+                patient={patient}
                 className="flex h-8 items-center justify-center gap-[3.4px] overflow-hidden lg:hidden"
               />
               <Meter
                 bars={LAPTOP_BARS}
+                patient={patient}
                 className="hidden h-[41px] min-w-0 flex-1 items-center justify-center gap-1 overflow-hidden lg:flex"
               />
             </>
@@ -177,12 +243,14 @@ export function SpokenLine({
   language,
   voice,
   line,
+  words,
   state,
   art,
 }: {
   language: Language;
   voice: Voice;
   line: Tri;
+  words?: string;
   state: SpeakerState;
   art: string | undefined;
 }) {
@@ -198,16 +266,25 @@ export function SpokenLine({
           <StateWord language={language} voice={voice} state={state} />
           {tile}
         </div>
-        <p
-          lang={language}
-          className="text-spoken-sm font-medium lg:text-spoken"
-        >
-          {line[language]}
-        </p>
-        {language !== "en" && (
+        {words !== undefined ? (
+          <p
+            lang={language}
+            className="text-spoken-sm font-medium break-words lg:text-spoken"
+          >
+            {words}
+          </p>
+        ) : (
+          <p
+            lang={language}
+            className="text-spoken-sm font-medium break-words lg:text-spoken"
+          >
+            {line[language]}
+          </p>
+        )}
+        {words === undefined && language !== "en" && (
           <p
             lang="en"
-            className="text-xl leading-7 text-ink-2 lg:text-spoken-en"
+            className="text-xl leading-7 break-words text-ink-2 lg:text-spoken-en"
           >
             {line.en}
           </p>

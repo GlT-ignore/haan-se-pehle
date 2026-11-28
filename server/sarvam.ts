@@ -13,8 +13,7 @@ export type SttResult =
   | { kind: "ok"; transcript: string; languageCode: string | undefined };
 export type TtsResult =
   Keyless | Failed | { kind: "ok"; audio: Buffer; mimeType: "audio/mpeg" };
-export type CheckResult =
-  Keyless | Failed | { kind: "ok"; covered: string[]; questions: string[] };
+export type CheckResult = Keyless | Failed | { kind: "ok"; covered: string[] };
 
 function apiKey(): string | undefined {
   return process.env.SARVAM_API_KEY?.trim() || undefined;
@@ -80,14 +79,19 @@ const SttResponse = z.object({
   language_code: z.string().nullish(),
 });
 
-export async function stt(audio: Blob, filename: string): Promise<SttResult> {
+// The session language is sent, not "unknown": codemix still keeps English words, and Telugu needs te-IN.
+export async function stt(
+  audio: Blob,
+  filename: string,
+  language: Language,
+): Promise<SttResult> {
   const key = apiKey();
   if (!key) return { kind: "keyless" };
   const form = new FormData();
   form.append("file", audio, filename);
   form.append("model", "saaras:v4");
   form.append("mode", "codemix");
-  form.append("language_code", "unknown");
+  form.append("language_code", `${language}-IN`);
   const res = await post("/speech-to-text", key, form);
   if (res.kind === "error") return res;
   const parsed = SttResponse.safeParse(res.json);
@@ -131,17 +135,15 @@ const ChatResponse = z.object({
     .array(z.object({ message: z.object({ content: z.string() }) }))
     .min(1),
 });
-const CheckOutput = z.object({
-  covered: z.array(z.string()),
-  questions: z.array(z.string()),
-});
+const CheckOutput = z.object({ covered: z.array(z.string()) });
 
+// Questions come from the patient's own sentences (shared/matcher.ts): asked for them, the model once invented
+// "keyhole क्या है?" for an answer with no question in it.
 const CHECK_INSTRUCTIONS =
   "You check a patient's teach-back of one part of a surgery explanation. " +
-  "Given the key points and the patient's words (Hindi, English or mixed), list the ids of the points the patient stated in their own words. " +
+  "Given the key points and the patient's words (Hindi, Telugu, English or mixed), list the ids of the points the patient stated in their own words. " +
   "List only points the patient said can happen. A point the patient denies or says will not happen (for example 'infection nahi hoga' or 'no bleeding') is not stated. " +
-  "A point the patient only asks about is not stated. List any questions the patient asked, in their words. " +
-  "Never answer the questions and never add advice.";
+  "A point the patient only asks about is not stated.";
 
 export async function check(
   part: Part,
@@ -150,7 +152,7 @@ export async function check(
   const key = apiKey();
   if (!key) return { kind: "keyless" };
   const ids = part.points.map((p) => p.id);
-  // An empty enum is invalid JSON Schema, so a part with no points still sends the call for its questions.
+  // An empty enum is invalid JSON Schema, so a part with no points gets a plain string item.
   const idItem = ids.length
     ? { type: "string", enum: ids }
     : { type: "string" };
@@ -162,7 +164,11 @@ export async function check(
       {
         role: "user",
         content: JSON.stringify({
-          points: part.points.map((p) => ({ id: p.id, meaning: p.label.en })),
+          // The short label ("Bigger cut") is too thin to judge a paraphrase against, so the full approved line goes.
+          points: part.points.map((p) => ({
+            id: p.id,
+            meaning: p.reexplain.en,
+          })),
           answer: transcript,
         }),
       },
@@ -175,10 +181,9 @@ export async function check(
         schema: {
           type: "object",
           additionalProperties: false,
-          required: ["covered", "questions"],
+          required: ["covered"],
           properties: {
             covered: { type: "array", items: idItem },
-            questions: { type: "array", items: { type: "string" } },
           },
         },
       },
@@ -194,10 +199,9 @@ export async function check(
     return {
       kind: "ok",
       covered: ids.filter((id) => output.covered.includes(id)),
-      questions: output.questions.filter((q) => q.trim() !== ""),
     };
   } catch {
-    // The parse error can quote the model output, which repeats the patient's questions.
+    // The parse error can quote the model output, which can repeat the patient's words.
     return fail("Sarvam check returned a body that is not the expected JSON");
   }
 }

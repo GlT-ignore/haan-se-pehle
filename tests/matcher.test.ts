@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { isQuestion, match } from "../shared/matcher.ts";
+import { isQuestion, match, topicOf } from "../shared/matcher.ts";
 import { DemoSchema } from "../shared/schema.ts";
-import { readJson, risks } from "./content.ts";
+import { gallbladder, readJson, risks } from "./content.ts";
 
 const demo = DemoSchema.parse(readJson("demo-ramesh.json"));
 
@@ -408,5 +408,125 @@ describe("isQuestion", () => {
     ["infection ho sakta hai?", true],
   ])("%s -> %s", (sentence, expected) => {
     expect(isQuestion(sentence, risks.points)).toBe(expected);
+  });
+});
+
+describe("Telugu", () => {
+  it.each([
+    ["బ్లీడింగ్ అవ్వచ్చు, ఇన్ఫెక్షన్ రావచ్చు.", ["bleeding", "infection"]],
+    ["బైల్ లీక్ అవ్వచ్చు. పెద్ద కట్ పెట్టొచ్చు.", ["bile_leak", "open_cut"]],
+    ["రక్తం పోవచ్చు", ["bleeding"]],
+    ["ఆపరేషన్ ముందు బ్లీడింగ్ అవ్వచ్చు", ["bleeding"]],
+    ["ఇన్ఫెక్షన్ రాదు", []],
+    ["బ్లీడింగ్ అవ్వదు", []],
+    ["బ్లీడింగ్ కాదు, ఇన్ఫెక్షన్", []],
+    ["bleeding ledu", []],
+    ["బ్లడ్ టెస్ట్ చేస్తారు", []],
+    ["బ్లీడింగ్ జరగదు", []],
+    [
+      "బ్లీడింగ్ అవ్వచ్చు, ఇన్ఫెక్షన్ రావచ్చు, బైల్ లీక్ అరుదు",
+      ["bleeding", "infection", "bile_leak"],
+    ],
+    ["బ్లీడింగ్‌తో ఇబ్బంది అవ్వచ్చు", ["bleeding"]],
+    ["బ్లీడింగ్ రిస్క్ ఉందా", []],
+  ])("%s covers %j", (answer, covered) => {
+    expect(match(risks.points, answer).covered).toEqual(covered);
+  });
+
+  it.each([
+    ["బైల్ లీక్ అంటే ఏమిటి", true],
+    ["ఇన్ఫెక్షన్ వస్తుందా", true],
+    ["ఎన్ని రోజులు పడుతుంది", true],
+    ["మళ్ళీ చెప్పండి", true],
+    ["జ్వరం లేదా పసుపు రంగు", false],
+    ["బ్లీడింగ్ అవ్వచ్చు", false],
+    ["చాలా నొప్పి ఉంటే ఫోన్ చేయాలి", false],
+    ["కెమెరా ద్వారా ఆపరేషన్ చేస్తారు", false],
+    ["బ్లీడింగ్ రిస్క్ ఉందా", true],
+  ])("%s -> question %s", (sentence, expected) => {
+    expect(isQuestion(sentence, risks.points)).toBe(expected);
+  });
+});
+
+it("keeps a Telugu statement that comes just before a question", () => {
+  expect(match(risks.points, "ఇన్ఫెక్షన్ రావచ్చు. బైల్ లీక్ అంటే ఏమిటి?")).toEqual({
+    covered: ["infection"],
+    questions: ["బైల్ లీక్ అంటే ఏమిటి?"],
+  });
+});
+
+const recovery = gallbladder.parts.find((p) => p.id === "recovery")!;
+
+describe("Telugu questions, denials and topics", () => {
+  it.each([
+    "నేను వారం తర్వాత పనికి వెళ్ళవచ్చా",
+    "పనికి వెళ్ళాలా",
+    "నొప్పి వస్తే మందులు వేసుకోవాలా",
+    "ఇన్ఫెక్షన్ వస్తే మళ్ళీ ఆపరేషన్ చేస్తారా",
+    "బ్లీడింగ్ ఎక్కువ అవ్వదా",
+    "బ్లీడింగ్ ప్రమాదమా",
+    "బైల్ లీక్ అయితే ఏమవుతుంది",
+    "జ్వరం వస్తే ఏం చేయాలి",
+    "నేను పనికి వెళ్ళగలనా",
+    "రక్తస్రావం ఇన్ఫెక్షన్ వస్తాయా",
+    "ఎన్నిరోజులు నొప్పి ఉంటుంది",
+    "ఎంతకాలం నొప్పి ఉంటుంది",
+    "ఎంతసేపు పడుతుంది",
+    "ఎందుకని బ్లీడింగ్ అవుతుంది",
+    "ఎలాంటి నొప్పి ఉంటుంది",
+  ])("%s asks without a question mark", (sentence) => {
+    expect(isQuestion(sentence, recovery.points)).toBe(true);
+  });
+
+  it.each([
+    "జ్వరం లేదా పసుపు రంగు ఉంటే ఫోన్ చేయాలి",
+    "చాలా నొప్పి ఉంటే ఫోన్ చేయాలి",
+    "కెమెరా ద్వారా ఆపరేషన్ చేస్తారు",
+    "అమ్మా, నొప్పి ఉంటుంది",
+  ])("%s stays a statement", (sentence) => {
+    expect(isQuestion(sentence, recovery.points)).toBe(false);
+  });
+
+  it.each([
+    ["నొప్పి తెలీదు", recovery.points],
+    ["ఇన్ఫెక్షన్లు రావు", risks.points],
+    ["బ్లీడింగ్, ఇన్ఫెక్షన్ ఉండవు", risks.points],
+    ["బ్లీడింగ్ అవ్వవు", risks.points],
+    ["బ్లీడింగ్ అవ్వకపోవచ్చు", risks.points],
+    ["infection raavu", risks.points],
+    ["ఇన్ఫెక్షన్ రాదండి", risks.points],
+    ["బ్లీడింగ్ అవ్వదండి", risks.points],
+    ["రక్తస్రావం ఉండదండీ", risks.points],
+    ["బ్లీడింగ్ లేకుండా ఆపరేషన్ చేస్తారు", risks.points],
+    ["ఇన్ఫెక్షన్ రాకుండా చూస్తారు", risks.points],
+    ["ఇన్ఫెక్షన్ లేని ఆపరేషన్", risks.points],
+    ["నొప్పి ఉండొద్దు", recovery.points],
+    ["పనికి వెళ్ళొద్దు", recovery.points],
+    ["పనికి వెళ్ళకండి", recovery.points],
+  ])("%s covers nothing", (answer, points) => {
+    expect(match(points, answer).covered).toEqual([]);
+  });
+
+  it("keeps a verbless medicine topic with the question after it", () => {
+    expect(match(recovery.points, "నొప్పికి మందు. ఎన్ని రోజులు వేసుకోవాలి?")).toEqual({
+      covered: [],
+      questions: ["నొప్పికి మందు. ఎన్ని రోజులు వేసుకోవాలి?"],
+    });
+  });
+});
+
+it("does not take Hindi pani (water) as back to work", () => {
+  expect(match(recovery.points, "zyada pani peena hai").covered).toEqual([]);
+});
+
+describe("topicOf", () => {
+  it.each([
+    ["bile leak kya hai", "bile_leak"],
+    ["बड़ा चीरा क्यों लगता है?", "open_cut"],
+    ["బైల్ లీక్ అంటే ఏమిటి", "bile_leak"],
+    ["kitne din ki chhutti leni padegi", undefined],
+    ["blood test kab hoga", undefined],
+  ])("%s -> %s", (question, topic) => {
+    expect(topicOf(risks.points, question)).toBe(topic);
   });
 });

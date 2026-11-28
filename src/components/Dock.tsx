@@ -13,7 +13,7 @@ export function Dock({
 }) {
   return (
     <div
-      className={`fixed inset-x-3 bottom-3 z-10 flex justify-center rounded-[32px] border border-surface/90 bg-surface/74 px-4 py-3 shadow-dock backdrop-blur-[24px] lg:absolute lg:inset-x-auto lg:bottom-0 lg:left-1/2 lg:-translate-x-1/2 lg:translate-y-1/2 lg:items-center lg:gap-2 lg:rounded-full lg:bg-surface/72 lg:p-2 ${wide ? "items-start gap-3" : "items-end gap-10"}`}
+      className={`fixed inset-x-3 bottom-3 z-10 flex justify-center rounded-[32px] border border-surface/90 bg-surface/74 px-4 py-3 shadow-dock backdrop-blur-[24px] lg:absolute lg:inset-x-auto lg:bottom-0 lg:left-1/2 lg:w-max lg:-translate-x-1/2 lg:translate-y-1/2 lg:items-center lg:gap-2 lg:rounded-full lg:bg-surface/72 lg:p-2 ${wide ? "items-start gap-3" : "items-end gap-10"}`}
     >
       {children}
     </div>
@@ -26,6 +26,7 @@ export function DockButton({
   words,
   primary,
   pressed,
+  disabled,
   onClick,
 }: {
   language: Language;
@@ -33,6 +34,7 @@ export function DockButton({
   words: Tri;
   primary?: boolean;
   pressed?: boolean;
+  disabled?: boolean;
   onClick: () => void;
 }) {
   const circle = primary
@@ -45,8 +47,9 @@ export function DockButton({
     <button
       type="button"
       aria-pressed={pressed}
+      disabled={disabled}
       onClick={onClick}
-      className={`flex cursor-pointer flex-col items-center gap-2 rounded-full lg:flex-row lg:gap-2.5 ${pill} ${focus}`}
+      className={`flex cursor-pointer flex-col items-center gap-2 rounded-full disabled:cursor-default disabled:opacity-60 lg:flex-row lg:gap-2.5 ${pill} ${focus}`}
     >
       <span
         className={`grid shrink-0 place-items-center rounded-full ${circle}`}
@@ -76,17 +79,22 @@ export function DockButton({
 }
 
 // Yes and No carry equal weight so the record ask never nudges the answer.
+// A phone pill has room for one short label; the laptop pill adds the English, and Telugu keeps its short label there
+// so the dock fits the card at 1280.
 export function AnswerButton({
   language,
   words,
+  short,
   onClick,
   disabled,
 }: {
   language: Language;
   words: Tri;
+  short?: Tri;
   onClick: () => void;
   disabled: boolean;
 }) {
+  const full = short === undefined ? "" : "hidden lg:inline";
   return (
     <button
       type="button"
@@ -94,17 +102,18 @@ export function AnswerButton({
       disabled={disabled}
       className={`flex h-14 flex-1 cursor-pointer items-center justify-center gap-2.5 rounded-full border-[1.5px] border-ink bg-surface px-6 disabled:cursor-default disabled:opacity-60 lg:h-15 lg:flex-none lg:px-8 ${focus}`}
     >
+      {short !== undefined && (
+        <span className="text-xl leading-[30px] font-medium whitespace-nowrap lg:hidden">
+          {short[language]}
+        </span>
+      )}
       {language !== "en" && (
-        <span className="text-xl leading-[30px] font-medium">
-          {words[language]}
+        <span className={`text-xl leading-[30px] font-medium ${full}`}>
+          {(short ?? words)[language]}
         </span>
       )}
       <span
-        className={
-          language === "en"
-            ? "text-xl leading-[30px] font-medium"
-            : "text-ink-2"
-        }
+        className={`${language === "en" ? "text-xl leading-[30px] font-medium" : "text-ink-2"} ${full}`}
       >
         {words.en}
       </span>

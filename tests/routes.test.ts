@@ -25,7 +25,10 @@ let warned: MockInstance<typeof console.warn>;
 // Mounted like server/main.ts, with a catch-all page after the API, so the 404 tests fail if an unknown API path falls through to the page.
 function mount(dailySessionCap = 100): Hono {
   const root = new Hono();
-  root.route("/api", apiRoutes(db, { ttlDays: 7, dailySessionCap }));
+  root.route(
+    "/api",
+    apiRoutes(db, { ttlDays: 7, dailySessionCap, dailySarvamCalls: 1000 }),
+  );
   root.get("*", (c) => c.html("<div id='root'></div>"));
   return root;
 }
@@ -305,7 +308,9 @@ describe("api routes", () => {
   });
 
   it("answers a route that is not built yet with a 501", async () => {
-    const res = await app.request("/api/s/x/stt", { method: "POST" });
+    const res = await app.request("/api/s/x/stop-recording", {
+      method: "POST",
+    });
     expect(res.status).toBe(501);
     expect(await res.json()).toEqual({ error: "Not built yet." });
   });

@@ -38,6 +38,10 @@ export function hasWholeWord(text: string, word: string): boolean {
   return anyWord([word]).test(normalize(text));
 }
 
+export function dropWholeWord(text: string, word: string): string {
+  return normalize(text).replace(new RegExp(anyWord([word]).source, "gu"), " ");
+}
+
 export const HINDI_NEGATORS = [
   "nahin",
   "nahi",
@@ -61,6 +65,60 @@ export const HINDI_NEGATORS = [
   "मत",
 ];
 
+export const TELUGU_NEGATORS = [
+  "కాదు",
+  "కాదండి",
+  "కాదండీ",
+  "లేదు",
+  "లేదండి",
+  "లేదండీ",
+  "లేవు",
+  "వద్దు",
+  "వద్దండి",
+  "వద్దండీ",
+  "రాదు",
+  "అవ్వదు",
+  "ఉండదు",
+  "kaadu",
+  "kadu",
+  "kaadandi",
+  "ledu",
+  "ledhu",
+  "ledandi",
+  "levu",
+  "vaddu",
+  "vaddandi",
+  "raadu",
+  "radu",
+  "avvadu",
+  "undadu",
+  "రావు",
+  "కావు",
+  "ఉండవు",
+  "అవ్వవు",
+  "raavu",
+  "undavu",
+  "avvavu",
+];
+
+// -దు after a bare consonant or ా/ీ/ే/ో is a negative verb ("అవ్వదు", "రాదు", "తెలీదు", "వినలేదు"), also with the
+// polite -అండి ("రాదండి"); ముందు (before), మందు (medicine), అరుదు (rare) and ముద్దు end in ందు, ుదు or ్దు and are not.
+const TELUGU_NEGATIVE_VERB =
+  "[\\u0C00-\\u0C7F]*[\\u0C15-\\u0C39\\u0C3E\\u0C40\\u0C47\\u0C4B](?:దు|దండ[ిీ])";
+// "Without" and "don't" forms: -కపో- ("అవ్వకపోవచ్చు", may not happen), -కుండా ("రాకుండా", without it coming),
+// -కండి ("వెళ్ళకండి", please don't go) and -ొద్దు ("ఉండొద్దు", must not be).
+const TELUGU_NOT_DOING =
+  "[\\u0C00-\\u0C7F]+(?:కపో[\\u0C00-\\u0C7F]*|కుండా|కండ[ిీ]|ొద్దు)";
+const TELUGU_DENIAL = anyWord(
+  [],
+  `${TELUGU_NEGATIVE_VERB}|${TELUGU_NOT_DOING}`,
+);
+
+// A Telugu verb that denies, for readYesNo: "సరిగ్గా వినలేదు" (did not hear it right) is a no despite సరిగ్గా.
+export function deniesInTelugu(text: string): boolean {
+  return TELUGU_DENIAL.test(normalize(text));
+}
+
 // These deny a point but are not a no answer, so they stay out of HINDI_NEGATORS. "Khoon thodi bahega" means
 // "as if it would bleed".
 const DENYING_WORDS = [
@@ -72,6 +130,8 @@ const DENYING_WORDS = [
   "बिना",
   "बगैर",
   "थोड़ी",
+  // Not romanized "leni": in Hindi it means "to take" ("chhutti leni padegi").
+  "లేని",
 ];
 
 // Speech to text often writes English words in Devanagari, as it does "ब्लीडिंग".
@@ -112,8 +172,13 @@ const ENGLISH_NEGATORS = [
 ];
 
 const NEGATOR = anyWord(
-  [...HINDI_NEGATORS, ...DENYING_WORDS, ...ENGLISH_NEGATORS],
-  "\\p{L}*n't",
+  [
+    ...HINDI_NEGATORS,
+    ...TELUGU_NEGATORS,
+    ...DENYING_WORDS,
+    ...ENGLISH_NEGATORS,
+  ],
+  `\\p{L}*n't|${TELUGU_NEGATIVE_VERB}|${TELUGU_NOT_DOING}`,
 );
 
 // In a yes/no answer a clause-final "na" asks for agreement ("theek hai na"), so readYesNo drops it first.
@@ -199,7 +264,7 @@ const PREDICATE = anyWord(
     "gets",
     "got",
   ],
-  "\\p{L}*n't|\\p{L}+(?:ega|egi|enge)|[\\p{L}\\p{M}]+(?:गा|गी|गे)|(?:happen|occur|need|heal)\\p{L}*",
+  `\\p{L}*n't|\\p{L}+(?:ega|egi|enge)|[\\p{L}\\p{M}]+(?:गा|गी|गे)|(?:happen|occur|need|heal)\\p{L}*|[\\u0C00-\\u0C7F]*(?:చ్చు|ంది|ారు|ాలి)|${TELUGU_NEGATIVE_VERB}`,
 );
 
 const HINDI_QUESTION_WORDS = anyWord([
@@ -247,6 +312,36 @@ const HINDI_QUESTION_WORDS = anyWord([
   "किसे",
   "किसको",
 ]);
+
+// Yes/no questions end in -ుందా, -చ్చా, -ాలా, -ారా, -ాయా ("వస్తాయా"), -లనా ("వెళ్ళగలనా"), -దా after a negative verb
+// stem ("అవ్వదా") or -మా after a noun ("ప్రమాదమా"). "లేదా" (or), "చాలా" (very) and "ద్వారా" (via) end the same
+// way but do not ask, and అమ్మా (a call to mother) has ్ before మా.
+const TELUGU_QUESTION_ENDING = `(?!(?:లేదా|చాలా|ద్వారా)(?!${EDGE}))[\\u0C00-\\u0C7F]*(?:ుందా|చ్చా|ాలా|ారా|ాయా|లనా|[\\u0C15-\\u0C39\\u0C3E\\u0C47\\u0C4B]దా|[\\u0C15-\\u0C39]మా)`;
+// Question words are stems, since speech to text joins them to the next word ("ఎన్నిరోజులు", "ఏమవుతుంది"). A stem
+// also finds "ఏదైనా" (anything) and "ఎంతో" (a lot), which only keeps that sentence from counting: the safe side.
+const TELUGU_QUESTION_STEMS =
+  "(?:ఏం|ఏమ|ఏది|ఎందుక|ఎలా|ఎప్పుడ|ఎక్కడ|ఎన్ని|ఎన్నాళ్|ఎంత|ఎవర)[\\u0C00-\\u0C7F]*";
+const TELUGU_QUESTION_WORDS = anyWord(
+  [
+    "emiti",
+    "enti",
+    "enduku",
+    "ela",
+    "eppudu",
+    "ekkada",
+    "enni",
+    "entha",
+    "enta",
+    "evaru",
+    "చెప్పండి",
+    "చెప్పు",
+    "cheppandi",
+    "అర్థం కాలేదు",
+    "ఉందా",
+    "ఉన్నాయా",
+  ],
+  `${TELUGU_QUESTION_ENDING}|${TELUGU_QUESTION_STEMS}`,
+);
 
 // A question, a request to explain again or a doubt asks from anywhere, since speech to text drops commas:
 // "Bleeding how long does it last", "infection ke baare mein samjhaiye", "I have a doubt about bleeding".
@@ -368,6 +463,7 @@ export function isQuestion(sentence: string, points: Point[]): boolean {
   if (
     text.endsWith("?") ||
     HINDI_QUESTION_WORDS.test(text) ||
+    TELUGU_QUESTION_WORDS.test(text) ||
     QUESTION_PHRASES.test(text)
   )
     return true;
@@ -414,26 +510,18 @@ function statesPoint(point: Point, sentence: string): boolean {
   return point.words.some((w) => cuePattern(w).test(text));
 }
 
+// A question about one point ("bile leak kya hai") gets that point's approved re-explanation, never a new answer.
+export function topicOf(points: Point[], question: string): string | undefined {
+  return points.find((p) => statesPoint(p, question))?.id;
+}
+
 type MatchResult = { covered: string[]; questions: string[] };
 
 // A negator anywhere in a reply leaves every point To discuss: a denial can sit before, after or a sentence away
 // from the point it denies ("infection hoga, mujhe nahi lagta"), and a wrong To discuss only costs a re-explanation.
 // A question keeps only its own sentence, and the verbless topics just before it, from counting.
 export function match(points: Point[], text: string): MatchResult {
-  const sentences = splitSentences(text).map((s) => ({
-    text: s,
-    question: isQuestion(s, points),
-    topic: false,
-  }));
-  for (let i = sentences.length - 1; i > 0; i--) {
-    const before = sentences[i - 1];
-    if (
-      sentences[i].question &&
-      !before.question &&
-      !PREDICATE.test(normalize(before.text))
-    )
-      before.question = before.topic = true;
-  }
+  const sentences = readSentences(points, text);
   const questions: string[] = [];
   let topic = "";
   for (const s of sentences) {
@@ -451,4 +539,40 @@ export function match(points: Point[], text: string): MatchResult {
       .map((p) => p.id),
     questions,
   };
+}
+
+// The model can miss a denial or count a point the patient only asked about, so its list passes the same negator
+// veto, and a point whose cue words are only in questions is dropped. A point with no cue word at all is the model's
+// paraphrase and stays.
+export function confirmCovered(
+  points: Point[],
+  text: string,
+  covered: string[],
+): string[] {
+  if (NEGATOR.test(normalize(text))) return [];
+  const sentences = readSentences(points, text);
+  return covered.filter((id) => {
+    const point = points.find((p) => p.id === id);
+    if (!point) return false;
+    const said = sentences.filter((s) => statesPoint(point, s.text));
+    return said.length === 0 || said.some((s) => !s.question);
+  });
+}
+
+function readSentences(points: Point[], text: string) {
+  const sentences = splitSentences(text).map((s) => ({
+    text: s,
+    question: isQuestion(s, points),
+    topic: false,
+  }));
+  for (let i = sentences.length - 1; i > 0; i--) {
+    const before = sentences[i - 1];
+    if (
+      sentences[i].question &&
+      !before.question &&
+      !PREDICATE.test(normalize(before.text))
+    )
+      before.question = before.topic = true;
+  }
+  return sentences;
 }

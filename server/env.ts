@@ -4,6 +4,8 @@ const Env = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(8740),
   DATA_DIR: z.string().min(1).default("./data"),
   SESSION_TTL_DAYS: z.coerce.number().positive().max(365).default(7),
+  // A spoken turn costs up to three Sarvam calls, so 240 is about 80 turns a day before the app goes keyless.
+  SARVAM_DAILY_CALLS: z.coerce.number().int().min(1).default(240),
 });
 
 type Env = z.infer<typeof Env>;

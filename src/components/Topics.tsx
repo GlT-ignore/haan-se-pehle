@@ -9,6 +9,9 @@ export const TopicState = {
   coming: "coming",
   now: "now",
   explained: "explained",
+  covered: "covered",
+  again: "again",
+  discuss: "discuss",
 } as const;
 export type TopicState = (typeof TopicState)[keyof typeof TopicState];
 
@@ -23,10 +26,25 @@ const STATE_COLOR = {
   coming: "text-ink-3",
   now: "text-saathi",
   explained: "text-ink-3",
+  covered: "text-ink",
+  again: "text-saathi",
+  discuss: "text-ink",
 };
 
+const ROW_STYLE: Partial<Record<TopicState, string>> = {
+  now: "bg-saathi-tint",
+  again: "bg-surface ring-[1.5px] ring-saathi ring-inset",
+};
+
+const active = (state: TopicState) =>
+  state === TopicState.now || state === TopicState.again;
+
 function Marker({ state, size }: { state: TopicState; size: string }) {
-  if (state === TopicState.now)
+  if (state === TopicState.covered)
+    return <span className={`${size} rounded-full bg-ink`} />;
+  if (state === TopicState.discuss)
+    return <span className={`${size} rounded-full border-2 border-ink`} />;
+  if (active(state))
     return (
       <span
         className={`${size} grid place-items-center rounded-full border-2 border-saathi`}
@@ -82,14 +100,14 @@ export function TopicCard({
         {topics.map((topic) => (
           <li
             key={topic.id}
-            aria-current={topic.state === TopicState.now ? "step" : undefined}
-            className={`flex items-center gap-3 rounded-2xl py-3 pr-5 pl-4 ${topic.state === TopicState.now ? "bg-saathi-tint" : ""}`}
+            aria-current={active(topic.state) ? "step" : undefined}
+            className={`flex items-center gap-3 rounded-2xl py-3 pr-5 pl-4 ${ROW_STYLE[topic.state] ?? ""}`}
           >
             <span className="grid size-6 shrink-0 place-items-center">
               <Marker state={topic.state} size="size-5" />
             </span>
             <span
-              className={`grid h-11 w-[38px] shrink-0 place-items-center rounded-xl border border-hairline ${topic.state === TopicState.now ? "bg-saathi-tint" : "bg-canvas"}`}
+              className={`grid h-11 w-[38px] shrink-0 place-items-center rounded-xl border border-hairline ${active(topic.state) ? "bg-saathi-tint" : "bg-canvas"}`}
             >
               <img src={topic.art} alt="" className="size-9" />
             </span>
@@ -120,6 +138,9 @@ const STEP_COLOR = {
   coming: "text-ink-3",
   now: "text-saathi",
   explained: "text-ink-2",
+  covered: "text-ink",
+  again: "text-saathi",
+  discuss: "text-ink",
 };
 
 // Telugu names run wider, so the phone steps show them without the English name.
@@ -135,13 +156,15 @@ export function TopicSteps({
       {topics.map((topic) => (
         <li
           key={topic.id}
-          aria-current={topic.state === TopicState.now ? "step" : undefined}
-          className={`flex h-10 items-center gap-1.5 rounded-[14px] px-3 ${topic.state === TopicState.now ? "bg-saathi-tint" : ""}`}
+          aria-current={active(topic.state) ? "step" : undefined}
+          className={`flex h-10 items-center gap-1.5 rounded-[14px] px-3 ${ROW_STYLE[topic.state] ?? ""}`}
         >
           <span className="grid h-5 w-[26px] shrink-0 place-items-center">
             <Marker state={topic.state} size="size-[17px]" />
           </span>
-          <span className="truncate text-lg font-medium">
+          <span
+            className={`text-lg font-medium ${language === "hi" ? "shrink-0" : "truncate"}`}
+          >
             {topic.label[language]}
           </span>
           {language === "hi" && (

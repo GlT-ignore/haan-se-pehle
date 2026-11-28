@@ -1,10 +1,16 @@
 import { z } from "zod";
 import {
   ConfigSchema,
+  ConfirmedSchema,
+  ConsentHeardSchema,
   CreatedSessionSchema,
+  HeardSchema,
   PatientViewSchema,
   type Config,
+  type Confirmed,
+  type ConsentHeard,
   type CreatedSession,
+  type Heard,
   type Language,
   type PatientView,
   type Voice,
@@ -21,13 +27,23 @@ export class RefusedError extends Error {
 
 const ErrorBody = z.object({ error: z.string().min(1) });
 
+export const REQUEST_TIMEOUT_MS = 15_000;
+
 export async function getConfig(signal: AbortSignal): Promise<Config> {
+  // AbortSignal.any() needs Safari 17.4 (MDN browser-compat-data), so the page's signal and the timeout share one controller.
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  const timer = setTimeout(stop, REQUEST_TIMEOUT_MS);
+  signal.addEventListener("abort", stop);
   try {
-    const res = await fetch("/api/config", { signal });
+    const res = await fetch("/api/config", { signal: controller.signal });
     if (!res.ok) throw new Error(`GET /api/config returned ${res.status}`);
     return ConfigSchema.parse(await res.json());
   } catch (error) {
     throw new ConfigError("Could not read the setup", { cause: error });
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", stop);
   }
 }
 
@@ -40,7 +56,8 @@ export class AlreadySavedError extends Error {
   name = "AlreadySavedError";
 }
 
-export const REQUEST_TIMEOUT_MS = 15_000;
+// The server can take up to 8 s for speech to text, then 8 s for the check and the voice (server/sarvam.ts TIMEOUT_MS).
+const SPEECH_TIMEOUT_MS = 30_000;
 
 export async function createSession(input: {
   patientName: string;
@@ -109,4 +126,91 @@ export async function saveStartChoices(
 
 export async function saveConsent(token: string, recordOk: boolean) {
   await postChoice(token, "consent", { recordOk });
+}
+
+// The server answers 429 once this conversation has used every listening turn.
+export class NoTurnsError extends Error {
+  name = "NoTurnsError";
+}
+
+// The server answers 503 once today's Sarvam budget is used up; the browser listens from then on.
+export class KeylessError extends Error {
+  name = "KeylessError";
+}
+
+export type Spoken =
+  | { kind: "audio"; blob: Blob }
+  | { kind: "text"; text: string; source: "typed" | "browser" };
+
+function encode(body: Spoken | { right: boolean }) {
+  if (!("kind" in body))
+    return { type: "application/json", data: JSON.stringify(body) };
+  if (body.kind === "audio") return { type: body.blob.type, data: body.blob };
+  return {
+    type: "application/json",
+    data: JSON.stringify({ text: body.text, source: body.source }),
+  };
+}
+
+async function postSpeech<T>(
+  token: string,
+  route: string,
+  body: Spoken | { right: boolean },
+  schema: z.ZodType<T>,
+): Promise<T> {
+  const { type, data } = encode(body);
+  try {
+    const res = await fetch(["/api/s", token, route].join("/"), {
+      method: "POST",
+      headers: { "content-type": type },
+      body: data,
+      signal: AbortSignal.timeout(SPEECH_TIMEOUT_MS),
+    });
+    const said = `POST /api/s/:token/${route} returned ${res.status}`;
+    if (res.status === 409) throw new AlreadySavedError(said);
+    if (res.status === 429) throw new NoTurnsError(said);
+    if (res.status === 503) throw new KeylessError(said);
+    if (!res.ok) throw new Error(said);
+    return schema.parse(await res.json());
+  } catch (error) {
+    if (
+      error instanceof AlreadySavedError ||
+      error instanceof NoTurnsError ||
+      error instanceof KeylessError
+    )
+      throw error;
+    throw new ApiError("Could not send the answer", { cause: error });
+  }
+}
+
+export async function sendAnswer(
+  token: string,
+  partId: string,
+  speech: Spoken,
+): Promise<Heard> {
+  return postSpeech(token, `answers/${partId}`, speech, HeardSchema);
+}
+
+export async function confirmAnswer(
+  token: string,
+  answerId: number,
+  reply: Spoken | { right: boolean },
+): Promise<Confirmed> {
+  return postSpeech(
+    token,
+    `answers/${answerId}/confirm`,
+    reply,
+    ConfirmedSchema,
+  );
+}
+
+export async function hearConsent(
+  token: string,
+  speech: Spoken,
+): Promise<ConsentHeard> {
+  return postSpeech(token, "consent", speech, ConsentHeardSchema);
+}
+
+export function readbackUrl(token: string, answerId: number): string {
+  return `/api/s/${token}/answers/${answerId}/readback`;
 }

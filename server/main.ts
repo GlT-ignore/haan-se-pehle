@@ -30,6 +30,7 @@ app.route(
   apiRoutes(db, {
     ttlDays: env.SESSION_TTL_DAYS,
     dailySessionCap: DAILY_SESSION_CAP,
+    dailySarvamCalls: env.SARVAM_DAILY_CALLS,
   }),
 );
 app.use("*", serveStatic({ root: DIST }));

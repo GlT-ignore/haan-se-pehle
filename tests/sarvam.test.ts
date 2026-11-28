@@ -60,9 +60,13 @@ describe("check", () => {
     expect(await check(risks, TRANSCRIPT)).toEqual({
       kind: "ok",
       covered: ["bleeding"],
-      questions: ["kya dard hoga"],
     });
     const body = sentBody();
+    // The model once invented "keyhole क्या है?" for an answer with no question, so it is never asked for questions.
+    expect(body.response_format.json_schema.schema.required).toEqual([
+      "covered",
+    ]);
+    expect(body.messages[0].content).not.toContain("question");
     expect(Object.keys(body).sort()).toEqual([
       "messages",
       "model",
@@ -161,7 +165,7 @@ describe("check", () => {
     ]);
   });
 
-  it("keeps each covered id once, in content order, and drops blank questions", async () => {
+  it("keeps each covered id once, in content order", async () => {
     fetchMock.mockResolvedValueOnce(
       reply(200, {
         choices: [
@@ -169,7 +173,6 @@ describe("check", () => {
             message: {
               content: JSON.stringify({
                 covered: ["infection", "bleeding", "bleeding"],
-                questions: ["kitne din?", "  "],
               }),
             },
           },
@@ -179,7 +182,6 @@ describe("check", () => {
     expect(await check(risks, TRANSCRIPT)).toEqual({
       kind: "ok",
       covered: ["bleeding", "infection"],
-      questions: ["kitne din?"],
     });
   });
 

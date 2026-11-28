@@ -57,6 +57,12 @@
     "en": "That is a good question. I am saving it for your surgeon, who will talk it through with you.",
     "audio": "saathi-question-saved"
   },
+  "partDone": {
+    "hi": "शुक्रिया, इस हिस्से की सारी बातें हो गईं।",
+    "te": "థాంక్యూ, ఈ భాగంలో అన్నీ మాట్లాడుకున్నాం.",
+    "en": "Thank you, we have gone over everything in this part.",
+    "audio": "saathi-part-done"
+  },
   "toDiscuss": {
     "hi": "कोई बात नहीं। आपके सर्जन आपसे इस पर बात करेंगे।",
     "te": "పర్వాలేదు. మీ సర్జన్ దీని గురించి మీతో మాట్లాడతారు.",
