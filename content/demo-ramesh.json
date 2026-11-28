@@ -1,17 +1,56 @@
 {
-  "patient": { "name": "Ramesh Kumar", "age": 58 },
-  "procedureId": "gallbladder",
-  "language": "hi",
-  "turns": [
-    {
-      "partId": "risks",
-      "tryNo": 1,
-      "transcript": "bleeding aur infection ho sakta hai. kitne din ki chhutti leni padegi"
+  "patientName": "Ramesh Kumar",
+  "replies": {
+    "hi": {
+      "consent": "हाँ",
+      "confirm": "हाँ, सही है",
+      "parts": {
+        "about": ["ऑपरेशन में गॉलब्लैडर निकाल देंगे और बेहोश करेंगे", "छोटे छेद करेंगे"],
+        "risks": [
+          "हम्म",
+          "खून बह सकता है और इन्फेक्शन हो सकता है। बाइल लीक क्या है?",
+          "पित्त रिस सकता है और बड़ा चीरा लग सकता है"
+        ],
+        "recovery": [
+          "कुछ दिन दर्द होगा। कितने दिन की छुट्टी लेनी पड़ेगी?",
+          "एक हफ्ते में काम पर लौट सकता हूँ, और बुखार आए या आँखें पीली हों तो तुरंत अस्पताल आना है"
+        ]
+      }
     },
-    {
-      "partId": "risks",
-      "tryNo": 2,
-      "transcript": "pitt leak ho sakta hai aur bada chira lag sakta hai"
+    "te": {
+      "consent": "అవును",
+      "confirm": "అవును, సరిగ్గా ఉంది",
+      "parts": {
+        "about": ["గాల్‌బ్లాడర్ తీసేస్తారు, మత్తు ఇస్తారు", "చిన్న కట్స్ పెడతారు"],
+        "risks": [
+          "హ్మ్",
+          "బ్లీడింగ్, ఇన్ఫెక్షన్ రావచ్చు. బైల్ లీక్ అంటే ఏమిటి?",
+          "బైల్ లీక్ అవ్వచ్చు, పెద్ద కోత పెట్టవచ్చు"
+        ],
+        "recovery": [
+          "కొన్ని రోజులు నొప్పి ఉంటుంది. ఎన్ని రోజులు సెలవు తీసుకోవాలి?",
+          "వారంలో మళ్ళీ పనికి వెళ్ళొచ్చు, జ్వరం వచ్చినా కళ్ళు పసుపుగా మారినా వెంటనే హాస్పిటల్‌కి రావాలి"
+        ]
+      }
+    },
+    "en": {
+      "consent": "yes",
+      "confirm": "yes, that's right",
+      "parts": {
+        "about": [
+          "they will take out my gallbladder and I will be asleep",
+          "they make a few small cuts"
+        ],
+        "risks": [
+          "hmm",
+          "there can be bleeding and infection. what is a bile leak?",
+          "bile can leak, and they may need a bigger cut"
+        ],
+        "recovery": [
+          "there will be some pain. how many days of leave will I need?",
+          "I can go back to work in a week, and if I get a fever or turn yellow I must come to the hospital"
+        ]
+      }
     }
-  ]
+  }
 }

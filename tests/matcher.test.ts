@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isQuestion, match, topicOf } from "../shared/matcher.ts";
-import { DemoSchema } from "../shared/schema.ts";
-import { gallbladder, readJson, risks } from "./content.ts";
-
-const demo = DemoSchema.parse(readJson("demo-ramesh.json"));
+import { gallbladder, risks } from "./content.ts";
 
 describe("match", () => {
   it("covers bleeding and infection from Ramesh's first answer", () => {
@@ -13,18 +10,23 @@ describe("match", () => {
     ]);
   });
 
-  it("keeps the demo's first turn: two risks covered and the leave question saved", () => {
-    expect(match(risks.points, demo.turns[0].transcript)).toEqual({
+  it("covers two risks and saves the leave question", () => {
+    expect(
+      match(
+        risks.points,
+        "bleeding aur infection ho sakta hai. kitne din ki chhutti leni padegi",
+      ),
+    ).toEqual({
       covered: ["bleeding", "infection"],
       questions: ["kitne din ki chhutti leni padegi"],
     });
   });
 
   it("covers bile leak and the bigger cut from Ramesh's second answer", () => {
-    expect(match(risks.points, demo.turns[1].transcript).covered).toEqual([
-      "bile_leak",
-      "open_cut",
-    ]);
+    expect(
+      match(risks.points, "pitt leak ho sakta hai aur bada chira lag sakta hai")
+        .covered,
+    ).toEqual(["bile_leak", "open_cut"]);
   });
 
   it("covers bleeding from the single word khoon", () => {

@@ -4,15 +4,19 @@ import {
   ConfirmedSchema,
   ConsentHeardSchema,
   CreatedSessionSchema,
+  DemoStartSchema,
   HeardSchema,
   PatientViewSchema,
+  SummarySchema,
   type Config,
   type Confirmed,
   type ConsentHeard,
   type CreatedSession,
+  type DemoStart,
   type Heard,
   type Language,
   type PatientView,
+  type Summary,
   type Voice,
 } from "../shared/schema.ts";
 
@@ -79,6 +83,50 @@ export async function createSession(input: {
     if (error instanceof RefusedError) throw error;
     throw new ApiError("Could not create the session", { cause: error });
   }
+}
+
+// The Play demo is a real session the server marks as a demo, so the same code runs and Sarvam is never called.
+export async function startDemo(): Promise<DemoStart> {
+  try {
+    const res = await fetch("/api/demo", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (res.status === 429) {
+      const body = ErrorBody.safeParse(await res.json());
+      if (body.success) throw new RefusedError(body.data.error);
+    }
+    if (!res.ok) throw new Error(`POST /api/demo returned ${res.status}`);
+    return DemoStartSchema.parse(await res.json());
+  } catch (error) {
+    if (error instanceof RefusedError) throw error;
+    throw new ApiError("Could not start the demo", { cause: error });
+  }
+}
+
+export async function getSummary(
+  token: string,
+  signal: AbortSignal,
+): Promise<Summary> {
+  try {
+    const res = await fetch(`/api/summary/${token}`, { signal });
+    if (res.status === 404) {
+      const body = ErrorBody.safeParse(await res.json());
+      if (body.success) throw new RefusedError(body.data.error);
+    }
+    if (!res.ok)
+      throw new Error(`GET /api/summary/:token returned ${res.status}`);
+    return SummarySchema.parse(await res.json());
+  } catch (error) {
+    if (error instanceof RefusedError) throw error;
+    throw new ApiError("Could not load the summary", { cause: error });
+  }
+}
+
+export function clipUrl(token: string, answerId: number): string {
+  return `/api/summary/${token}/answers/${answerId}/clip`;
 }
 
 export async function getPatientView(

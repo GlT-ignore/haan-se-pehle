@@ -49,18 +49,27 @@ export const SaathiSchema = z.object({
   end: SpokenText,
 });
 
+// What Ramesh says in the Play demo, in each language, in the order Saathi asks. Every answer gets the confirm reply.
+const DemoReplies = z.object({
+  consent: z.string().min(1),
+  confirm: z.string().min(1),
+  parts: z.record(z.string().min(1), z.array(z.string().min(1)).min(1)),
+});
+const DemoRepliesByLanguage = z.object({
+  hi: DemoReplies,
+  te: DemoReplies,
+  en: DemoReplies,
+});
+
 export const DemoSchema = z.object({
-  patient: z.object({ name: z.string().min(1), age: z.number().int() }),
-  procedureId: z.string().min(1),
-  language: LanguageSchema,
-  turns: z.array(
-    z.object({
-      partId: z.string().min(1),
-      tryNo: z.number().int().min(1),
-      transcript: z.string(),
-      audio: z.string().min(1).optional(),
-    }),
-  ),
+  patientName: z.string().min(1),
+  replies: DemoRepliesByLanguage,
+});
+
+export const DemoStartSchema = z.object({
+  patientToken: z.string().min(1),
+  summaryToken: z.string().min(1),
+  replies: DemoRepliesByLanguage,
 });
 
 // Control and bidi override characters can hide or reorder a name on the surgeon's screen.
@@ -152,6 +161,39 @@ export const CreatedSessionSchema = z.object({
   expiresAt: z.string().min(1),
 });
 
+const SummaryPoint = z.object({ id: z.string().min(1), label: Text });
+
+// What the surgeon reads before the consent talk. A read-back is waiting until the patient says whether it was right.
+export const SummarySchema = z.object({
+  session: z.object({
+    id: z.string().min(1),
+    patientName: z.string().min(1),
+    language: LanguageSchema,
+    recordOk: z.boolean().optional(),
+    demo: z.boolean(),
+    createdAt: z.string().min(1),
+  }),
+  parts: z.array(
+    z.object({
+      id: z.string().min(1),
+      title: Text,
+      reached: z.boolean(),
+      finished: z.boolean(),
+      covered: z.array(SummaryPoint),
+      toDiscuss: z.array(SummaryPoint),
+      questions: z.array(z.string()),
+      answers: z.array(
+        z.object({
+          id: z.number().int(),
+          transcript: z.string(),
+          readBack: z.enum(["right", "again", "waiting"]),
+          clip: z.boolean(),
+        }),
+      ),
+    }),
+  ),
+});
+
 const ModeSchema = z.enum(["sarvam", "keyless"]);
 export const ConfigSchema = z.object({
   stt: ModeSchema,
@@ -171,6 +213,9 @@ export type CreatedSession = z.infer<typeof CreatedSessionSchema>;
 export type Heard = z.infer<typeof HeardSchema>;
 export type Confirmed = z.infer<typeof ConfirmedSchema>;
 export type ConsentHeard = z.infer<typeof ConsentHeardSchema>;
+export type Demo = z.infer<typeof DemoSchema>;
+export type DemoStart = z.infer<typeof DemoStartSchema>;
+export type Summary = z.infer<typeof SummarySchema>;
 
 export function forVoice<T extends { hi: string; hiMale?: string }>(
   text: T,

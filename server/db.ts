@@ -93,6 +93,7 @@ export type SessionRow = {
   procedure_id: string;
   path: string;
   record_ok: number | null;
+  is_demo: number;
   created_at: string;
   expires_at: string;
 };
@@ -158,6 +159,7 @@ export function createSession(
     language: Language;
     ttlDays: number;
     dailyCap: number;
+    isDemo?: boolean;
   },
 ): SessionRow | undefined {
   return db.transaction(() => {
@@ -179,14 +181,15 @@ export function createSession(
       procedure_id: "gallbladder",
       path: "self",
       record_ok: null,
+      is_demo: input.isDemo ? 1 : 0,
       created_at: now.toISOString(),
       expires_at: new Date(
         now.getTime() + input.ttlDays * DAY_MS,
       ).toISOString(),
     };
     db.prepare(
-      `INSERT INTO sessions (id, patient_token, summary_token, patient_name, language, voice, procedure_id, path, created_at, expires_at)
-       VALUES (@id, @patient_token, @summary_token, @patient_name, @language, @voice, @procedure_id, @path, @created_at, @expires_at)`,
+      `INSERT INTO sessions (id, patient_token, summary_token, patient_name, language, voice, procedure_id, path, is_demo, created_at, expires_at)
+       VALUES (@id, @patient_token, @summary_token, @patient_name, @language, @voice, @procedure_id, @path, @is_demo, @created_at, @expires_at)`,
     ).run(row);
     return row;
   })();
@@ -199,6 +202,17 @@ export function findByPatientToken(
   return db
     .prepare(
       "SELECT * FROM sessions WHERE patient_token = ? AND expires_at > ?",
+    )
+    .get(token, new Date().toISOString()) as SessionRow | undefined;
+}
+
+export function findBySummaryToken(
+  db: Database.Database,
+  token: string,
+): SessionRow | undefined {
+  return db
+    .prepare(
+      "SELECT * FROM sessions WHERE summary_token = ? AND expires_at > ?",
     )
     .get(token, new Date().toISOString()) as SessionRow | undefined;
 }
@@ -409,6 +423,47 @@ export function settleAnswer(
     }
     return questions;
   })();
+}
+
+export type AnswerRow = {
+  id: number;
+  part_id: string;
+  transcript: string;
+  heard_right: number | null;
+  covered: string[];
+  has_clip: boolean;
+};
+
+export function sessionAnswers(
+  db: Database.Database,
+  sessionId: string,
+): AnswerRow[] {
+  const rows = db
+    .prepare(
+      `SELECT answers.id, answers.part_id, answers.transcript, answers.heard_right, answers.covered,
+         EXISTS (SELECT 1 FROM audio WHERE audio.answer_id = answers.id AND audio.kind = 'patient') AS has_clip
+       FROM answers WHERE answers.session_id = ? ORDER BY answers.id`,
+    )
+    .all(sessionId) as (Omit<AnswerRow, "covered" | "has_clip"> & {
+    covered: string;
+    has_clip: number;
+  })[];
+  return rows.map((row) => ({
+    ...row,
+    covered: StringList.parse(JSON.parse(row.covered)),
+    has_clip: row.has_clip === 1,
+  }));
+}
+
+export function sessionQuestions(
+  db: Database.Database,
+  sessionId: string,
+): { part_id: string; text: string }[] {
+  return db
+    .prepare(
+      "SELECT part_id, text FROM questions WHERE session_id = ? ORDER BY id",
+    )
+    .all(sessionId) as { part_id: string; text: string }[];
 }
 
 export function purgeExpired(db: Database.Database): void {

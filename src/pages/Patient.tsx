@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import {
   forVoice,
   type Confirmed,
+  type DemoStart,
   type Heard,
   type Language,
   type Mode,
@@ -54,6 +55,7 @@ import {
   type Speech,
 } from "../useClipPlayer.ts";
 import { useListener, type Listened } from "../useListener.ts";
+import { useScriptedListener } from "../useScriptedListener.ts";
 
 const text = copy.patient;
 
@@ -136,8 +138,21 @@ function readbackLine(view: PatientView, transcript: string): Tri {
 
 export function Patient() {
   const { token = "" } = useParams();
+  return <PatientSession token={token} />;
+}
+
+// The Play demo runs this same page with Ramesh's scripted replies, keyless, so no microphone or key is needed.
+export function PatientSession({
+  token,
+  demo,
+}: {
+  token: string;
+  demo?: DemoStart;
+}) {
   const [view, setView] = useState<PatientView | undefined>();
-  const [mode, setMode] = useState<Mode | undefined>();
+  const [mode, setMode] = useState<Mode | undefined>(
+    demo ? "keyless" : undefined,
+  );
   const [error, setError] = useState<Tri | undefined>();
 
   useEffect(() => {
@@ -162,9 +177,9 @@ export function Patient() {
       }
     };
     void load();
-    void loadMode();
+    if (!demo) void loadMode();
     return () => controller.abort();
-  }, [token]);
+  }, [token, demo]);
 
   if (!view || !mode)
     return (
@@ -187,17 +202,19 @@ export function Patient() {
         )}
       </main>
     );
-  return <Conversing token={token} view={view} mode={mode} />;
+  return <Conversing token={token} view={view} mode={mode} demo={demo} />;
 }
 
 function Conversing({
   token,
   view,
   mode: startMode,
+  demo,
 }: {
   token: string;
   view: PatientView;
   mode: Mode;
+  demo: DemoStart | undefined;
 }) {
   const { session, procedure, saathi } = view;
   const firstName = session.patientName.split(/\s+/)[0];
@@ -241,6 +258,25 @@ function Conversing({
     );
   });
   const listener = useListener((heard) => void onHeard(heard));
+  const ramesh = useScriptedListener((heard) => void onHeard(heard));
+  const ears = demo ? ramesh : listener;
+  const navigate = useNavigate();
+  // The part a scripted reply belongs to, and how many of its replies Ramesh has said.
+  const partAt = useRef(0);
+  const said = useRef<Record<string, number>>({});
+
+  // A part with more turns than the script (a tap on "No, again") gets its last reply again.
+  const scripted = (turn: Turn): string => {
+    const replies = demo?.replies[language];
+    if (!replies) return "";
+    if (turn === "consent") return replies.consent;
+    if (turn === "confirm") return replies.confirm;
+    const id = procedure.parts[partAt.current]?.id ?? "";
+    const answers = replies.parts[id] ?? [];
+    const next = said.current[id] ?? 0;
+    said.current[id] = next + 1;
+    return answers[Math.min(next, answers.length - 1)] ?? "";
+  };
 
   const addRow = (row: Row) => setRows((current) => [...current, row]);
   const sayYou = (words: string) =>
@@ -268,12 +304,14 @@ function Conversing({
     waiting.current = turn;
     if (turn === "confirm") confirmShownAt.current = performance.now();
     setPhase({ kind: "wait", turn, listening: true });
-    listener.start(using, language);
+    if (demo) ramesh.say(scripted(turn));
+    else listener.start(using, language);
   };
 
   const stopListening = () => {
     waiting.current = undefined;
     listener.cancel();
+    ramesh.cancel();
   };
 
   const recordScript: ScriptLine[] = [
@@ -292,6 +330,7 @@ function Conversing({
     const part = procedure.parts[at];
     if (!part) return;
     writePart(token, at);
+    partAt.current = at;
     stopListening();
     setPending(undefined);
     setCovered([]);
@@ -918,8 +957,8 @@ function Conversing({
             icon="stop"
             words={text.imDone}
             primary
-            disabled={phase.kind === "check" || !listener.listening}
-            onClick={listener.finish}
+            disabled={phase.kind === "check" || !ears.listening}
+            onClick={ears.finish}
           />
         </Dock>
       );
@@ -934,6 +973,15 @@ function Conversing({
               words={text.nextPart}
               primary
               onClick={() => startPart(stage.at + 1)}
+            />
+          )}
+          {last && demo && (
+            <DockButton
+              language={language}
+              icon="arrow"
+              words={text.surgeonView}
+              primary
+              onClick={() => void navigate(`/summary/${demo.summaryToken}`)}
             />
           )}
         </Dock>
@@ -997,7 +1045,7 @@ function Conversing({
               language={language}
               voice={voice}
               line={text.speakNow}
-              words={listener.words === "" ? undefined : listener.words}
+              words={ears.words === "" ? undefined : ears.words}
               state={speaker}
               art={undefined}
             />

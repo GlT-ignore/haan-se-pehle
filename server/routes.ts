@@ -10,6 +10,7 @@ import {
   ConfirmBody,
   ConsentBody,
   CreateSessionBody,
+  DemoSchema,
   SpokenBody,
   StartBody,
   ProcedureSchema,
@@ -17,11 +18,14 @@ import {
   type AnswerSource,
   type Config,
   type Part,
+  type Point,
+  type Summary,
 } from "../shared/schema.ts";
 import {
   countSpeechCall,
   createSession,
   findByPatientToken,
+  findBySummaryToken,
   insertAnswer,
   partProgress,
   pendingAnswerPart,
@@ -31,6 +35,8 @@ import {
   secondsUntilUsageReset,
   setStartChoices,
   setRecordOk,
+  sessionAnswers,
+  sessionQuestions,
   settleAnswer,
   spendSarvamCall,
   wrongReadbacks,
@@ -46,10 +52,12 @@ function readContent(name: string): unknown {
 
 const procedure = ProcedureSchema.parse(readContent("gallbladder.json"));
 const saathi = SaathiSchema.parse(readContent("saathi.json"));
+const demo = DemoSchema.parse(readContent("demo-ramesh.json"));
+// A demo session is only for watching, so it lives a day.
+const DEMO_TTL_DAYS = 1;
 
 const NOT_BUILT: Array<["POST" | "GET", string]> = [
   ["POST", "/s/:token/stop-recording"],
-  ["GET", "/summary/:token"],
   ["GET", "/verify/:token"],
   ["POST", "/verify/:token/tamper"],
 ];
@@ -171,9 +179,56 @@ export function apiRoutes(
 ): Hono {
   const api = new Hono();
 
-  // Only a keyed server spends from the day's budget; keyless calls cost nothing.
-  const paidCall = () =>
-    sarvamMode() === "sarvam" && spendSarvamCall(db, settings.dailySarvamCalls);
+  // Only a keyed server spends from the day's budget; keyless calls cost nothing. The Play demo never spends, so
+  // anyone can run it as often as they like.
+  const paidCall = (session: SessionRow) =>
+    session.is_demo === 0 &&
+    sarvamMode() === "sarvam" &&
+    spendSarvamCall(db, settings.dailySarvamCalls);
+
+  function summaryOf(session: SessionRow): Summary {
+    const answers = sessionAnswers(db, session.id);
+    const questions = sessionQuestions(db, session.id);
+    const point = (p: Point) => ({ id: p.id, label: p.label });
+    return {
+      session: {
+        id: session.id,
+        patientName: session.patient_name,
+        language: session.language,
+        recordOk:
+          session.record_ok === null ? undefined : session.record_ok === 1,
+        demo: session.is_demo === 1,
+        createdAt: session.created_at,
+      },
+      parts: procedure.parts.map((part) => {
+        const mine = answers.filter((a) => a.part_id === part.id);
+        const right = mine.filter((a) => a.heard_right === 1);
+        const covered = new Set(right.flatMap((a) => a.covered));
+        return {
+          id: part.id,
+          title: part.title,
+          reached: mine.length > 0,
+          finished: isFinished(part, covered, right.length),
+          covered: part.points.filter((p) => covered.has(p.id)).map(point),
+          toDiscuss: part.points.filter((p) => !covered.has(p.id)).map(point),
+          questions: questions
+            .filter((q) => q.part_id === part.id)
+            .map((q) => q.text),
+          answers: mine.map((a) => ({
+            id: a.id,
+            transcript: a.transcript,
+            readBack:
+              a.heard_right === null
+                ? "waiting"
+                : a.heard_right === 1
+                  ? "right"
+                  : "again",
+            clip: a.has_clip,
+          })),
+        };
+      }),
+    };
+  }
 
   // Blank words cost nothing, so they spend no turn.
   function spendTurn(c: Context, session: SessionRow): Response | undefined {
@@ -197,7 +252,7 @@ export function apiRoutes(
     if (data.length === 0) return { text: "", source: "voice" };
     const refused = spendTurn(c, session);
     if (refused) return refused;
-    if (!paidCall()) return c.json(KEYLESS_TODAY, 503);
+    if (!paidCall(session)) return c.json(KEYLESS_TODAY, 503);
     const heard = await stt(
       new Blob([data], { type: mime }),
       `answer.${AUDIO_TYPES.get(mime)}`,
@@ -266,6 +321,50 @@ export function apiRoutes(
       },
       201,
     );
+  });
+
+  api.post("/demo", requireJson, jsonLimit, (c) => {
+    const row = createSession(db, {
+      patientName: demo.patientName,
+      language: "hi",
+      ttlDays: DEMO_TTL_DAYS,
+      dailyCap: settings.dailySessionCap,
+      isDemo: true,
+    });
+    if (!row)
+      return c.json({ error: "Too many sessions today. Try tomorrow." }, 429, {
+        "Retry-After": String(secondsUntilUsageReset()),
+      });
+    return c.json(
+      {
+        patientToken: row.patient_token,
+        summaryToken: row.summary_token,
+        replies: demo.replies,
+      },
+      201,
+    );
+  });
+
+  api.get("/summary/:token", (c) => {
+    const session = findBySummaryToken(db, c.req.param("token"));
+    if (!session) return c.json(GONE, 404);
+    return c.json(summaryOf(session));
+  });
+
+  api.get("/summary/:token/answers/:id/clip", (c) => {
+    const session = findBySummaryToken(db, c.req.param("token"));
+    if (!session) return c.json(GONE, 404);
+    const audio = readAudio(
+      db,
+      session.id,
+      Number(c.req.param("id")),
+      "patient",
+    );
+    if (!audio) return c.json({ error: "No recording for this answer." }, 404);
+    return c.body(new Uint8Array(audio.data), 200, {
+      "content-type": audio.mime,
+      "cache-control": "private, max-age=3600",
+    });
   });
 
   api.get("/s/:token", (c) => {
@@ -361,8 +460,8 @@ export function apiRoutes(
       const voiced =
         words.source === "voice" && words.text.length <= MAX_READBACK_CHARS;
       const [checked, readback] = await Promise.all([
-        checkAnswer(part, words.text, paidCall()),
-        voiced && paidCall()
+        checkAnswer(part, words.text, paidCall(session)),
+        voiced && paidCall(session)
           ? tts(words.text, {
               language: session.language,
               voice: session.voice,

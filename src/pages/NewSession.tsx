@@ -208,6 +208,11 @@ function Ready({
           url={`${origin}/s/${session.patientToken}`}
           note={text.patientLinkNote(name, until)}
         />
+        <CopyLink
+          label={text.surgeonLink}
+          url={`${origin}/summary/${session.summaryToken}`}
+          note={text.surgeonLinkNote}
+        />
         <div className="flex flex-col gap-4 pt-2 lg:flex-row lg:items-center">
           <Link
             to={`/s/${session.patientToken}`}

@@ -98,8 +98,8 @@ describe("content", () => {
 
   it("validates the demo fixture against real parts", () => {
     const demo = DemoSchema.parse(readJson("demo-ramesh.json"));
-    expect(demo.procedureId).toBe(gallbladder.id);
     const partIds = gallbladder.parts.map((p) => p.id);
-    for (const turn of demo.turns) expect(partIds).toContain(turn.partId);
+    for (const replies of Object.values(demo.replies))
+      expect(Object.keys(replies.parts)).toEqual(partIds);
   });
 });
