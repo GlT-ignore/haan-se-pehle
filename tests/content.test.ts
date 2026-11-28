@@ -15,7 +15,6 @@ describe("content", () => {
     );
     expect(gendered.map(([id]) => id).sort()).toEqual([
       "intro",
-      "questionSaved",
       "recordAsk",
       "sorry",
     ]);

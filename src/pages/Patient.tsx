@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 import {
   forVoice,
-  type Confirmed,
   type DemoStart,
   type Heard,
   type Language,
@@ -13,18 +12,17 @@ import {
 } from "../../shared/schema.ts";
 import {
   AlreadySavedError,
-  confirmAnswer,
   getConfig,
   getPatientView,
   hearConsent,
   KeylessError,
   NoTurnsError,
-  readbackUrl,
   RefusedError,
   REQUEST_TIMEOUT_MS,
   saveConsent,
   saveStartChoices,
   sendAnswer,
+  undoAnswer,
   type Spoken,
 } from "../api.ts";
 import { Conversation, type Row } from "../components/Conversation.tsx";
@@ -71,7 +69,6 @@ const ART: Record<string, string> = {
 };
 const NO_ART = "/illus/none.svg";
 const SAMPLE_ID = "voice-sample";
-const READBACK_ID = "readback";
 const AGAIN_ID = "again";
 const ANSWER_DELAY_MS = 600;
 const WHY_TYPE = {
@@ -86,8 +83,8 @@ const art = (id: string) => ART[id] ?? NO_ART;
 type Stage =
   { kind: "start" } | { kind: "record" } | { kind: "part"; at: number };
 
-// The patient's turn: the recording question, a say-back of the part, or whether the read-back was right.
-type Turn = "consent" | "answer" | "confirm";
+// The patient's turn: the recording question, or a say-back of the part.
+type Turn = "consent" | "answer";
 
 type Phase =
   | { kind: "play" }
@@ -96,7 +93,7 @@ type Phase =
   | { kind: "check" }
   | { kind: "finished" };
 
-type Pending = Extract<Heard, { heard: true }>;
+type Answered = Extract<Heard, { heard: true }>;
 
 function partKey(token: string): string {
   return `hsp-part-${token}`;
@@ -124,16 +121,6 @@ function writePart(token: string, at: number) {
 
 function partScript(part: Part): ScriptLine[] {
   return [...part.lines, { ...part.ask, id: `${part.id}-ask` }];
-}
-
-// One line for the card and the conversation, while the clips play the prefix, the patient's words and the suffix.
-function readbackLine(view: PatientView, transcript: string): Tri {
-  const { readbackPrefix: before, readbackSuffix: after } = view.saathi;
-  return {
-    hi: `${before.hi} ${transcript} ${after.hi}`,
-    te: `${before.te} ${transcript} ${after.te}`,
-    en: `${before.en} ${transcript} ${after.en}`,
-  };
 }
 
 export function Patient() {
@@ -227,7 +214,8 @@ function Conversing({
   const [rows, setRows] = useState<Row[]>([]);
   const [saving, setSaving] = useState(false);
   const [alert, setAlert] = useState<Tri | undefined>();
-  const [pending, setPending] = useState<Pending | undefined>();
+  // The latest answer, which "Not what I said" can take back until the next one.
+  const [latest, setLatest] = useState<Answered | undefined>();
   const [covered, setCovered] = useState<string[]>([]);
   const [discuss, setDiscuss] = useState<string[]>([]);
   const [explained, setExplained] = useState(false);
@@ -235,7 +223,6 @@ function Conversing({
   const [typed, setTyped] = useState("");
   const startedAt = useRef(0);
   const recordShownAt = useRef(0);
-  const confirmShownAt = useRef(0);
   const startSaved = useRef(false);
   const unclear = useRef(0);
   const unheard = useRef(0);
@@ -247,7 +234,7 @@ function Conversing({
   const speech: Speech = { language, voice };
   const seconds = () => Math.round((Date.now() - startedAt.current) / 1000);
   const player = useClipPlayer((line) => {
-    if (line.id === SAMPLE_ID || line.id.startsWith(READBACK_ID)) return;
+    if (line.id === SAMPLE_ID) return;
     setRows((current) =>
       current.some((row) => row.id === line.id)
         ? current
@@ -265,12 +252,11 @@ function Conversing({
   const partAt = useRef(0);
   const said = useRef<Record<string, number>>({});
 
-  // A part with more turns than the script (a tap on "No, again") gets its last reply again.
+  // A part with more turns than the script (a tap on "Not what I said") gets its last reply again.
   const scripted = (turn: Turn): string => {
     const replies = demo?.replies[language];
     if (!replies) return "";
     if (turn === "consent") return replies.consent;
-    if (turn === "confirm") return replies.confirm;
     const id = procedure.parts[partAt.current]?.id ?? "";
     const answers = replies.parts[id] ?? [];
     const next = said.current[id] ?? 0;
@@ -302,7 +288,6 @@ function Conversing({
   // A callback made before a switch to keyless still holds the old mode, so the switch gives the new one.
   const listen = (turn: Turn, using = mode) => {
     waiting.current = turn;
-    if (turn === "confirm") confirmShownAt.current = performance.now();
     setPhase({ kind: "wait", turn, listening: true });
     if (demo) ramesh.say(scripted(turn));
     else listener.start(using, language);
@@ -332,7 +317,7 @@ function Conversing({
     writePart(token, at);
     partAt.current = at;
     stopListening();
-    setPending(undefined);
+    setLatest(undefined);
     setCovered([]);
     setDiscuss([]);
     setExplained(false);
@@ -425,17 +410,13 @@ function Conversing({
   };
 
   // A reply that is neither yes nor no gets the question once more; after that only the buttons are left.
-  const unclearReply = (turn: "consent" | "confirm") => {
+  const unclearReply = () => {
     if (unclear.current > 0) {
-      setPhase({ kind: "wait", turn, listening: false });
+      setPhase({ kind: "wait", turn: "consent", listening: false });
       return;
     }
     unclear.current += 1;
-    const ask =
-      turn === "consent"
-        ? { ...saathi.recordAsk, id: "record-ask" }
-        : { ...saathi.readbackSuffix, id: `${READBACK_ID}-suffix` };
-    play([ask], () => listen(turn));
+    play([{ ...saathi.recordAsk, id: "record-ask" }], () => listen("consent"));
   };
 
   // The answer is final, and on a phone the second tap of a double tap on Start lands on the dock's Yes or No.
@@ -470,23 +451,24 @@ function Conversing({
       play([{ ...part.ask, id: `${part.id}-ask` }], () => listen("answer"));
   };
 
-  const outcome = (result: Extract<Confirmed, { right: true }>) => {
+  // A question gets the short saved line first, then the point's own explanation from content/ if it is about one.
+  const outcome = (result: Answered) => {
     if (!part) return;
     const script: ScriptLine[] = [];
     const replayed = new Set<string>();
-    for (const question of result.questions) {
-      const line = question.topic && reexplain(question.topic);
-      if (question.topic && line && !replayed.has(question.topic)) {
-        replayed.add(question.topic);
-        script.push(line);
-      }
-    }
     if (result.questions.length > 0) {
       setQuestions((current) => [
         ...result.questions.map((q) => q.text).reverse(),
         ...current,
       ]);
       script.push({ ...saathi.questionSaved, id: "question-saved" });
+    }
+    for (const question of result.questions) {
+      const line = question.topic && reexplain(question.topic);
+      if (question.topic && line && !replayed.has(question.topic)) {
+        replayed.add(question.topic);
+        script.push(line);
+      }
     }
     setCovered(result.covered);
     if (result.done) {
@@ -508,23 +490,6 @@ function Conversing({
     play(script, () => listen("answer"));
   };
 
-  const readBack = (answer: Pending) => {
-    const words: ScriptLine = {
-      ...readbackLine(view, answer.transcript),
-      id: `${READBACK_ID}-words`,
-      audio: READBACK_ID,
-      src: readbackUrl(token, answer.id),
-    };
-    play(
-      [
-        { ...saathi.readbackPrefix, id: `${READBACK_ID}-prefix` },
-        ...(answer.readback ? [words] : []),
-        { ...saathi.readbackSuffix, id: `${READBACK_ID}-suffix` },
-      ],
-      () => listen("confirm"),
-    );
-  };
-
   // Mishearing once gets the sorry line; a second time in a row opens the typing box instead of listening forever.
   const notHeard = () => {
     unheard.current += 1;
@@ -532,56 +497,34 @@ function Conversing({
     else play([{ ...saathi.sorry, id: "sorry" }], () => listen("answer"));
   };
 
-  const reply = async (turn: Turn, spoken: Spoken | { right: boolean }) => {
+  const reply = async (turn: Turn, spoken: Spoken) => {
     setPhase({ kind: "check" });
     setAlert(undefined);
     try {
-      if (turn === "consent" && "kind" in spoken) {
+      if (turn === "consent") {
         await saveStart();
         const heard = await hearConsent(token, spoken);
-        if (!heard.understood) unclearReply("consent");
+        if (!heard.understood) unclearReply();
         else consented(heard.recordOk);
-      } else if (turn === "answer" && "kind" in spoken && part) {
+      } else if (part) {
         const heard = await sendAnswer(token, part.id, spoken);
         if (!heard.heard) {
           notHeard();
           return;
         }
         sayYou(heard.transcript);
-        addRow({
-          id: `${READBACK_ID}-${heard.id}`,
-          who: "saathi",
-          line: readbackLine(view, heard.transcript),
-          seconds: seconds(),
-        });
         setTyped("");
         unheard.current = 0;
-        setPending(heard);
-        readBack(heard);
-      } else if (turn === "confirm" && pending) {
-        const result = await confirmAnswer(token, pending.id, spoken);
-        if (!result.understood) {
-          unclearReply("confirm");
-          return;
-        }
-        unclear.current = 0;
-        sayYou((result.right ? text.rightYes : text.wrongAgain)[language]);
-        setPending(undefined);
-        if (result.right) outcome(result);
-        else if (result.typing) setPhase({ kind: "type", why: "misheard" });
-        else askAgain();
+        setLatest(heard);
+        outcome(heard);
       }
     } catch (err) {
       console.error(`Could not send the ${turn} reply`, err);
-      // A 409 means the server already moved on: the choice was saved in another tab, the part was closed (a reload
-      // after its last try), or this read-back already has its reply (a lost response). Each one carries on.
+      // A 409 means the server already moved on: the choice was saved in another tab, or the part was closed (a
+      // reload after its last try). Each one carries on.
       if (err instanceof AlreadySavedError) {
         if (turn === "consent") await resumeSaved();
-        else if (turn === "answer") setPhase({ kind: "finished" });
-        else {
-          setPending(undefined);
-          askAgain();
-        }
+        else setPhase({ kind: "finished" });
         return;
       }
       // Today's Sarvam budget is used up: the same turn is asked again and the browser listens.
@@ -616,10 +559,27 @@ function Conversing({
     else setPhase({ kind: "type", why: heard.kind });
   }
 
-  const tapConfirm = (right: boolean) => {
-    if (performance.now() - confirmShownAt.current < ANSWER_DELAY_MS) return;
+  // The answer stops counting, its questions leave the list, and Saathi asks the part again without using a try.
+  const notWhatISaid = async () => {
+    if (!latest) return;
+    const answer = latest;
     stopListening();
-    void reply("confirm", { right });
+    player.stop();
+    setLatest(undefined);
+    setPhase({ kind: "check" });
+    try {
+      const undone = await undoAnswer(token, answer.id);
+      setCovered(undone.covered);
+      setDiscuss([]);
+      const dropped = new Set(answer.questions.map((q) => q.text));
+      setQuestions((current) => current.filter((q) => !dropped.has(q)));
+      if (undone.typing) setPhase({ kind: "type", why: "misheard" });
+      else askAgain();
+    } catch (err) {
+      console.error("Could not take the answer back", err);
+      setAlert(text.saveError);
+      askAgain();
+    }
   };
 
   const repeatQuestion = () => {
@@ -634,7 +594,6 @@ function Conversing({
     if (player.status === PlayerStatus.error) return SpeakerState.error;
     if (!player.speaking) return SpeakerState.ready;
     const id = player.lines[player.index]?.id ?? "";
-    if (id.startsWith(READBACK_ID)) return SpeakerState.readingBack;
     if (id.startsWith(AGAIN_ID)) return SpeakerState.again;
     return SpeakerState.speaking;
   })();
@@ -770,11 +729,7 @@ function Conversing({
     );
 
   const current = player.lines[player.index];
-  const readingBack =
-    (phase.kind === "wait" && phase.turn === "confirm") ||
-    (current?.id.startsWith(READBACK_ID) ?? false);
-  const shownLine: Tri | undefined =
-    readingBack && pending ? readbackLine(view, pending.transcript) : current;
+  const shownLine: Tri | undefined = current;
 
   if (stage.kind === "record") {
     const asking = phase.kind === "wait" || phase.kind === "check";
@@ -889,34 +844,6 @@ function Conversing({
         onClick={player.toggleSlow}
       />
     );
-    if (phase.kind === "wait" && phase.turn === "confirm")
-      return (
-        <Dock wide>
-          <DockButton
-            language={language}
-            icon="repeat"
-            words={text.repeat}
-            onClick={() => {
-              stopListening();
-              if (pending) readBack(pending);
-            }}
-          />
-          <AnswerButton
-            language={language}
-            words={text.rightYes}
-            short={text.rightYesShort}
-            disabled={false}
-            onClick={() => tapConfirm(true)}
-          />
-          <AnswerButton
-            language={language}
-            words={text.wrongAgain}
-            short={text.wrongAgain}
-            disabled={false}
-            onClick={() => tapConfirm(false)}
-          />
-        </Dock>
-      );
     if (phase.kind === "type")
       return (
         <Dock wide={false}>
@@ -1056,7 +983,7 @@ function Conversing({
                 voice={voice}
                 line={shownLine}
                 state={speaker}
-                art={readingBack ? undefined : art(shownPoint ?? part.id)}
+                art={art(shownPoint ?? part.id)}
               />
             )
           )}
@@ -1065,6 +992,16 @@ function Conversing({
       </div>
       <div aria-hidden="true" className="hidden h-[18px] lg:block" />
       {alertLine}
+      {latest && phase.kind !== "check" && phase.kind !== "type" && (
+        <button
+          type="button"
+          onClick={() => void notWhatISaid()}
+          className={`${pill.secondary} self-start py-2 text-base`}
+        >
+          <Icon name="repeat" />
+          {pair(text.notWhatISaid, language)}
+        </button>
+      )}
       <Conversation language={language} rows={rows} />
       <div aria-hidden="true" className="h-[150px] shrink-0 lg:hidden" />
     </>,

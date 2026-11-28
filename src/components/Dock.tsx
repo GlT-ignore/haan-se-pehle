@@ -79,22 +79,17 @@ export function DockButton({
 }
 
 // Yes and No carry equal weight so the record ask never nudges the answer.
-// A phone pill has room for one short label; the laptop pill adds the English, and Telugu keeps its short label there
-// so the dock fits the card at 1280.
 export function AnswerButton({
   language,
   words,
-  short,
   onClick,
   disabled,
 }: {
   language: Language;
   words: Tri;
-  short?: Tri;
   onClick: () => void;
   disabled: boolean;
 }) {
-  const full = short === undefined ? "" : "hidden lg:inline";
   return (
     <button
       type="button"
@@ -102,18 +97,17 @@ export function AnswerButton({
       disabled={disabled}
       className={`flex h-14 flex-1 cursor-pointer items-center justify-center gap-2.5 rounded-full border-[1.5px] border-ink bg-surface px-6 disabled:cursor-default disabled:opacity-60 lg:h-15 lg:flex-none lg:px-8 ${focus}`}
     >
-      {short !== undefined && (
-        <span className="text-xl leading-[30px] font-medium whitespace-nowrap lg:hidden">
-          {short[language]}
-        </span>
-      )}
       {language !== "en" && (
-        <span className={`text-xl leading-[30px] font-medium ${full}`}>
-          {(short ?? words)[language]}
+        <span className="text-xl leading-[30px] font-medium">
+          {words[language]}
         </span>
       )}
       <span
-        className={`${language === "en" ? "text-xl leading-[30px] font-medium" : "text-ink-2"} ${full}`}
+        className={
+          language === "en"
+            ? "text-xl leading-[30px] font-medium"
+            : "text-ink-2"
+        }
       >
         {words.en}
       </span>

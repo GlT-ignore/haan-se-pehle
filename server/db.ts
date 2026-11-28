@@ -3,8 +3,7 @@ import { join } from "node:path";
 import { randomBytes, randomInt } from "node:crypto";
 import Database from "better-sqlite3";
 import { z } from "zod";
-import { isFinished } from "../shared/rules.ts";
-import type { AnswerSource, Language, Part, Voice } from "../shared/schema.ts";
+import type { AnswerSource, Language, Voice } from "../shared/schema.ts";
 
 const MIGRATIONS = [
   `CREATE TABLE sessions (
@@ -76,6 +75,8 @@ const MIGRATIONS = [
     data BLOB NOT NULL,
     PRIMARY KEY (answer_id, kind)
   );`,
+  // A question points at its answer, so taking the answer back drops its questions too.
+  `ALTER TABLE questions ADD COLUMN answer_id INTEGER REFERENCES answers(id) ON DELETE CASCADE;`,
 ];
 
 const ID_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -280,7 +281,7 @@ export function sarvamCallsLeft(db: Database.Database, cap: number): boolean {
   return (row?.sarvam_calls ?? 0) < cap;
 }
 
-export function wrongReadbacks(
+export function takenBackAnswers(
   db: Database.Database,
   sessionId: string,
   partId: string,
@@ -313,7 +314,8 @@ export function partProgress(
   };
 }
 
-export function insertAnswer(
+// The answer counts at once (heard_right 1), and its questions are saved with it.
+export function saveAnswer(
   db: Database.Database,
   answer: {
     sessionId: string;
@@ -327,25 +329,34 @@ export function insertAnswer(
     questions: string[];
   },
 ): number {
-  return Number(
-    db
-      .prepare(
-        `INSERT INTO answers (session_id, part_id, try_no, source, transcript, check_kind, covered, missed, questions, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        answer.sessionId,
-        answer.partId,
-        answer.tryNo,
-        answer.source,
-        answer.transcript,
-        answer.checkKind,
-        JSON.stringify(answer.covered),
-        JSON.stringify(answer.missed),
-        JSON.stringify(answer.questions),
-        new Date().toISOString(),
-      ).lastInsertRowid,
-  );
+  return db.transaction(() => {
+    const now = new Date().toISOString();
+    const id = Number(
+      db
+        .prepare(
+          `INSERT INTO answers (session_id, part_id, try_no, source, transcript, check_kind, covered, missed, questions, heard_right, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+        )
+        .run(
+          answer.sessionId,
+          answer.partId,
+          answer.tryNo,
+          answer.source,
+          answer.transcript,
+          answer.checkKind,
+          JSON.stringify(answer.covered),
+          JSON.stringify(answer.missed),
+          JSON.stringify(answer.questions),
+          now,
+        ).lastInsertRowid,
+    );
+    const save = db.prepare(
+      "INSERT INTO questions (session_id, part_id, answer_id, text, created_at) VALUES (?, ?, ?, ?, ?)",
+    );
+    for (const text of answer.questions)
+      save.run(answer.sessionId, answer.partId, id, text, now);
+    return id;
+  })();
 }
 
 type AudioKind = "patient" | "readback";
@@ -376,52 +387,24 @@ export function readAudio(
     { mime: string; data: Buffer } | undefined;
 }
 
-// The part of an answer that still waits for its read-back reply in this session, so a reply that cannot land is
-// refused before it spends a listening turn.
-export function pendingAnswerPart(
+// Takes back the latest counted answer of its part in this session and drops its questions. Returns the part, or
+// undefined when the answer is not this session's, was already taken back, or a newer answer follows it.
+export function takeBack(
   db: Database.Database,
   sessionId: string,
   answerId: number,
 ): string | undefined {
-  const row = db
-    .prepare(
-      "SELECT part_id FROM answers WHERE id = ? AND session_id = ? AND heard_right IS NULL",
-    )
-    .get(answerId, sessionId) as { part_id: string } | undefined;
-  return row?.part_id;
-}
-
-// Returns the answer's questions, or undefined when it is not this session's, already has a reply, or its part is
-// finished, so a second tap or a reply left over from before the last try never uses a try.
-export function settleAnswer(
-  db: Database.Database,
-  input: { sessionId: string; answerId: number; right: boolean; part: Part },
-): string[] | undefined {
   return db.transaction(() => {
     const row = db
       .prepare(
-        "SELECT questions FROM answers WHERE id = ? AND session_id = ? AND part_id = ? AND heard_right IS NULL",
+        `SELECT part_id FROM answers a WHERE id = ? AND session_id = ? AND heard_right = 1
+           AND NOT EXISTS (SELECT 1 FROM answers b WHERE b.session_id = a.session_id AND b.part_id = a.part_id AND b.id > a.id)`,
       )
-      .get(input.answerId, input.sessionId, input.part.id) as
-      { questions: string } | undefined;
+      .get(answerId, sessionId) as { part_id: string } | undefined;
     if (!row) return undefined;
-    const progress = partProgress(db, input.sessionId, input.part.id);
-    if (isFinished(input.part, progress.covered, progress.tries))
-      return undefined;
-    db.prepare("UPDATE answers SET heard_right = ? WHERE id = ?").run(
-      input.right ? 1 : 0,
-      input.answerId,
-    );
-    const questions = StringList.parse(JSON.parse(row.questions));
-    if (input.right) {
-      const save = db.prepare(
-        "INSERT INTO questions (session_id, part_id, text, created_at) VALUES (?, ?, ?, ?)",
-      );
-      const now = new Date().toISOString();
-      for (const text of questions)
-        save.run(input.sessionId, input.part.id, text, now);
-    }
-    return questions;
+    db.prepare("UPDATE answers SET heard_right = 0 WHERE id = ?").run(answerId);
+    db.prepare("DELETE FROM questions WHERE answer_id = ?").run(answerId);
+    return row.part_id;
   })();
 }
 

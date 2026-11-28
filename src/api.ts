@@ -1,15 +1,14 @@
 import { z } from "zod";
 import {
   ConfigSchema,
-  ConfirmedSchema,
   ConsentHeardSchema,
   CreatedSessionSchema,
   DemoStartSchema,
   HeardSchema,
   PatientViewSchema,
   SummarySchema,
+  UndoneSchema,
   type Config,
-  type Confirmed,
   type ConsentHeard,
   type CreatedSession,
   type DemoStart,
@@ -17,6 +16,7 @@ import {
   type Language,
   type PatientView,
   type Summary,
+  type Undone,
   type Voice,
 } from "../shared/schema.ts";
 
@@ -190,9 +190,7 @@ export type Spoken =
   | { kind: "audio"; blob: Blob }
   | { kind: "text"; text: string; source: "typed" | "browser" };
 
-function encode(body: Spoken | { right: boolean }) {
-  if (!("kind" in body))
-    return { type: "application/json", data: JSON.stringify(body) };
+function encode(body: Spoken) {
   if (body.kind === "audio") return { type: body.blob.type, data: body.blob };
   return {
     type: "application/json",
@@ -203,7 +201,7 @@ function encode(body: Spoken | { right: boolean }) {
 async function postSpeech<T>(
   token: string,
   route: string,
-  body: Spoken | { right: boolean },
+  body: Spoken,
   schema: z.ZodType<T>,
 ): Promise<T> {
   const { type, data } = encode(body);
@@ -239,17 +237,27 @@ export async function sendAnswer(
   return postSpeech(token, `answers/${partId}`, speech, HeardSchema);
 }
 
-export async function confirmAnswer(
+// "Not what I said": the answer stops counting and the part is asked again without using a try.
+export async function undoAnswer(
   token: string,
   answerId: number,
-  reply: Spoken | { right: boolean },
-): Promise<Confirmed> {
-  return postSpeech(
-    token,
-    `answers/${answerId}/confirm`,
-    reply,
-    ConfirmedSchema,
-  );
+): Promise<Undone> {
+  const route = `answers/${answerId}/undo`;
+  try {
+    const res = await fetch(["/api/s", token, route].join("/"), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    const said = `POST /api/s/:token/${route} returned ${res.status}`;
+    if (res.status === 409) throw new AlreadySavedError(said);
+    if (!res.ok) throw new Error(said);
+    return UndoneSchema.parse(await res.json());
+  } catch (error) {
+    if (error instanceof AlreadySavedError) throw error;
+    throw new ApiError("Could not take the answer back", { cause: error });
+  }
 }
 
 export async function hearConsent(
@@ -257,8 +265,4 @@ export async function hearConsent(
   speech: Spoken,
 ): Promise<ConsentHeard> {
   return postSpeech(token, "consent", speech, ConsentHeardSchema);
-}
-
-export function readbackUrl(token: string, answerId: number): string {
-  return `/api/s/${token}/answers/${answerId}/readback`;
 }

@@ -32,18 +32,6 @@
     "en": "Sorry, I could not hear that. Please come closer to the phone and say it again.",
     "audio": "saathi-sorry"
   },
-  "readbackPrefix": {
-    "hi": "मैंने सुना:",
-    "te": "నేను విన్నది:",
-    "en": "Here is what I heard:",
-    "audio": "saathi-readback-prefix"
-  },
-  "readbackSuffix": {
-    "hi": "सही है?",
-    "te": "సరిగ్గా ఉందా?",
-    "en": "Is that right?",
-    "audio": "saathi-readback-suffix"
-  },
   "thinking": {
     "hi": "एक सेकंड।",
     "te": "ఒక్క సెకను.",
@@ -51,10 +39,9 @@
     "audio": "saathi-thinking"
   },
   "questionSaved": {
-    "hi": "यह अच्छा सवाल है। मैं इसे आपके सर्जन के लिए सेव कर रही हूँ, वे आपसे इस पर बात करेंगे।",
-    "hiMale": "यह अच्छा सवाल है। मैं इसे आपके सर्जन के लिए सेव कर रहा हूँ, वे आपसे इस पर बात करेंगे।",
-    "te": "మంచి ప్రశ్న. దీన్ని మీ సర్జన్ కోసం సేవ్ చేస్తున్నాను, వాళ్ళు దీని గురించి మీతో మాట్లాడతారు.",
-    "en": "That is a good question. I am saving it for your surgeon, who will talk it through with you.",
+    "hi": "अच्छा सवाल है। मैंने इसे आपके सर्जन के लिए सेव कर लिया है। चलिए, आगे बढ़ते हैं।",
+    "te": "మంచి ప్రశ్న. దీన్ని మీ సర్జన్ కోసం సేవ్ చేశాను. ముందుకు వెళ్దాం.",
+    "en": "Good question. I have saved it for your surgeon. Let's go on.",
     "audio": "saathi-question-saved"
   },
   "partDone": {

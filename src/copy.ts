@@ -228,12 +228,6 @@ export const copy = {
       te: "వింటోంది",
       en: "Listening",
     },
-    readingBack: {
-      hi: "दोहरा रही है",
-      hiMale: "दोहरा रहा है",
-      te: "మళ్ళీ చెబుతోంది",
-      en: "Reading back",
-    },
     explainingAgain: {
       hi: "दोबारा समझा रही है",
       hiMale: "दोबारा समझा रहा है",
@@ -252,13 +246,6 @@ export const copy = {
       en: "Repeat question",
     },
     imDone: { hi: "बस, हो गया", te: "అయిపోయింది", en: "I'm done" },
-    rightYes: {
-      hi: "हाँ, सही है",
-      te: "అవును, సరిగ్గా ఉంది",
-      en: "Yes, that's right",
-    },
-    wrongAgain: { hi: "नहीं, फिर से", te: "లేదు, మళ్ళీ", en: "No, again" },
-    rightYesShort: { hi: "हाँ, सही है", te: "అవును", en: "Yes, right" },
     typing: { hi: "लिख रहे हैं", te: "రాస్తున్నారు", en: "Typing" },
     noVoice: {
       hi: "आवाज़ नहीं मिली, लिखकर बताइए",
@@ -269,6 +256,11 @@ export const copy = {
       hi: "माइक नहीं खुला, लिखकर बताइए",
       te: "మైక్ తెరుచుకోలేదు, రాసి చెప్పండి",
       en: "The microphone did not open. Please type.",
+    },
+    notWhatISaid: {
+      hi: "मैंने यह नहीं कहा",
+      te: "నేను ఇది చెప్పలేదు",
+      en: "Not what I said",
     },
     surgeonView: {
       hi: "सर्जन का पेज",
@@ -373,11 +365,8 @@ export const copy = {
     notReached: "Not reached yet",
     inProgress: "In progress",
     whatTheySaid: "What they said",
-    readBack: {
-      right: "Read back, patient said it was right",
-      again: "Read back, patient asked to say it again",
-      waiting: "Read back, no reply yet",
-    },
+    takenBack:
+      'The patient tapped "Not what I said". This answer does not count.',
     refresh: "Refresh",
     notConsent:
       "This prepares the consent conversation. It is not consent. The surgeon takes consent in person.",

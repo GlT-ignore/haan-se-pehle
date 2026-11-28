@@ -23,7 +23,6 @@ export const SpeakerState = {
   listening: "listening",
   typing: "typing",
   checking: "checking",
-  readingBack: "readingBack",
   again: "again",
 } as const;
 export type SpeakerState = (typeof SpeakerState)[keyof typeof SpeakerState];
@@ -35,7 +34,6 @@ const STATE_TEXT: Record<SpeakerState, Tri & { hiMale?: string }> = {
   listening: text.listening,
   typing: text.typing,
   checking: text.checking,
-  readingBack: text.readingBack,
   again: text.explainingAgain,
 };
 
@@ -45,7 +43,6 @@ const patientTurn = (state: SpeakerState) =>
 const MOVING = new Set<SpeakerState>([
   SpeakerState.speaking,
   SpeakerState.listening,
-  SpeakerState.readingBack,
   SpeakerState.again,
 ]);
 

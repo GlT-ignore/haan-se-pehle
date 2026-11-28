@@ -32,7 +32,7 @@ export function Conversation({
         )}
       </h2>
       <ol className="flex flex-col gap-1">
-        {rows.map((row) => (
+        {rows.toReversed().map((row) => (
           <li
             key={row.id}
             className={`flex flex-col gap-1 rounded-2xl px-5 py-3.5 ${row.who === "you" ? "bg-ramesh-tint" : ""}`}

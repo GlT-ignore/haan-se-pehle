@@ -90,16 +90,7 @@ describe("Play demo", () => {
             text,
             source: "browser",
           });
-          if (!heard.heard) continue;
-          const confirmed = await post(
-            `s/${token}/answers/${heard.id}/confirm`,
-            {
-              text: replies.confirm,
-              source: "browser",
-            },
-          );
-          expect(confirmed).toMatchObject({ understood: true, right: true });
-          finished[partId] = confirmed.done;
+          if (heard.heard) finished[partId] = heard.done;
         }
       }
       expect(finished).toEqual({ about: true, risks: true, recovery: true });

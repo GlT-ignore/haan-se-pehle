@@ -229,7 +229,7 @@ function PartCard({
                 <p lang={language} className="text-lg">
                   {answer.transcript}
                 </p>
-                <p className="text-ink-3">{text.readBack[answer.readBack]}</p>
+                {!answer.kept && <p className="text-ink-3">{text.takenBack}</p>}
                 {answer.clip && (
                   <audio
                     controls

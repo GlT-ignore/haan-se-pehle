@@ -50,12 +50,12 @@ async function sayBack(
   token: string,
   part: string,
   text: string,
-  right = true,
+  takenBack = false,
 ) {
   const heard = await (
     await post(`s/${token}/answers/${part}`, { text, source: "typed" })
   ).json();
-  await post(`s/${token}/answers/${heard.id}/confirm`, { right });
+  if (takenBack) await post(`s/${token}/answers/${heard.id}/undo`, {});
   return heard.id as number;
 }
 
@@ -112,28 +112,24 @@ describe("surgeon summary", () => {
         id: 1,
         transcript:
           "bleeding aur infection ho sakta hai. kitne din ki chhutti milegi?",
-        readBack: "right",
+        kept: true,
         clip: false,
       },
     ]);
   });
 
-  it("counts only read-backs the patient said were right", async () => {
+  it("does not count an answer the patient took back", async () => {
     const { patientToken, summaryToken } = await session();
-    await sayBack(patientToken, "risks", "bleeding ho sakta hai", false);
-    const waiting = await (
-      await post(`s/${patientToken}/answers/risks`, {
-        text: "infection ho sakta hai",
-        source: "typed",
-      })
-    ).json();
+    await sayBack(patientToken, "risks", "bleeding ho sakta hai", true);
+    await sayBack(patientToken, "risks", "infection ho sakta hai");
     const risks = (await (await summary(summaryToken)).json()).parts[1];
-    expect(risks.covered).toEqual([]);
-    expect(risks.answers.map((a: { readBack: string }) => a.readBack)).toEqual([
-      "again",
-      "waiting",
+    expect(risks.covered.map((p: { id: string }) => p.id)).toEqual([
+      "infection",
     ]);
-    expect(waiting.id).toBe(2);
+    expect(risks.answers.map((a: { kept: boolean }) => a.kept)).toEqual([
+      false,
+      true,
+    ]);
   });
 
   it("marks a part finished after three tries and keeps the rest to discuss", async () => {

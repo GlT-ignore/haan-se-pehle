@@ -7,9 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openDb } from "../server/db.ts";
 import { apiRoutes } from "../server/routes.ts";
 import {
-  ConfirmedSchema,
   ConsentHeardSchema,
   HeardSchema,
+  UndoneSchema,
 } from "../shared/schema.ts";
 
 let dir: string;
@@ -76,17 +76,16 @@ async function answer(token: string, text: string, part = "risks") {
   return post(`${token}/answers/${part}`, { text, source: "typed" });
 }
 
-async function confirm(token: string, id: number, body: unknown) {
-  return post(`${token}/answers/${id}/confirm`, body);
+async function undo(token: string, id: number) {
+  return post(`${token}/answers/${id}/undo`, {});
 }
 
-async function sayBack(token: string, text: string) {
-  const heard = await (await answer(token, text)).json();
-  return (await confirm(token, heard.id, { right: true })).json();
+async function sayBack(token: string, text: string, part = "risks") {
+  return (await answer(token, text, part)).json();
 }
 
 describe("answers", () => {
-  it("reads back the words and waits for the patient before using a try", async () => {
+  it("checks the words at once and uses a try", async () => {
     const token = await session();
     const res = await answer(token, "bleeding aur infection ho sakta hai");
     expect(res.status).toBe(200);
@@ -94,26 +93,12 @@ describe("answers", () => {
       heard: true,
       id: 1,
       transcript: "bleeding aur infection ho sakta hai",
-      readback: false,
-    });
-    expect(await (await confirm(token, 1, { right: true })).json()).toEqual({
-      understood: true,
-      right: true,
       tryNo: 1,
       covered: ["bleeding", "infection"],
       missed: ["bile_leak", "open_cut"],
       questions: [],
       done: false,
     });
-  });
-
-  it("asks again without a try when the read-back was wrong", async () => {
-    const token = await session();
-    const first = await (await answer(token, "bleeding ho sakta hai")).json();
-    expect(
-      await (await confirm(token, first.id, { right: false })).json(),
-    ).toEqual({ understood: true, right: false, typing: false });
-    expect((await sayBack(token, "infection ho sakta hai")).tryNo).toBe(1);
   });
 
   it("keeps points covered across tries and finishes when all are covered", async () => {
@@ -163,15 +148,13 @@ describe("answers", () => {
     expect(rows).toEqual([{ text: "bile leak kya hai?" }]);
   });
 
-  it("does not save questions from a read-back the patient said was wrong", async () => {
+  it("drops the questions of an answer the patient takes back", async () => {
     const token = await session();
-    const heard = await (
-      await answer(token, "kitne din ki chhutti hogi")
-    ).json();
-    expect(
-      db.prepare("SELECT questions FROM answers WHERE id = ?").get(heard.id),
-    ).toEqual({ questions: JSON.stringify(["kitne din ki chhutti hogi"]) });
-    await confirm(token, heard.id, { right: false });
+    const heard = await sayBack(token, "kitne din ki chhutti hogi");
+    expect(db.prepare("SELECT text FROM questions").all()).toEqual([
+      { text: "kitne din ki chhutti hogi" },
+    ]);
+    await undo(token, heard.id);
     expect(db.prepare("SELECT * FROM questions").all()).toEqual([]);
   });
 
@@ -259,15 +242,13 @@ describe("answers", () => {
   });
 });
 
-describe("confirm", () => {
+describe("Not what I said", () => {
   it("sends replies the client schemas accept", async () => {
     const token = await session();
     const heard = await (await answer(token, "khoon beh sakta hai")).json();
     expect(HeardSchema.safeParse(heard).success).toBe(true);
-    for (const body of [{ text: "hmm", source: "typed" }, { right: true }]) {
-      const reply = await (await confirm(token, heard.id, body)).json();
-      expect(ConfirmedSchema.safeParse(reply).success).toBe(true);
-    }
+    const undone = await (await undo(token, heard.id)).json();
+    expect(UndoneSchema.safeParse(undone).success).toBe(true);
     const unsure = await session("hi", "unanswered");
     const consent = await post(`${unsure}/consent`, {
       text: "haan",
@@ -278,83 +259,75 @@ describe("confirm", () => {
     );
   });
 
-  it.each([
-    ["haan sahi hai", { understood: true, right: true }],
-    ["nahin, phir se", { understood: true, right: false }],
-    ["that's not correct", { understood: true, right: false }],
-    ["అవును", { understood: true, right: true }],
-    ["hmm", { understood: false }],
-  ])("reads %j as the reply", async (text, expected) => {
+  it("takes the answer back without using a try", async () => {
     const token = await session();
-    const heard = await (await answer(token, "khoon beh sakta hai")).json();
-    const res = await confirm(token, heard.id, { text, source: "browser" });
-    expect(await res.json()).toMatchObject(expected);
+    const first = await sayBack(token, "bleeding ho sakta hai");
+    expect(await (await undo(token, first.id)).json()).toEqual({
+      covered: [],
+      missed: ["bleeding", "infection", "bile_leak", "open_cut"],
+      typing: false,
+    });
+    expect((await sayBack(token, "infection ho sakta hai")).tryNo).toBe(1);
   });
 
-  it("takes one reply per answer", async () => {
+  it("keeps what earlier answers covered", async () => {
     const token = await session();
-    const heard = await (await answer(token, "khoon")).json();
-    await confirm(token, heard.id, { right: true });
-    expect((await confirm(token, heard.id, { right: true })).status).toBe(409);
+    await sayBack(token, "bleeding ho sakta hai");
+    const second = await sayBack(token, "infection ho sakta hai");
+    expect((await (await undo(token, second.id)).json()).covered).toEqual([
+      "bleeding",
+    ]);
+  });
+
+  it("takes back an answer only once", async () => {
+    const token = await session();
+    const heard = await sayBack(token, "khoon");
+    await undo(token, heard.id);
+    expect((await undo(token, heard.id)).status).toBe(409);
+  });
+
+  it("takes back only the latest answer in its part", async () => {
+    const token = await session();
+    const first = await sayBack(token, "khoon");
+    await sayBack(token, "infection ho sakta hai");
+    expect((await undo(token, first.id)).status).toBe(409);
   });
 
   it("refuses an answer id from another session", async () => {
     const first = await session();
-    const heard = await (await answer(first, "khoon")).json();
+    const heard = await sayBack(first, "khoon");
     const other = await session();
-    expect((await confirm(other, heard.id, { right: true })).status).toBe(409);
+    expect((await undo(other, heard.id)).status).toBe(409);
   });
 
-  it.each([true, false])(
-    "refuses a reply of right %s to an answer left over after the last try",
-    async (right) => {
-      const token = await session();
-      const spare = await (await answer(token, "khoon")).json();
-      await sayBack(token, "khoon");
-      await sayBack(token, "khoon");
-      await sayBack(token, "khoon");
-      expect((await confirm(token, spare.id, { right })).status).toBe(409);
-    },
-  );
-
-  it("spends no turn on a spoken reply once the part is finished", async () => {
+  it("opens a finished part again when its last answer is taken back", async () => {
     const token = await session();
-    const spare = await (await answer(token, "khoon")).json();
     await sayBack(token, "khoon");
     await sayBack(token, "khoon");
-    await sayBack(token, "khoon");
+    const third = await sayBack(token, "khoon");
+    expect(third.done).toBe(true);
+    await undo(token, third.id);
+    expect((await sayBack(token, "infection")).tryNo).toBe(3);
+  });
+
+  it("spends no listening turn", async () => {
+    const token = await session();
+    const heard = await sayBack(token, "khoon");
     const used = turnsUsed(token);
-    const res = await confirm(token, spare.id, {
-      text: "haan",
-      source: "browser",
-    });
-    expect(res.status).toBe(409);
+    await undo(token, heard.id);
     expect(turnsUsed(token)).toBe(used);
   });
 
-  it("spends no turn on a spoken reply to an answer that cannot take one", async () => {
-    const token = await session();
-    const res = await confirm(token, 999, { text: "haan", source: "browser" });
-    expect(res.status).toBe(409);
-    expect(turnsUsed(token)).toBe(0);
-  });
-
-  it("sends the patient to the typing box from the third wrong read-back in a part", async () => {
+  it("sends the patient to the typing box from the third answer taken back in a part", async () => {
     const token = await session();
     const replies = [];
     for (let i = 0; i < 4; i++) {
-      const heard = await (await answer(token, "khoon beh sakta hai")).json();
-      replies.push(
-        await (await confirm(token, heard.id, { right: false })).json(),
-      );
+      const heard = await sayBack(token, "khoon beh sakta hai");
+      replies.push(await (await undo(token, heard.id)).json());
     }
     expect(replies.map((r) => r.typing)).toEqual([false, false, true, true]);
-    const other = await (
-      await answer(token, "camera se karenge", "about")
-    ).json();
-    expect(
-      await (await confirm(token, other.id, { right: false })).json(),
-    ).toEqual({ understood: true, right: false, typing: false });
+    const other = await sayBack(token, "camera se karenge", "about");
+    expect((await (await undo(token, other.id)).json()).typing).toBe(false);
   });
 });
 
@@ -389,7 +362,6 @@ describe("spoken recording choice", () => {
 
 describe("with a Sarvam key", () => {
   const AUDIO = new Uint8Array([7, 7, 7, 7]);
-  const READBACK = Buffer.from("readback-mp3");
   let transcript: string;
   let sttStatus: number;
   let modelQuestions: string[];
@@ -410,8 +382,6 @@ describe("with a Sarvam key", () => {
         new Response(JSON.stringify(body), { status });
       if (path === "/speech-to-text")
         return json({ transcript, language_code: "hi-IN" }, sttStatus);
-      if (path === "/text-to-speech")
-        return json({ audios: [READBACK.toString("base64")] });
       // The keyword check finds bleeding in this transcript, so infection proves the model's answer was used.
       return json({
         choices: [
@@ -445,20 +415,16 @@ describe("with a Sarvam key", () => {
     });
   }
 
-  it("turns audio into words, checks them with the model and makes a read-back clip", async () => {
+  it("turns audio into words and checks them with the model, with no read-back voice", async () => {
     const token = await session("hi", true);
     const heard = await (await sendAudio(token)).json();
-    expect(heard).toEqual({
+    expect(heard).toMatchObject({
       heard: true,
       id: 1,
       transcript: "khoon beh sakta hai",
-      readback: true,
+      covered: ["infection"],
     });
-    const clip = await app.request(`/api/s/${token}/answers/1/readback`);
-    expect(clip.headers.get("content-type")).toBe("audio/mpeg");
-    expect(Buffer.from(await clip.arrayBuffer())).toEqual(READBACK);
-    const confirmed = await confirm(token, 1, { right: true });
-    expect((await confirmed.json()).covered).toEqual(["infection"]);
+    expect(called("/text-to-speech")).toHaveLength(0);
     expect(console.error).not.toHaveBeenCalled();
   });
 
@@ -467,27 +433,17 @@ describe("with a Sarvam key", () => {
     modelQuestions = ["keyhole क्या है?"];
     const token = await session("hi", true);
     const heard = await (await sendAudio(token)).json();
-    const confirmed = await (
-      await confirm(token, heard.id, { right: true })
-    ).json();
-    expect(confirmed.questions).toEqual([
-      { text: "kitne din ki chhutti milegi?" },
-    ]);
+    expect(heard.questions).toEqual([{ text: "kitne din ki chhutti milegi?" }]);
     expect(db.prepare("SELECT text FROM questions").all()).toEqual([
       { text: "kitne din ki chhutti milegi?" },
     ]);
   });
 
-  it("listens and voices the read-back in the session's language and voice", async () => {
+  it("listens in the session's language", async () => {
     const token = await session("te", "unanswered");
     await post(`${token}/start`, { language: "te", voice: "ashutosh" });
     await post(`${token}/consent`, { recordOk: false });
     await sendAudio(token);
-    const [, ttsInit] = called("/text-to-speech")[0];
-    expect(JSON.parse(String(ttsInit?.body))).toMatchObject({
-      language_code: "te-IN",
-      speaker: "ashutosh",
-    });
     const [, sttInit] = called("/speech-to-text")[0];
     expect((sttInit?.body as FormData).get("language_code")).toBe("te-IN");
   });
@@ -504,21 +460,6 @@ describe("with a Sarvam key", () => {
     expect(db.prepare("SELECT transcript FROM answers").all()).toEqual([
       { transcript: "khoon beh sakta hai" },
     ]);
-  });
-
-  it("does not voice typed words, which are already on screen", async () => {
-    const token = await session("hi", false);
-    const heard = await (await answer(token, "khoon beh sakta hai")).json();
-    expect(heard.readback).toBe(false);
-    expect(called("/text-to-speech")).toHaveLength(0);
-  });
-
-  it("does not voice a transcript longer than 25 seconds of speech", async () => {
-    transcript = "khoon beh sakta hai ".repeat(40);
-    const token = await session("hi", false);
-    const heard = await (await sendAudio(token)).json();
-    expect(heard.readback).toBe(false);
-    expect(called("/text-to-speech")).toHaveLength(0);
   });
 
   it("answers 502 and saves nothing when speech to text fails", async () => {
@@ -562,10 +503,7 @@ describe("with a Sarvam key", () => {
       modelCovered = model;
       const token = await session("hi", false);
       const heard = await (await sendAudio(token)).json();
-      const confirmed = await (
-        await confirm(token, heard.id, { right: true })
-      ).json();
-      expect(confirmed.covered).toEqual(expected);
+      expect(heard.covered).toEqual(expected);
     },
   );
 
@@ -574,10 +512,10 @@ describe("with a Sarvam key", () => {
   }
 
   it("goes keyless for the day once the server's Sarvam calls are used up", async () => {
-    app = mount(3);
+    app = mount(2);
     const token = await session("hi", false);
     expect((await config()).stt).toBe("sarvam");
-    // One spoken answer costs three calls: speech to text, the check and the read-back voice.
+    // One spoken answer costs two calls: speech to text and the check.
     await sendAudio(token);
     expect(await config()).toEqual({
       stt: "keyless",
@@ -587,31 +525,18 @@ describe("with a Sarvam key", () => {
     const refused = await sendAudio(token);
     expect(refused.status).toBe(503);
     expect(await refused.json()).toMatchObject({ keyless: true });
-    const typed = await (await answer(token, "bleeding ho sakta hai")).json();
-    const confirmed = await (
-      await confirm(token, typed.id, { right: true })
-    ).json();
-    expect(confirmed.covered).toEqual(["bleeding"]);
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    // The model's infection from the spoken answer stays; bleeding comes from the keyword check alone.
+    const typed = await sayBack(token, "bleeding ho sakta hai");
+    expect(typed.covered).toEqual(["bleeding", "infection"]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("skips the read-back voice when only two calls are left today", async () => {
-    app = mount(2);
+  it("uses the keyword check when only speech to text fits in today's calls", async () => {
+    app = mount(1);
     const token = await session("hi", false);
     const heard = await (await sendAudio(token)).json();
-    expect(heard).toMatchObject({ heard: true, readback: false });
-    expect(called("/text-to-speech")).toHaveLength(0);
-  });
-
-  it("serves a read-back only to its own session's link", async () => {
-    const owner = await session("hi", false);
-    await sendAudio(owner);
-    expect(
-      (await app.request(`/api/s/${owner}/answers/1/readback`)).status,
-    ).toBe(200);
-    const other = await session("hi", false);
-    expect(
-      (await app.request(`/api/s/${other}/answers/1/readback`)).status,
-    ).toBe(404);
+    expect(heard).toMatchObject({ heard: true, covered: ["bleeding"] });
+    expect(called("/speech-to-text")).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

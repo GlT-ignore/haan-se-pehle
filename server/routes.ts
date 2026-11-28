@@ -7,7 +7,6 @@ import type Database from "better-sqlite3";
 import { confirmCovered, match, topicOf } from "../shared/matcher.ts";
 import { isFinished, isUnheard, readYesNo } from "../shared/rules.ts";
 import {
-  ConfirmBody,
   ConsentBody,
   CreateSessionBody,
   DemoSchema,
@@ -26,23 +25,22 @@ import {
   createSession,
   findByPatientToken,
   findBySummaryToken,
-  insertAnswer,
   partProgress,
-  pendingAnswerPart,
   readAudio,
   sarvamCallsLeft,
+  saveAnswer,
   saveAudio,
   secondsUntilUsageReset,
   setStartChoices,
   setRecordOk,
   sessionAnswers,
   sessionQuestions,
-  settleAnswer,
   spendSarvamCall,
-  wrongReadbacks,
+  takeBack,
+  takenBackAnswers,
   type SessionRow,
 } from "./db.ts";
-import { check, sarvamMode, stt, tts } from "./sarvam.ts";
+import { check, sarvamMode, stt } from "./sarvam.ts";
 
 function readContent(name: string): unknown {
   return JSON.parse(
@@ -65,13 +63,11 @@ const NOT_BUILT: Array<["POST" | "GET", string]> = [
 // A turn can cost three Sarvam calls (speech to text, check, voice), so one conversation gets enough turns for three
 // tries per part plus mishearings, then stops for good: the 429 has no Retry-After because the count never resets.
 const SPEECH_CALLS_PER_SESSION = 80;
-// From the third wrong read-back in a part, the patient types instead of being misheard again.
-const WRONG_READBACKS_BEFORE_TYPING = 3;
+// From the third answer taken back in a part, the patient types instead of being misheard again.
+const TAKEN_BACK_BEFORE_TYPING = 3;
 const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
 // 2000 Telugu characters are about 6 KB of UTF-8.
 const MAX_SPOKEN_JSON_BYTES = 16 * 1024;
-// About what a patient says in the 25 seconds of one recording; anything longer is not voiced.
-const MAX_READBACK_CHARS = 600;
 // Chrome records webm, Safari mp4 and Firefox ogg; Sarvam takes all three.
 const AUDIO_TYPES = new Map([
   ["audio/webm", "webm"],
@@ -186,6 +182,17 @@ export function apiRoutes(
     sarvamMode() === "sarvam" &&
     spendSarvamCall(db, settings.dailySarvamCalls);
 
+  function outcomeOf(part: Part, session: SessionRow) {
+    const progress = partProgress(db, session.id, part.id);
+    const ids = part.points.map((p) => p.id);
+    return {
+      tryNo: progress.tries,
+      covered: ids.filter((id) => progress.covered.has(id)),
+      missed: ids.filter((id) => !progress.covered.has(id)),
+      done: isFinished(part, progress.covered, progress.tries),
+    };
+  }
+
   function summaryOf(session: SessionRow): Summary {
     const answers = sessionAnswers(db, session.id);
     const questions = sessionQuestions(db, session.id);
@@ -217,12 +224,7 @@ export function apiRoutes(
           answers: mine.map((a) => ({
             id: a.id,
             transcript: a.transcript,
-            readBack:
-              a.heard_right === null
-                ? "waiting"
-                : a.heard_right === 1
-                  ? "right"
-                  : "again",
+            kept: a.heard_right === 1,
             clip: a.has_clip,
           })),
         };
@@ -456,19 +458,9 @@ export function apiRoutes(
       if (words instanceof Response) return words;
       if (isUnheard(words.text, part.points)) return c.json({ heard: false });
 
-      // Typed words are already on screen, so only speech is voiced back.
-      const voiced =
-        words.source === "voice" && words.text.length <= MAX_READBACK_CHARS;
-      const [checked, readback] = await Promise.all([
-        checkAnswer(part, words.text, paidCall(session)),
-        voiced && paidCall(session)
-          ? tts(words.text, {
-              language: session.language,
-              voice: session.voice,
-            })
-          : undefined,
-      ]);
-      const id = insertAnswer(db, {
+      // The answer counts at once; "Not what I said" takes it back without using a try.
+      const checked = await checkAnswer(part, words.text, paidCall(session));
+      const id = saveAnswer(db, {
         sessionId: session.id,
         partId: part.id,
         tryNo: progress.tries + 1,
@@ -483,105 +475,37 @@ export function apiRoutes(
       });
       if (session.record_ok === 1 && words.audio)
         saveAudio(db, id, "patient", words.audio);
-      if (readback?.kind === "ok")
-        saveAudio(db, id, "readback", {
-          mime: readback.mimeType,
-          data: readback.audio,
-        });
       return c.json({
         heard: true,
         id,
         transcript: words.text,
-        readback: readback?.kind === "ok",
-      });
-    },
-  );
-
-  api.get("/s/:token/answers/:id/readback", (c) => {
-    const session = findByPatientToken(db, c.req.param("token"));
-    if (!session) return c.json(GONE, 404);
-    const audio = readAudio(
-      db,
-      session.id,
-      Number(c.req.param("id")),
-      "readback",
-    );
-    if (!audio) return c.json({ error: "No read-back for this answer." }, 404);
-    return c.body(new Uint8Array(audio.data), 200, {
-      "content-type": audio.mime,
-      "cache-control": "private, max-age=3600",
-    });
-  });
-
-  // Only a right read-back uses a try; a wrong one sends the patient back to the same question.
-  api.post(
-    "/s/:token/answers/:id/confirm",
-    requireJsonOrAudio,
-    speechLimit,
-    async (c) => {
-      const session = findByPatientToken(db, c.req.param("token"));
-      if (!session) return c.json(GONE, 404);
-      const answerId = Number(c.req.param("id"));
-      const part = procedure.parts.find(
-        (p) => p.id === pendingAnswerPart(db, session.id, answerId),
-      );
-      const NO_REPLY = { error: "This answer cannot take a reply now." };
-      if (!part) return c.json(NO_REPLY, 409);
-      const open = partProgress(db, session.id, part.id);
-      if (isFinished(part, open.covered, open.tries))
-        return c.json(NO_REPLY, 409);
-
-      let right: boolean | undefined;
-      let spoken: { text: string; source: "typed" | "browser" } | undefined;
-      if (!isAudio(c)) {
-        const parsed = ConfirmBody.safeParse(await readBody(c));
-        if (!parsed.success)
-          return c.json(
-            { error: `Send right (true or false), or ${SPOKEN_HELP}` },
-            400,
-          );
-        if ("right" in parsed.data) right = parsed.data.right;
-        else spoken = parsed.data;
-      }
-      if (right === undefined) {
-        const heard = await hearWords(c, session, spoken);
-        if (heard instanceof Response) return heard;
-        right = yesOrNo(heard.text);
-      }
-      if (right === undefined) return c.json({ understood: false });
-
-      const questions = settleAnswer(db, {
-        sessionId: session.id,
-        answerId,
-        right,
-        part,
-      });
-      if (!questions) return c.json(NO_REPLY, 409);
-      if (!right)
-        return c.json({
-          understood: true,
-          right: false,
-          typing:
-            wrongReadbacks(db, session.id, part.id) >=
-            WRONG_READBACKS_BEFORE_TYPING,
-        });
-
-      const progress = partProgress(db, session.id, part.id);
-      const ids = part.points.map((p) => p.id);
-      return c.json({
-        understood: true,
-        right: true,
-        tryNo: progress.tries,
-        covered: ids.filter((id) => progress.covered.has(id)),
-        missed: ids.filter((id) => !progress.covered.has(id)),
-        questions: questions.map((text) => ({
+        ...outcomeOf(part, session),
+        questions: checked.questions.map((text) => ({
           text,
           topic: topicOf(part.points, text),
         })),
-        done: isFinished(part, progress.covered, progress.tries),
       });
     },
   );
+
+  api.post("/s/:token/answers/:id/undo", requireJson, jsonLimit, (c) => {
+    const session = findByPatientToken(db, c.req.param("token"));
+    if (!session) return c.json(GONE, 404);
+    const partId = takeBack(db, session.id, Number(c.req.param("id")));
+    const part = procedure.parts.find((p) => p.id === partId);
+    if (!part)
+      return c.json(
+        { error: "Only the latest answer in a part can be taken back." },
+        409,
+      );
+    const { covered, missed } = outcomeOf(part, session);
+    return c.json({
+      covered,
+      missed,
+      typing:
+        takenBackAnswers(db, session.id, part.id) >= TAKEN_BACK_BEFORE_TYPING,
+    });
+  });
 
   for (const [method, path] of NOT_BUILT) {
     api.on(method, path, (c) => c.json({ error: "Not built yet." }, 501));

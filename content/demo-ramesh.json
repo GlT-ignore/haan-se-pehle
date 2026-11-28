@@ -3,7 +3,6 @@
   "replies": {
     "hi": {
       "consent": "हाँ",
-      "confirm": "हाँ, सही है",
       "parts": {
         "about": ["ऑपरेशन में गॉलब्लैडर निकाल देंगे और बेहोश करेंगे", "छोटे छेद करेंगे"],
         "risks": [
@@ -19,7 +18,6 @@
     },
     "te": {
       "consent": "అవును",
-      "confirm": "అవును, సరిగ్గా ఉంది",
       "parts": {
         "about": ["గాల్‌బ్లాడర్ తీసేస్తారు, మత్తు ఇస్తారు", "చిన్న కట్స్ పెడతారు"],
         "risks": [
@@ -35,7 +33,6 @@
     },
     "en": {
       "consent": "yes",
-      "confirm": "yes, that's right",
       "parts": {
         "about": [
           "they will take out my gallbladder and I will be asleep",

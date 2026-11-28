@@ -40,8 +40,6 @@ export const SaathiSchema = z.object({
   recordExplain: SpokenText,
   recordAsk: SpokenText,
   sorry: SpokenText,
-  readbackPrefix: SpokenText,
-  readbackSuffix: SpokenText,
   thinking: SpokenText,
   questionSaved: SpokenText,
   partDone: SpokenText,
@@ -49,10 +47,9 @@ export const SaathiSchema = z.object({
   end: SpokenText,
 });
 
-// What Ramesh says in the Play demo, in each language, in the order Saathi asks. Every answer gets the confirm reply.
+// What Ramesh says in the Play demo, in each language, in the order Saathi asks.
 const DemoReplies = z.object({
   consent: z.string().min(1),
-  confirm: z.string().min(1),
   parts: z.record(z.string().min(1), z.array(z.string().min(1)).min(1)),
 });
 const DemoRepliesByLanguage = z.object({
@@ -98,36 +95,18 @@ export const SpokenBody = z.object({
 });
 export type AnswerSource = "voice" | z.infer<typeof SpokenBody>["source"];
 
-export const ConfirmBody = z.union([
-  z.object({ right: z.boolean() }),
-  SpokenBody,
-]);
+const OutcomeQuestion = z.object({
+  text: z.string().min(1),
+  topic: z.string().min(1).optional(),
+});
 
+// A heard answer counts at once; covered and missed are for the whole part so far.
 export const HeardSchema = z.discriminatedUnion("heard", [
   z.object({ heard: z.literal(false) }),
   z.object({
     heard: z.literal(true),
     id: z.number().int(),
     transcript: z.string(),
-    readback: z.boolean(),
-  }),
-]);
-
-const OutcomeQuestion = z.object({
-  text: z.string().min(1),
-  topic: z.string().min(1).optional(),
-});
-// Two replies share understood: true, which a discriminated union cannot key on.
-export const ConfirmedSchema = z.union([
-  z.object({ understood: z.literal(false) }),
-  z.object({
-    understood: z.literal(true),
-    right: z.literal(false),
-    typing: z.boolean(),
-  }),
-  z.object({
-    understood: z.literal(true),
-    right: z.literal(true),
     tryNo: z.number().int().min(1),
     covered: z.array(z.string()),
     missed: z.array(z.string()),
@@ -135,6 +114,13 @@ export const ConfirmedSchema = z.union([
     done: z.boolean(),
   }),
 ]);
+
+// After "Not what I said": the part as it stands without that answer.
+export const UndoneSchema = z.object({
+  covered: z.array(z.string()),
+  missed: z.array(z.string()),
+  typing: z.boolean(),
+});
 
 export const ConsentHeardSchema = z.discriminatedUnion("understood", [
   z.object({ understood: z.literal(false) }),
@@ -163,7 +149,7 @@ export const CreatedSessionSchema = z.object({
 
 const SummaryPoint = z.object({ id: z.string().min(1), label: Text });
 
-// What the surgeon reads before the consent talk. A read-back is waiting until the patient says whether it was right.
+// What the surgeon reads before the consent talk. An answer the patient took back is shown but not counted.
 export const SummarySchema = z.object({
   session: z.object({
     id: z.string().min(1),
@@ -186,7 +172,7 @@ export const SummarySchema = z.object({
         z.object({
           id: z.number().int(),
           transcript: z.string(),
-          readBack: z.enum(["right", "again", "waiting"]),
+          kept: z.boolean(),
           clip: z.boolean(),
         }),
       ),
@@ -211,7 +197,7 @@ export type Mode = z.infer<typeof ModeSchema>;
 export type Config = z.infer<typeof ConfigSchema>;
 export type CreatedSession = z.infer<typeof CreatedSessionSchema>;
 export type Heard = z.infer<typeof HeardSchema>;
-export type Confirmed = z.infer<typeof ConfirmedSchema>;
+export type Undone = z.infer<typeof UndoneSchema>;
 export type ConsentHeard = z.infer<typeof ConsentHeardSchema>;
 export type Demo = z.infer<typeof DemoSchema>;
 export type DemoStart = z.infer<typeof DemoStartSchema>;
