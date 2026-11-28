@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Language, Mode, Part } from "../shared/schema.ts";
+import type { Language, Mode, Part, Voice } from "../shared/schema.ts";
 
 const BASE_URL = "https://api.sarvam.ai";
 const TIMEOUT_MS = 8_000;
@@ -12,7 +12,7 @@ export type SttResult =
   | Failed
   | { kind: "ok"; transcript: string; languageCode: string | undefined };
 export type TtsResult =
-  Keyless | Failed | { kind: "ok"; audio: Buffer; mimeType: "audio/wav" };
+  Keyless | Failed | { kind: "ok"; audio: Buffer; mimeType: "audio/mpeg" };
 export type CheckResult =
   Keyless | Failed | { kind: "ok"; covered: string[]; questions: string[] };
 
@@ -101,27 +101,28 @@ export async function stt(audio: Blob, filename: string): Promise<SttResult> {
 
 const TtsResponse = z.object({ audios: z.array(z.string().min(1)).min(1) });
 
+// Field names and codecs from docs.sarvam.ai/api-reference-docs/text-to-speech/convert.
 export async function tts(
   text: string,
-  language: Language,
+  speech: { language: Language; voice: Voice },
 ): Promise<TtsResult> {
   const key = apiKey();
   if (!key) return { kind: "keyless" };
   const res = await post("/text-to-speech", key, {
     text,
-    target_language_code: language === "hi" ? "hi-IN" : "en-IN",
+    language_code: `${speech.language}-IN`,
     model: "bulbul:v3",
-    speaker: "shubh",
+    speaker: speech.voice,
+    output_audio_codec: "mp3",
     pace: 1,
   });
   if (res.kind === "error") return res;
   const parsed = TtsResponse.safeParse(res.json);
   if (!parsed.success) return fail("Sarvam TTS returned an unexpected body");
-  // Sarvam's default TTS output codec is WAV.
   return {
     kind: "ok",
     audio: Buffer.from(parsed.data.audios[0], "base64"),
-    mimeType: "audio/wav",
+    mimeType: "audio/mpeg",
   };
 }
 

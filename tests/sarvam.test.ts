@@ -9,7 +9,7 @@ import {
   type MockInstance,
 } from "vitest";
 import { check } from "../server/sarvam.ts";
-import { gallbladder, risks } from "./content.ts";
+import { risks } from "./content.ts";
 
 const KEY = "test-key-not-real";
 const TRANSCRIPT = "khoon beh sakta hai";
@@ -84,10 +84,8 @@ describe("check", () => {
   });
 
   it("leaves out the enum for a part with no points", async () => {
-    const about = gallbladder.parts.find((p) => p.id === "about");
-    if (!about) throw new Error("content has no about part");
     fetchMock.mockResolvedValue(reply(500, "down"));
-    await check(about, TRANSCRIPT);
+    await check({ ...risks, points: [] }, TRANSCRIPT);
     expect(
       sentBody().response_format.json_schema.schema.properties.covered.items,
     ).toEqual({ type: "string" });

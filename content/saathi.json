@@ -1,46 +1,71 @@
 {
+  "voiceSample": {
+    "hi": "नमस्ते, मैं साथी हूँ।",
+    "te": "నమస్తే, నేను సాథీ.",
+    "en": "Hello, I am Saathi.",
+    "audio": "saathi-voice-sample"
+  },
   "intro": {
-    "hi": "नमस्ते, मैं साथी हूँ, अस्पताल की AI आवाज़। मैं कोई इंसान नहीं हूँ। मैं आपको आपका ऑपरेशन समझाऊँगा, फिर आपसे अपने शब्दों में बताने को कहूँगा।",
+    "hi": "नमस्ते, मैं साथी हूँ, हॉस्पिटल की AI आवाज़। मैं कोई इंसान नहीं हूँ। मैं आपको आपका ऑपरेशन समझाऊँगी, फिर आपसे अपने शब्दों में बताने को कहूँगी।",
+    "hiMale": "नमस्ते, मैं साथी हूँ, हॉस्पिटल की AI आवाज़। मैं कोई इंसान नहीं हूँ। मैं आपको आपका ऑपरेशन समझाऊँगा, फिर आपसे अपने शब्दों में बताने को कहूँगा।",
+    "te": "నమస్తే, నేను సాథీ, హాస్పిటల్ AI వాయిస్‌ని. నేను మనిషిని కాదు. మీ ఆపరేషన్ గురించి వివరిస్తాను, తర్వాత మీ మాటల్లో మళ్ళీ చెప్పమని అడుగుతాను.",
     "en": "Namaste, I am Saathi, the hospital's AI voice. I am not a person. I will explain your operation, then ask you to tell it back in your own words.",
     "audio": "saathi-intro"
   },
+  "recordExplain": {
+    "hi": "आपका जवाब समझने के लिए आपकी आवाज़ को टेक्स्ट में बदला जाता है। अगर आप ना कहें, तो रिकॉर्डिंग सेव नहीं होगी।",
+    "te": "మీ జవాబు అర్థం చేసుకోవడానికి, మీ వాయిస్‌ని టెక్స్ట్‌గా మారుస్తాం. మీరు వద్దు అంటే, రికార్డింగ్ సేవ్ చేయం.",
+    "en": "To understand your answer, your voice is turned into text. If you say no, the audio is not stored.",
+    "audio": "saathi-record-explain"
+  },
   "recordAsk": {
-    "hi": "आपका जवाब समझने के लिए आपकी आवाज़ को लिखा जाता है। क्या मैं आपकी आवाज़ की रिकॉर्डिंग रख सकता हूँ? हाँ या नहीं बोलिए। अगर आप नहीं कहें, तो आवाज़ रखी नहीं जाएगी।",
-    "en": "To understand your answer, your voice is turned into text. May I keep a recording of your voice? Say yes or no. If you say no, the audio is not stored.",
+    "hi": "क्या मैं आपकी आवाज़ की रिकॉर्डिंग रख सकती हूँ? हाँ या ना बोलिए।",
+    "hiMale": "क्या मैं आपकी आवाज़ की रिकॉर्डिंग रख सकता हूँ? हाँ या ना बोलिए।",
+    "te": "మీ వాయిస్ రికార్డింగ్ ఉంచుకోవచ్చా? అవును లేదా వద్దు అని చెప్పండి.",
+    "en": "May I keep a recording of your voice? Say yes or no.",
     "audio": "saathi-record-ask"
   },
   "sorry": {
-    "hi": "माफ़ कीजिए, मैं ठीक से सुन नहीं पाया। कृपया फ़ोन के पास आकर फिर से बोलिए।",
+    "hi": "सॉरी, मैं ठीक से सुन नहीं पाई। प्लीज़ फ़ोन के पास आकर फिर से बोलिए।",
+    "hiMale": "सॉरी, मैं ठीक से सुन नहीं पाया। प्लीज़ फ़ोन के पास आकर फिर से बोलिए।",
+    "te": "సారీ, నాకు సరిగ్గా వినపడలేదు. ఫోన్ దగ్గరికి వచ్చి మళ్ళీ చెప్పండి.",
     "en": "Sorry, I could not hear that. Please come closer to the phone and say it again.",
     "audio": "saathi-sorry"
   },
   "readbackPrefix": {
     "hi": "मैंने सुना:",
+    "te": "నేను విన్నది:",
     "en": "Here is what I heard:",
     "audio": "saathi-readback-prefix"
   },
   "readbackSuffix": {
     "hi": "सही है?",
+    "te": "సరిగ్గా ఉందా?",
     "en": "Is that right?",
     "audio": "saathi-readback-suffix"
   },
   "thinking": {
-    "hi": "एक पल।",
+    "hi": "एक सेकंड।",
+    "te": "ఒక్క సెకను.",
     "en": "One moment.",
     "audio": "saathi-thinking"
   },
   "questionSaved": {
-    "hi": "यह अच्छा सवाल है। मैं इसे आपके सर्जन के लिए सेव कर रहा हूँ, वे आपसे इस पर बात करेंगे।",
+    "hi": "यह अच्छा सवाल है। मैं इसे आपके सर्जन के लिए सेव कर रही हूँ, वे आपसे इस पर बात करेंगे।",
+    "hiMale": "यह अच्छा सवाल है। मैं इसे आपके सर्जन के लिए सेव कर रहा हूँ, वे आपसे इस पर बात करेंगे।",
+    "te": "మంచి ప్రశ్న. దీన్ని మీ సర్జన్ కోసం సేవ్ చేస్తున్నాను, వాళ్ళు దీని గురించి మీతో మాట్లాడతారు.",
     "en": "That is a good question. I am saving it for your surgeon, who will talk it through with you.",
     "audio": "saathi-question-saved"
   },
   "toDiscuss": {
     "hi": "कोई बात नहीं। आपके सर्जन आपसे इस पर बात करेंगे।",
+    "te": "పర్వాలేదు. మీ సర్జన్ దీని గురించి మీతో మాట్లాడతారు.",
     "en": "That is fine. Your surgeon will talk this through with you.",
     "audio": "saathi-to-discuss"
   },
   "end": {
     "hi": "धन्यवाद। आपके जवाब सर्जन तक पहुँच गए हैं।",
+    "te": "థాంక్యూ. మీ జవాబులు మీ సర్జన్‌కి చేరాయి.",
     "en": "Thank you. Your answers have reached your surgeon.",
     "audio": "saathi-end"
   }

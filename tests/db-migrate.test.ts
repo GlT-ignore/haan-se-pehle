@@ -1,0 +1,71 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import Database from "better-sqlite3";
+import { afterEach, describe, expect, it } from "vitest";
+import { createSession, openDb } from "../server/db.ts";
+
+let dir: string;
+
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+// The tables as the first release created them, before Telugu was allowed.
+function writeVersionOneDb(path: string) {
+  const db = new Database(path);
+  db.exec(`
+    CREATE TABLE sessions (
+      id TEXT PRIMARY KEY, patient_token TEXT UNIQUE NOT NULL, summary_token TEXT UNIQUE NOT NULL,
+      patient_name TEXT NOT NULL, language TEXT NOT NULL CHECK (language IN ('hi','en')),
+      procedure_id TEXT NOT NULL DEFAULT 'gallbladder', path TEXT NOT NULL DEFAULT 'self',
+      record_ok INTEGER, recording_stopped_at TEXT, is_demo INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL, expires_at TEXT NOT NULL);
+    CREATE TABLE answers (
+      id INTEGER PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+      part_id TEXT NOT NULL, try_no INTEGER NOT NULL, source TEXT NOT NULL, transcript TEXT NOT NULL,
+      check_kind TEXT NOT NULL, covered TEXT NOT NULL, missed TEXT NOT NULL, clip_file TEXT,
+      created_at TEXT NOT NULL);
+    CREATE TABLE questions (
+      id INTEGER PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+      part_id TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL);
+    CREATE TABLE usage (day TEXT PRIMARY KEY, sarvam_calls INTEGER NOT NULL DEFAULT 0,
+      sessions INTEGER NOT NULL DEFAULT 0);
+    INSERT INTO sessions (id, patient_token, summary_token, patient_name, language, created_at, expires_at)
+      VALUES ('HSP-OLD', 'p', 's', 'Ramesh', 'hi', '2026-11-27T00:00:00Z', '2999-01-01T00:00:00Z');
+    INSERT INTO answers (session_id, part_id, try_no, source, transcript, check_kind, covered, missed, created_at)
+      VALUES ('HSP-OLD', 'risks', 1, 'typed', 'bleeding', 'basic', '[]', '[]', '2026-11-27T00:00:00Z');
+    PRAGMA user_version = 1;`);
+  db.close();
+}
+
+describe("openDb migrations to Telugu and the voice choice", () => {
+  it("keeps old sessions and their answers, accepts te, and gives old sessions Ishita", () => {
+    dir = mkdtempSync(join(tmpdir(), "hsp-migrate-"));
+    writeVersionOneDb(join(dir, "hsp.db"));
+    const db = openDb(dir);
+    try {
+      expect(db.prepare("SELECT language, voice FROM sessions").all()).toEqual([
+        { language: "hi", voice: "ishita" },
+      ]);
+      expect(() =>
+        db.prepare("UPDATE sessions SET voice = 'shubh'").run(),
+      ).toThrow(/CHECK/);
+      expect(db.prepare("SELECT count(*) AS n FROM answers").get()).toEqual({
+        n: 1,
+      });
+      const row = createSession(db, {
+        patientName: "Ramesh",
+        language: "te",
+        ttlDays: 7,
+        dailyCap: 100,
+      });
+      expect(row?.language).toBe("te");
+      expect(db.pragma("foreign_keys", { simple: true })).toBe(1);
+      db.prepare("DELETE FROM sessions WHERE id = 'HSP-OLD'").run();
+      expect(db.prepare("SELECT count(*) AS n FROM answers").get()).toEqual({
+        n: 0,
+      });
+    } finally {
+      db.close();
+    }
+  });
+});

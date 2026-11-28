@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { randomBytes, randomInt } from "node:crypto";
 import Database from "better-sqlite3";
-import type { Language } from "../shared/schema.ts";
+import type { Language, Voice } from "../shared/schema.ts";
 
 const MIGRATIONS = [
   `CREATE TABLE sessions (
@@ -44,6 +44,25 @@ const MIGRATIONS = [
     sarvam_calls INTEGER NOT NULL DEFAULT 0,
     sessions INTEGER NOT NULL DEFAULT 0
   );`,
+  // SQLite cannot change a CHECK in place, so the table is rebuilt (sqlite.org/lang_altertable.html, section 7).
+  `CREATE TABLE sessions_new (
+    id TEXT PRIMARY KEY,
+    patient_token TEXT UNIQUE NOT NULL,
+    summary_token TEXT UNIQUE NOT NULL,
+    patient_name TEXT NOT NULL,
+    language TEXT NOT NULL CHECK (language IN ('hi','en','te')),
+    procedure_id TEXT NOT NULL DEFAULT 'gallbladder',
+    path TEXT NOT NULL DEFAULT 'self',
+    record_ok INTEGER,
+    recording_stopped_at TEXT,
+    is_demo INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  );
+  INSERT INTO sessions_new SELECT * FROM sessions;
+  DROP TABLE sessions;
+  ALTER TABLE sessions_new RENAME TO sessions;`,
+  `ALTER TABLE sessions ADD COLUMN voice TEXT NOT NULL DEFAULT 'ishita' CHECK (voice IN ('ishita','ashutosh'));`,
 ];
 
 const ID_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -57,6 +76,7 @@ type SessionRow = {
   summary_token: string;
   patient_name: string;
   language: Language;
+  voice: Voice;
   procedure_id: string;
   path: string;
   record_ok: number | null;
@@ -68,15 +88,19 @@ export function openDb(dataDir: string): Database.Database {
   mkdirSync(dataDir, { recursive: true });
   const db = new Database(join(dataDir, "hsp.db"));
   db.pragma("journal_mode = WAL");
-  db.pragma("foreign_keys = ON");
+  // With foreign keys on, dropping the old sessions table would cascade-delete every answer and question.
+  db.pragma("foreign_keys = OFF");
   const version = db.pragma("user_version", { simple: true }) as number;
   for (const [index, sql] of MIGRATIONS.entries()) {
     if (index < version) continue;
     db.transaction(() => {
       db.exec(sql);
+      if ((db.pragma("foreign_key_check") as unknown[]).length > 0)
+        throw new Error(`Migration ${index + 1} broke a foreign key`);
       db.pragma(`user_version = ${index + 1}`);
     })();
   }
+  db.pragma("foreign_keys = ON");
   return db;
 }
 
@@ -138,6 +162,7 @@ export function createSession(
       summary_token: newToken(),
       patient_name: input.patientName,
       language: input.language,
+      voice: "ishita",
       procedure_id: "gallbladder",
       path: "self",
       record_ok: null,
@@ -147,8 +172,8 @@ export function createSession(
       ).toISOString(),
     };
     db.prepare(
-      `INSERT INTO sessions (id, patient_token, summary_token, patient_name, language, procedure_id, path, created_at, expires_at)
-       VALUES (@id, @patient_token, @summary_token, @patient_name, @language, @procedure_id, @path, @created_at, @expires_at)`,
+      `INSERT INTO sessions (id, patient_token, summary_token, patient_name, language, voice, procedure_id, path, created_at, expires_at)
+       VALUES (@id, @patient_token, @summary_token, @patient_name, @language, @voice, @procedure_id, @path, @created_at, @expires_at)`,
     ).run(row);
     return row;
   })();
@@ -163,6 +188,36 @@ export function findByPatientToken(
       "SELECT * FROM sessions WHERE patient_token = ? AND expires_at > ?",
     )
     .get(token, new Date().toISOString()) as SessionRow | undefined;
+}
+
+// The choices stay open until the recording answer is saved, so a reload before then can still change them.
+export function setStartChoices(
+  db: Database.Database,
+  token: string,
+  choices: { language: Language; voice: Voice },
+): boolean {
+  return (
+    db
+      .prepare(
+        "UPDATE sessions SET language = ?, voice = ? WHERE patient_token = ? AND record_ok IS NULL AND expires_at > ?",
+      )
+      .run(choices.language, choices.voice, token, new Date().toISOString())
+      .changes === 1
+  );
+}
+
+export function setRecordOk(
+  db: Database.Database,
+  token: string,
+  recordOk: boolean,
+): boolean {
+  return (
+    db
+      .prepare(
+        "UPDATE sessions SET record_ok = ? WHERE patient_token = ? AND record_ok IS NULL AND expires_at > ?",
+      )
+      .run(recordOk ? 1 : 0, token, new Date().toISOString()).changes === 1
+  );
 }
 
 export function purgeExpired(db: Database.Database): void {

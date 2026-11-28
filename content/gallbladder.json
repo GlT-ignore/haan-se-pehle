@@ -1,73 +1,215 @@
 {
   "id": "gallbladder",
   "title": {
-    "hi": "पित्त की थैली निकालने का ऑपरेशन (दूरबीन से)",
+    "hi": "गॉलब्लैडर निकालने का ऑपरेशन (दूरबीन से)",
+    "te": "గాల్‌బ్లాడర్ తీసేసే ఆపరేషన్ (లాపరోస్కోపిక్)",
     "en": "Laparoscopic gallbladder removal"
   },
   "parts": [
     {
       "id": "about",
-      "title": { "hi": "ऑपरेशन क्या है", "en": "What the operation is" },
+      "title": {
+        "hi": "ऑपरेशन क्या है",
+        "te": "ఆపరేషన్ అంటే ఏంటి",
+        "en": "What the operation is"
+      },
       "lines": [
         {
           "id": "about-l1",
-          "hi": "TODO: Hindi text for this part, to be written and reviewed by the hospital.",
-          "en": "TODO: English text for this part, to be written and reviewed by the hospital.",
+          "hi": "गॉलब्लैडर, यानी पित्त की थैली, लिवर के नीचे एक छोटी थैली है। इसमें बाइल यानी पित्त रहता है, जो खाना पचाने में मदद करता है।",
+          "te": "గాల్‌బ్లాడర్, అంటే పిత్తాశయం, లివర్ కింద ఉండే ఒక చిన్న సంచి. అందులో బైల్ ఉంటుంది, అది తిన్నది అరగడానికి సహాయం చేస్తుంది.",
+          "en": "The gallbladder is a small pouch under the liver. It holds bile, which helps digest food.",
           "audio": "about-l1"
+        },
+        {
+          "id": "about-l2",
+          "hi": "इस ऑपरेशन में सर्जन आपका पूरा गॉलब्लैडर निकाल देंगे।",
+          "te": "ఈ ఆపరేషన్‌లో సర్జన్ మీ గాల్‌బ్లాడర్‌ని మొత్తం తీసేస్తారు.",
+          "en": "In this operation, the surgeon removes your whole gallbladder.",
+          "audio": "about-l2"
+        },
+        {
+          "id": "about-l3",
+          "hi": "यह दूरबीन वाला ऑपरेशन है, जिसे कीहोल सर्जरी कहते हैं: पेट पर तीन-चार छोटे कट और एक पतला कैमरा।",
+          "te": "ఇది కీహోల్ సర్జరీ, అంటే కడుపు మీద మూడు నాలుగు చిన్న కట్స్ పెట్టి, ఒక సన్నని కెమెరాతో చేస్తారు.",
+          "en": "It is done by keyhole surgery: three or four small cuts in the belly and a thin camera.",
+          "audio": "about-l3"
+        },
+        {
+          "id": "about-l4",
+          "hi": "ऑपरेशन से पहले आपको एनेस्थीसिया, यानी बेहोशी की दवा, दी जाएगी, इसलिए ऑपरेशन के दौरान आप पूरी तरह सोए रहेंगे।",
+          "te": "ఆపరేషన్ ముందు మీకు అనస్థీషియా ఇస్తారు, కాబట్టి ఆపరేషన్ అయ్యేంత వరకు మీరు పూర్తిగా నిద్రలో ఉంటారు.",
+          "en": "You will be given anesthesia, so you will be fully asleep during the operation.",
+          "audio": "about-l4"
         }
       ],
       "ask": {
-        "hi": "TODO: Hindi ask line for this part.",
-        "en": "TODO: English ask line for this part.",
+        "hi": "अब अपने शब्दों में बताइए: इस ऑपरेशन में क्या होगा?",
+        "te": "ఇప్పుడు మీ మాటల్లో చెప్పండి: ఈ ఆపరేషన్‌లో ఏం జరుగుతుంది?",
+        "en": "Now tell me in your own words: what will happen in this operation?",
         "audio": "about-ask"
       },
-      "points": [],
+      "points": [
+        {
+          "id": "removal",
+          "label": {
+            "hi": "थैली निकालना",
+            "te": "తీసేయడం",
+            "en": "Removal"
+          },
+          "words": [
+            "remov*",
+            "take out",
+            "takes out",
+            "taken out",
+            "taking out",
+            "cut out",
+            "निकाल*",
+            "nikal*",
+            "nikaal*",
+            "हटा*",
+            "रिमूव*"
+          ],
+          "reexplain": {
+            "hi": "सर्जन पूरा गॉलब्लैडर निकाल देते हैं। इसके बाद भी ज़्यादातर लोगों का खाना ठीक से पचता है।",
+            "te": "సర్జన్ గాల్‌బ్లాడర్‌ని మొత్తం తీసేస్తారు. ఆ తర్వాత కూడా చాలామందికి తిన్నది బాగానే అరుగుతుంది.",
+            "en": "The surgeon takes out the whole gallbladder. For most people, food still digests well after this.",
+            "audio": "about-removal-re"
+          }
+        },
+        {
+          "id": "keyhole",
+          "label": {
+            "hi": "छोटे छेद",
+            "te": "చిన్న కట్స్",
+            "en": "Small cuts"
+          },
+          "words": [
+            "keyhole",
+            "laparoscop*",
+            "camera",
+            "small cut*",
+            "small hole*",
+            "tiny cut*",
+            "tiny hole*",
+            "दूरबीन",
+            "doorbeen",
+            "durbeen",
+            "कैमरा",
+            "कैमरे",
+            "छोटे छेद",
+            "छोटे चीरे",
+            "छोटे चीरों",
+            "छोटा चीरा",
+            "chhote chhed",
+            "chhote ched",
+            "chote ched",
+            "chhote chire",
+            "chote chire",
+            "chhote cheere",
+            "chhota chira",
+            "कीहोल",
+            "छोटे कट",
+            "छोटे कट्स",
+            "छोटा कट"
+          ],
+          "reexplain": {
+            "hi": "ऑपरेशन दूरबीन से होता है, यानी पेट पर कुछ छोटे कट और एक पतला कैमरा।",
+            "te": "ఈ ఆపరేషన్ కీహోల్ సర్జరీతో చేస్తారు: కడుపు మీద కొన్ని చిన్న కట్స్, ఒక సన్నని కెమెరా.",
+            "en": "The operation uses keyhole surgery: a few small cuts in the belly and a thin camera.",
+            "audio": "about-keyhole-re"
+          }
+        },
+        {
+          "id": "asleep",
+          "label": {
+            "hi": "बेहोशी",
+            "te": "అనస్థీషియా",
+            "en": "Asleep"
+          },
+          "words": [
+            "asleep",
+            "sleep*",
+            "anesthe*",
+            "anaesthe*",
+            "unconscious",
+            "बेहोश*",
+            "behosh*",
+            "एनेस्थीसिया",
+            "नींद",
+            "neend",
+            "सोए",
+            "सोते",
+            "soye"
+          ],
+          "reexplain": {
+            "hi": "ऑपरेशन से पहले एनेस्थीसिया दिया जाता है, इसलिए आप पूरे ऑपरेशन में सोए रहते हैं।",
+            "te": "ఆపరేషన్ ముందు అనస్థీషియా ఇస్తారు, కాబట్టి ఆపరేషన్ మొత్తం మీరు నిద్రలోనే ఉంటారు.",
+            "en": "Before the operation you get anesthesia, so you sleep through the whole operation.",
+            "audio": "about-asleep-re"
+          }
+        }
+      ],
       "review": "needs hospital review"
     },
     {
       "id": "risks",
-      "title": { "hi": "मुख्य खतरे", "en": "Main risks" },
+      "title": {
+        "hi": "मुख्य रिस्क",
+        "te": "ముఖ్యమైన రిస్క్‌లు",
+        "en": "Main risks"
+      },
       "lines": [
         {
           "id": "risks-l1",
-          "hi": "हर ऑपरेशन में कुछ खतरे होते हैं।",
+          "hi": "हर ऑपरेशन में कुछ रिस्क होते हैं।",
+          "te": "ప్రతి ఆపరేషన్‌లో కొన్ని రిస్క్‌లు ఉంటాయి.",
           "en": "Every operation has some risks.",
           "audio": "risks-l1"
         },
         {
           "id": "risks-l2",
-          "hi": "ऑपरेशन के दौरान या बाद में खून बह सकता है।",
+          "hi": "ऑपरेशन के दौरान या बाद में ब्लीडिंग हो सकती है, यानी खून बह सकता है।",
+          "te": "ఆపరేషన్ టైమ్‌లో గానీ, తర్వాత గానీ బ్లీడింగ్ అవ్వచ్చు.",
           "en": "There may be bleeding during or after the operation.",
           "audio": "risks-l2"
         },
         {
           "id": "risks-l3",
-          "hi": "छोटे चीरों में या पेट के अंदर इन्फेक्शन हो सकता है।",
+          "hi": "छोटे कट में या पेट के अंदर इन्फेक्शन हो सकता है।",
+          "te": "చిన్న కట్స్ దగ్గర గానీ, కడుపు లోపల గానీ ఇన్ఫెక్షన్ రావచ్చు.",
           "en": "The small cuts, or the inside of the belly, can get an infection.",
           "audio": "risks-l3"
         },
         {
           "id": "risks-l4",
-          "hi": "बहुत कम मामलों में, पित्त की थैली वाली जगह से पित्त रिस सकता है।",
+          "hi": "कम ही मामलों में, जहाँ गॉलब्लैडर था, वहाँ से बाइल लीक हो सकता है।",
+          "te": "అరుదుగా, గాల్‌బ్లాడర్ ఉన్న చోటు నుండి బైల్ లీక్ అవ్వచ్చు.",
           "en": "Rarely, bile can leak from where the gallbladder was.",
           "audio": "risks-l4"
         },
         {
           "id": "risks-l5",
-          "hi": "कभी-कभी सर्जन को ऑपरेशन सुरक्षित रूप से पूरा करने के लिए बड़ा खुला चीरा लगाना पड़ सकता है।",
+          "hi": "कभी-कभी ऑपरेशन सेफ़ तरीके से पूरा करने के लिए सर्जन को एक बड़ा ओपन कट लगाना पड़ सकता है।",
+          "te": "కొన్నిసార్లు ఆపరేషన్ సేఫ్‌గా పూర్తి చేయడానికి సర్జన్ ఒక పెద్ద ఓపెన్ కట్ పెట్టాల్సి రావచ్చు.",
           "en": "Sometimes the surgeon may need to switch to a larger open cut to finish safely.",
           "audio": "risks-l5"
         }
       ],
       "ask": {
-        "hi": "अब अपने शब्दों में बताइए: इस ऑपरेशन के मुख्य खतरे क्या हैं?",
+        "hi": "अब अपने शब्दों में बताइए: इस ऑपरेशन के मुख्य रिस्क क्या हैं?",
+        "te": "ఇప్పుడు మీ మాటల్లో చెప్పండి: ఈ ఆపరేషన్‌లో ముఖ్యమైన రిస్క్‌లు ఏంటి?",
         "en": "Now tell me in your own words: what are the main risks?",
         "audio": "risks-ask"
       },
       "points": [
         {
           "id": "bleeding",
-          "label": { "hi": "खून बहना", "en": "bleeding" },
+          "label": {
+            "hi": "ख़ून बहना",
+            "te": "బ్లీడింగ్",
+            "en": "Bleeding"
+          },
           "words": [
             "bleed*",
             "bled",
@@ -140,14 +282,19 @@
             "ब्लड की कमी"
           ],
           "reexplain": {
-            "hi": "ऑपरेशन के दौरान या बाद में खून बह सकता है। टीम इस पर ध्यान रखती है।",
+            "hi": "ऑपरेशन के दौरान या बाद में कुछ ब्लीडिंग हो सकती है। टीम इस पर पूरा ध्यान रखती है।",
+            "te": "ఆపరేషన్ టైమ్‌లో గానీ, తర్వాత గానీ కొంత బ్లీడింగ్ అవ్వచ్చు. డాక్టర్ల టీమ్ దాన్ని జాగ్రత్తగా చూసుకుంటుంది.",
             "en": "Some bleeding can happen during or after the operation. The team watches for it closely.",
             "audio": "risks-bleeding-re"
           }
         },
         {
           "id": "infection",
-          "label": { "hi": "इन्फेक्शन", "en": "infection" },
+          "label": {
+            "hi": "इन्फ़ेक्शन",
+            "te": "ఇన్ఫెక్షన్",
+            "en": "Infection"
+          },
           "words": [
             "infect*",
             "इन्फेक्शन",
@@ -164,14 +311,19 @@
             "मवाद"
           ],
           "reexplain": {
-            "hi": "छोटे चीरों में या पेट के अंदर इन्फेक्शन हो सकता है। आमतौर पर इसका इलाज दवा से होता है।",
+            "hi": "छोटे कट में या पेट के अंदर इन्फेक्शन हो सकता है। आमतौर पर इसका इलाज दवा से हो जाता है।",
+            "te": "చిన్న కట్స్ దగ్గర గానీ, కడుపు లోపల గానీ ఇన్ఫెక్షన్ రావచ్చు. సాధారణంగా దీనికి మందులతో ట్రీట్‌మెంట్ ఇస్తారు.",
             "en": "The small cuts or the inside of the belly can get infected. This is usually treated with medicine.",
             "audio": "risks-infection-re"
           }
         },
         {
           "id": "bile_leak",
-          "label": { "hi": "पित्त का रिसना", "en": "a bile leak" },
+          "label": {
+            "hi": "बाइल लीक",
+            "te": "బైల్ లీక్",
+            "en": "Bile leak"
+          },
           "words": [
             "bile",
             "बाइल",
@@ -186,7 +338,8 @@
             "रिसती",
             "रिसाव",
             "risaav",
-            "risav"
+            "risav",
+            "लीक"
           ],
           "exclude": [
             "पित्त की थैली",
@@ -204,17 +357,23 @@
             "pitt ki pathri",
             "pitt mein pathri",
             "pitt ki nali",
-            "bile duct"
+            "bile duct",
+            "बाइल डक्ट"
           ],
           "reexplain": {
-            "hi": "पित्त पाचन का रस है। बहुत कम मामलों में थैली निकालने के बाद यह अंदर रिस सकता है, और इसके लिए दूसरी प्रक्रिया की ज़रूरत पड़ सकती है।",
+            "hi": "बाइल, यानी पित्त, खाना पचाने वाला रस है। कम ही मामलों में गॉलब्लैडर निकालने के बाद यह अंदर लीक हो सकता है, और इसके लिए एक और प्रोसीजर की ज़रूरत पड़ सकती है।",
+            "te": "బైల్ అంటే తిన్నది అరగడానికి సహాయం చేసే రసం. అరుదుగా, గాల్‌బ్లాడర్ తీసేసిన తర్వాత అది లోపల లీక్ అవ్వచ్చు, దానికి ఇంకో ప్రొసీజర్ అవసరం పడొచ్చు.",
             "en": "Bile is a digestive juice. Rarely, it can leak inside after the gallbladder is removed, and this may need another procedure.",
             "audio": "risks-bile-leak-re"
           }
         },
         {
           "id": "open_cut",
-          "label": { "hi": "बड़ा खुला चीरा", "en": "a larger open cut" },
+          "label": {
+            "hi": "बड़ा चीरा",
+            "te": "పెద్ద కట్",
+            "en": "Bigger cut"
+          },
           "words": [
             "open cut",
             "open surgery",
@@ -238,10 +397,13 @@
             "bade chire",
             "khula chira",
             "khula cheera",
-            "pet khol*"
+            "pet khol*",
+            "ओपन कट",
+            "बड़ा ओपन कट"
           ],
           "reexplain": {
-            "hi": "कभी-कभी छोटे छेद वाला तरीका असुरक्षित हो जाता है, और सर्जन ऑपरेशन पूरा करने के लिए एक बड़ा चीरा लगाते हैं।",
+            "hi": "कभी-कभी दूरबीन वाला तरीका रिस्की हो जाता है, और ऑपरेशन पूरा करने के लिए सर्जन एक बड़ा कट लगाते हैं।",
+            "te": "కొన్నిసార్లు కీహోల్ పద్ధతి రిస్కీ అవుతుంది, అప్పుడు ఆపరేషన్ పూర్తి చేయడానికి సర్జన్ ఒక పెద్ద కట్ పెడతారు.",
             "en": "Sometimes the keyhole method becomes unsafe, and the surgeon makes one larger cut to finish the operation.",
             "audio": "risks-open-cut-re"
           }
@@ -251,21 +413,151 @@
     },
     {
       "id": "recovery",
-      "title": { "hi": "ऑपरेशन के बाद", "en": "After the operation" },
+      "title": {
+        "hi": "ऑपरेशन के बाद",
+        "te": "ఆపరేషన్ తర్వాత",
+        "en": "After the operation"
+      },
       "lines": [
         {
           "id": "recovery-l1",
-          "hi": "TODO: Hindi text for this part, to be written and reviewed by the hospital.",
-          "en": "TODO: English text for this part, to be written and reviewed by the hospital.",
+          "hi": "ज़्यादातर लोग उसी दिन या अगले दिन घर चले जाते हैं।",
+          "te": "చాలామంది అదే రోజు గానీ, మరుసటి రోజు గానీ ఇంటికి వెళ్ళిపోతారు.",
+          "en": "Most people go home the same day or the next day.",
           "audio": "recovery-l1"
+        },
+        {
+          "id": "recovery-l2",
+          "hi": "कुछ दिन पेट या कंधे में कुछ दर्द हो सकता है, जिसके लिए दवा दी जाएगी।",
+          "te": "కొన్ని రోజులు కడుపులో గానీ, భుజంలో గానీ కొంత నొప్పి ఉండొచ్చు, దానికి మందులు ఇస్తారు.",
+          "en": "For a few days you may have some pain in the belly or shoulder, and you will get medicine for it.",
+          "audio": "recovery-l2"
+        },
+        {
+          "id": "recovery-l3",
+          "hi": "ज़्यादातर लोग एक से दो हफ़्ते में अपने रोज़ के काम पर लौट आते हैं।",
+          "te": "చాలామంది ఒకటి రెండు వారాల్లో వాళ్ళ రోజూ పనికి వెళ్ళిపోతారు.",
+          "en": "Most people go back to their usual work in one to two weeks.",
+          "audio": "recovery-l3"
+        },
+        {
+          "id": "recovery-l4",
+          "hi": "अगर बुखार आए, आँखें या स्किन पीली हो जाएँ, या तेज़ दर्द हो, तो तुरंत हॉस्पिटल को फ़ोन करें।",
+          "te": "జ్వరం వచ్చినా, కళ్ళు గానీ స్కిన్ గానీ పసుపు రంగులోకి మారినా, లేదా నొప్పి చాలా ఎక్కువగా ఉన్నా, వెంటనే హాస్పిటల్‌కి ఫోన్ చేయండి.",
+          "en": "If you get a fever, your eyes or skin turn yellow, or you have severe pain, call the hospital right away.",
+          "audio": "recovery-l4"
         }
       ],
       "ask": {
-        "hi": "TODO: Hindi ask line for this part.",
-        "en": "TODO: English ask line for this part.",
+        "hi": "अब अपने शब्दों में बताइए: ऑपरेशन के बाद क्या ध्यान रखना है?",
+        "te": "ఇప్పుడు మీ మాటల్లో చెప్పండి: ఆపరేషన్ తర్వాత మీరు ఏం గుర్తుంచుకోవాలి?",
+        "en": "Now tell me in your own words: what should you keep in mind after the operation?",
         "audio": "recovery-ask"
       },
-      "points": [],
+      "points": [
+        {
+          "id": "pain",
+          "label": {
+            "hi": "कुछ दर्द",
+            "te": "కొంత నొప్పి",
+            "en": "Some pain"
+          },
+          "words": [
+            "pain*",
+            "ache*",
+            "aching",
+            "sore*",
+            "hurt*",
+            "दर्द",
+            "dard"
+          ],
+          "exclude": [
+            "severe pain",
+            "pain gets worse",
+            "worse pain",
+            "तेज़ दर्द",
+            "तेज दर्द",
+            "tez dard",
+            "tej dard",
+            "दर्द बढ़*",
+            "dard badh*"
+          ],
+          "reexplain": {
+            "hi": "ऑपरेशन के बाद कुछ दिन पेट या कंधे में दर्द आम है, और दवा से आराम मिलता है।",
+            "te": "కొన్ని రోజులు కడుపులో గానీ, భుజంలో గానీ నొప్పి ఉండటం మామూలే, మందులతో తగ్గుతుంది.",
+            "en": "Some pain in the belly or shoulder is common for a few days, and medicine helps.",
+            "audio": "recovery-pain-re"
+          }
+        },
+        {
+          "id": "back_to_work",
+          "label": {
+            "hi": "काम पर लौटना",
+            "te": "మళ్ళీ పనికి",
+            "en": "Back to work"
+          },
+          "words": [
+            "work*",
+            "job",
+            "office",
+            "duty",
+            "काम",
+            "kaam",
+            "नौकरी",
+            "naukri",
+            "ड्यूटी",
+            "दफ़्तर",
+            "ऑफिस",
+            "ऑफ़िस"
+          ],
+          "reexplain": {
+            "hi": "ज़्यादातर लोग एक से दो हफ़्ते में काम पर लौट आते हैं। भारी सामान उठाने के बारे में आपके सर्जन बताएँगे।",
+            "te": "చాలామంది ఒకటి రెండు వారాల్లో పనికి వెళ్ళిపోతారు. బరువులు ఎత్తడం గురించి మీ సర్జన్ చెప్తారు.",
+            "en": "Most people are back at work in one to two weeks. Your surgeon will guide you on heavy lifting.",
+            "audio": "recovery-work-re"
+          }
+        },
+        {
+          "id": "warning_signs",
+          "label": {
+            "hi": "ख़तरे के संकेत",
+            "te": "వార్నింగ్ సైన్స్",
+            "en": "Warning signs"
+          },
+          "words": [
+            "fever*",
+            "yellow*",
+            "jaundice",
+            "severe pain",
+            "pain gets worse",
+            "worse pain",
+            "बुखार",
+            "bukhar",
+            "bukhaar",
+            "पीला",
+            "पीली",
+            "पीले",
+            "peela",
+            "peeli",
+            "peele",
+            "पीलिया",
+            "piliya",
+            "peeliya",
+            "तेज़ दर्द",
+            "तेज दर्द",
+            "tez dard",
+            "tej dard",
+            "दर्द बढ़*",
+            "dard badh*"
+          ],
+          "reexplain": {
+            "hi": "बुखार हो, आँखें या स्किन पीली दिखें, या तेज़ दर्द हो, तो उसी समय हॉस्पिटल को फ़ोन करें।",
+            "te": "జ్వరం, కళ్ళు లేదా స్కిన్ పసుపు రంగులోకి మారడం, లేదా చాలా ఎక్కువ నొప్పి, ఇవి వార్నింగ్ సైన్స్. వెంటనే హాస్పిటల్‌కి ఫోన్ చేయండి.",
+            "en": "Fever, yellow eyes or skin, or severe pain are warning signs. Call the hospital straight away.",
+            "audio": "recovery-warning-re"
+          }
+        }
+      ],
       "review": "needs hospital review"
     }
   ]

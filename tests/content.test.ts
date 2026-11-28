@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { match } from "../shared/matcher.ts";
-import { DemoSchema, SaathiSchema } from "../shared/schema.ts";
+import { DemoSchema, forVoice, SaathiSchema } from "../shared/schema.ts";
 import { gallbladder, readJson, risks } from "./content.ts";
 
 describe("content", () => {
@@ -8,47 +8,79 @@ describe("content", () => {
     expect(SaathiSchema.safeParse(readJson("saathi.json")).success).toBe(true);
   });
 
+  it("gives Ashutosh his own Hindi only on the lines whose verb changes", () => {
+    const saathi = SaathiSchema.parse(readJson("saathi.json"));
+    const gendered = Object.entries(saathi).filter(
+      ([, line]) => line.hiMale !== undefined,
+    );
+    expect(gendered.map(([id]) => id).sort()).toEqual([
+      "intro",
+      "questionSaved",
+      "recordAsk",
+      "sorry",
+    ]);
+    for (const [, line] of gendered) expect(line.hiMale).not.toBe(line.hi);
+  });
+
+  it("speaks Ishita's Hindi by default and Ashutosh's where it differs", () => {
+    const line = { hi: "बोलेगी", hiMale: "बोलेगा", te: "te", en: "en" };
+    expect(forVoice(line, "ishita").hi).toBe("बोलेगी");
+    expect(forVoice(line, "ashutosh").hi).toBe("बोलेगा");
+    expect(forVoice({ hi: "हाँ", te: "te", en: "en" }, "ashutosh").hi).toBe(
+      "हाँ",
+    );
+  });
+
   it("names the parts by title and keeps ids unique", () => {
     const ids = gallbladder.parts.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const part of gallbladder.parts) {
-      expect(part.title.en).not.toMatch(/\d/);
-      expect(part.title.hi).not.toMatch(/\d/);
+      for (const title of Object.values(part.title))
+        expect(title).not.toMatch(/\d/);
     }
   });
 
-  it("has the risks part fully written in Hindi and English", () => {
+  it("keeps the risks points the matcher was tuned on", () => {
     expect(risks.points.map((p) => p.id)).toEqual([
       "bleeding",
       "infection",
       "bile_leak",
       "open_cut",
     ]);
-    const text = [
-      ...risks.lines.flatMap((l) => [l.hi, l.en]),
-      ...risks.points.flatMap((p) => [p.reexplain.hi, p.reexplain.en]),
-      risks.ask.hi,
-      risks.ask.en,
-    ];
-    expect(text.some((t) => t.includes("TODO"))).toBe(false);
   });
 
-  it("has one risk line per point, after the opening line", () => {
-    expect(risks.lines).toHaveLength(risks.points.length + 1);
-  });
+  it.each(gallbladder.parts.map((p) => [p.id, p]))(
+    "has the %s part written in Hindi, Telugu and English",
+    (_, part) => {
+      const text = [
+        ...part.lines,
+        ...part.points.flatMap((p) => [p.label, p.reexplain]),
+        part.ask,
+      ].flatMap((t) => [t.hi, t.te, t.en]);
+      expect(text.some((t) => t.includes("TODO"))).toBe(false);
+      expect(part.points.length).toBeGreaterThan(0);
+      expect(part.lines).toHaveLength(part.points.length + 1);
+    },
+  );
 
+  // Telugu joins the keyword check in the voice loop, so only Hindi and English lines are matched here.
   it.each(
-    risks.points.flatMap((point, i) =>
-      [
-        risks.lines[i + 1].hi,
-        risks.lines[i + 1].en,
-        point.reexplain.hi,
-        point.reexplain.en,
-      ].map((line) => [point.id, line]),
+    gallbladder.parts.flatMap((part) =>
+      part.points.flatMap((point, i) =>
+        [
+          part.lines[i + 1].hi,
+          part.lines[i + 1].en,
+          point.reexplain.hi,
+          point.reexplain.en,
+        ].map((line) => [point.id, line, part.points] as const),
+      ),
     ),
-  )("Saathi's own line for %s covers it when said back: %s", (id, line) => {
-    expect(match(risks.points, line).covered).toEqual([id]);
-  });
+  )(
+    "Saathi's own line for %s covers it when said back: %s",
+    (id, line, points) => {
+      expect(match(points, line).covered).toEqual([id]);
+    },
+  );
 
   it("gives every spoken line its own audio id", () => {
     const audio = [

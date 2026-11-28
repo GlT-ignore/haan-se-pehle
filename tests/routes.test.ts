@@ -195,6 +195,115 @@ describe("api routes", () => {
     });
   });
 
+  describe("patient choices", () => {
+    const send = (token: string, path: string, body: unknown) =>
+      app.request(`/api/s/${token}/${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    async function created(): Promise<string> {
+      const res = await postJson({ patientName: "Ramesh", language: "hi" });
+      return (await res.json()).patientToken;
+    }
+
+    async function view(token: string) {
+      return (await (await app.request(`/api/s/${token}`)).json()).session;
+    }
+
+    it("never logs the link token for a body that is not JSON", async () => {
+      const token = await created();
+      const res = await app.request(`/api/s/${token}/consent`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{not json",
+      });
+      expect(res.status).toBe(400);
+      expect(warned.mock.calls).toEqual([
+        ["POST /api/s/:token/consent: body is not valid JSON"],
+      ]);
+    });
+
+    it("starts every session with Ishita's voice", async () => {
+      expect((await view(await created())).voice).toBe("ishita");
+    });
+
+    it("saves the language and voice the patient picks on Start", async () => {
+      const token = await created();
+      const res = await send(token, "start", {
+        language: "te",
+        voice: "ashutosh",
+      });
+      expect(res.status).toBe(204);
+      expect(await view(token)).toMatchObject({
+        language: "te",
+        voice: "ashutosh",
+      });
+    });
+
+    it.each([true, false])("saves recordOk %s once", async (recordOk) => {
+      const token = await created();
+      expect((await send(token, "consent", { recordOk })).status).toBe(204);
+      expect((await view(token)).recordOk).toBe(recordOk);
+      const again = await send(token, "consent", { recordOk: !recordOk });
+      expect(again.status).toBe(409);
+      expect((await view(token)).recordOk).toBe(recordOk);
+    });
+
+    it("keeps the language and voice once the recording choice is saved", async () => {
+      const token = await created();
+      await send(token, "consent", { recordOk: true });
+      const res = await send(token, "start", {
+        language: "en",
+        voice: "ashutosh",
+      });
+      expect(res.status).toBe(409);
+      expect(await view(token)).toMatchObject({
+        language: "hi",
+        voice: "ishita",
+      });
+    });
+
+    it.each([
+      ["start", { language: "ta", voice: "ishita" }],
+      ["start", { language: "hi", voice: "shubh" }],
+      ["start", { language: "hi" }],
+      ["start", {}],
+      ["consent", { recordOk: "yes" }],
+      ["consent", {}],
+    ])("rejects a bad %s body %j", async (path, body) => {
+      expect((await send(await created(), path, body)).status).toBe(400);
+    });
+
+    it.each([
+      ["start", { language: "hi", voice: "ishita" }],
+      ["consent", { recordOk: true }],
+    ])("answers %s on an unknown link with a 404", async (path, body) => {
+      const res = await send("not-a-real-token", path, body);
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual(GONE);
+    });
+
+    it("answers consent on an expired link with a 404", async () => {
+      const token = await created();
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(Date.now() + 8 * 24 * 60 * 60 * 1000));
+      expect((await send(token, "consent", { recordOk: true })).status).toBe(
+        404,
+      );
+    });
+
+    it("refuses a choice sent as a form post", async () => {
+      const res = await app.request(`/api/s/${await created()}/consent`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: "recordOk=true",
+      });
+      expect(res.status).toBe(415);
+    });
+  });
+
   it("answers a route that is not built yet with a 501", async () => {
     const res = await app.request("/api/s/x/stt", { method: "POST" });
     expect(res.status).toBe(501);

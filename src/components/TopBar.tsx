@@ -1,0 +1,106 @@
+import { useRef } from "react";
+import type { Language } from "../../shared/schema.ts";
+import { copy, pair } from "../copy.ts";
+import { Icon } from "./Icon.tsx";
+import { chip } from "./styles.ts";
+
+const topChip = `${chip} pr-3 pl-2.5 lg:pr-4 lg:pl-3`;
+
+export function TopBar({
+  language,
+  context,
+  person,
+  recording,
+}: {
+  language: Language;
+  context: string;
+  person: string;
+  recording?: boolean;
+}) {
+  const text = copy.patient;
+  const help = useRef<HTMLDialogElement>(null);
+
+  return (
+    <header className="flex h-16 items-center gap-2.5 border-b border-hairline bg-canvas px-4 lg:h-18 lg:gap-4 lg:px-16">
+      <div className="flex items-center gap-3">
+        <span
+          aria-hidden="true"
+          className="grid size-9 place-items-center rounded-[10px] bg-ink pt-0.5 font-semibold text-surface"
+        >
+          {copy.mark}
+        </span>
+        <p className="hidden lg:block">
+          <span className="block font-semibold">{copy.productNameHi}</span>
+          <span className="block text-ink-2">{copy.productName}</span>
+        </p>
+      </div>
+      <p className="hidden flex-1 justify-center gap-2 xl:flex">
+        <span className="font-semibold">{copy.hospital}</span>
+        <span className="text-ink-2">·&nbsp; {context}</span>
+      </p>
+      <div className="ml-auto flex items-center gap-2.5 lg:gap-4">
+        {recording !== undefined && (
+          <p className={`${topChip} text-ink-2`}>
+            <span
+              aria-hidden="true"
+              className={`size-2.5 rounded-full ${recording ? "bg-ramesh" : "border-[1.5px] border-ink-3"}`}
+            />
+            <span className="lg:hidden">
+              {recording
+                ? text.recordingOn[language]
+                : text.recordingOff[language]}
+            </span>
+            <span className="hidden lg:inline">
+              {pair(recording ? text.recording : text.recordingOff, language)}
+            </span>
+          </p>
+        )}
+        <p className={`${topChip} hidden lg:flex`}>
+          <Icon name="user" />
+          {person}
+        </p>
+        <button
+          type="button"
+          className={`${topChip} cursor-pointer`}
+          onClick={() => help.current?.showModal()}
+        >
+          <Icon name="help" />
+          <span className="lg:hidden">{copy.help.label[language]}</span>
+          <span className="hidden lg:inline">
+            {pair(copy.help.label, language)}
+          </span>
+        </button>
+      </div>
+      <dialog
+        ref={help}
+        aria-labelledby="help-title"
+        className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-3xl bg-surface p-6 text-ink shadow-card backdrop:bg-ink/40"
+      >
+        {/* Focusable, so showModal focuses the title and a long sheet opens at its top, not at Close. */}
+        <h2
+          id="help-title"
+          tabIndex={-1}
+          className="text-title-sm font-semibold outline-none"
+        >
+          {pair(copy.help.label, language)}
+        </h2>
+        <ul className="mt-4 flex flex-col gap-3">
+          {copy.help.lines.map((line) => (
+            <li key={line.en} className="rounded-2xl bg-canvas px-4 py-3">
+              <p className="text-lg font-medium">{line[language]}</p>
+              {language !== "en" && <p className="text-ink-2">{line.en}</p>}
+            </li>
+          ))}
+        </ul>
+        <form method="dialog" className="mt-5">
+          <button
+            type="submit"
+            className="h-14 w-full cursor-pointer rounded-full bg-ink text-lg font-medium text-surface"
+          >
+            {pair(copy.help.close, language)}
+          </button>
+        </form>
+      </dialog>
+    </header>
+  );
+}
