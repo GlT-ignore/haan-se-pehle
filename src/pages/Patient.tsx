@@ -65,6 +65,8 @@ import {
 import { useListener, type Listened } from "../useListener.ts";
 import { useScriptedListener } from "../useScriptedListener.ts";
 import { partClip } from "../../shared/ramesh.ts";
+import { BREATH_MS, tourPause } from "../tour/director.ts";
+import { identityReply } from "../tour/script.ts";
 
 const text = copy.patient;
 
@@ -82,8 +84,6 @@ const ART: Record<string, string> = {
 const SAMPLE_ID = "voice-sample";
 const AGAIN_ID = "again";
 const ANSWER_DELAY_MS = 600;
-// The tour plays Saathi a little faster to keep the patient step short; the browser keeps the pitch.
-const TOUR_RATE = 1.12;
 const WHY_TYPE = {
   silent: text.noVoice,
   blocked: text.noMic,
@@ -138,15 +138,46 @@ function writePart(token: string, at: number) {
   }
 }
 
-// The tour plays the first part's first line and then each part's question; the rest of the approved text is
-// skipped, never changed.
-function partScript(part: Part, kept = part.lines.length): ScriptLine[] {
-  return [...part.lines.slice(0, kept), { ...part.ask, id: `${part.id}-ask` }];
+function partScript(part: Part): ScriptLine[] {
+  return [...part.lines, { ...part.ask, id: `${part.id}-ask` }];
 }
 
-const tourLines = (at: number) => (at === 0 ? 1 : 0);
-
 type Reply = { text: string; clip?: string; en?: string };
+
+// What Saathi says after an answer. A question gets the short saved line first, then the point's own explanation from
+// content/ if it is about one; then the part ends, or the points left out are explained again before its question. The
+// demo tour works out its length from this too.
+export function afterAnswer(
+  part: Part,
+  saathi: PatientView["saathi"],
+  result: Pick<Answered, "done" | "missed" | "questions">,
+): ScriptLine[] {
+  const again = (id: string): ScriptLine[] => {
+    const point = part.points.find((p) => p.id === id);
+    return point ? [{ ...point.reexplain, id: `${AGAIN_ID}-${id}` }] : [];
+  };
+  const asked = [
+    ...new Set(result.questions.flatMap((q) => (q.topic ? [q.topic] : []))),
+  ];
+  const script: ScriptLine[] = [
+    ...(result.questions.length > 0
+      ? [{ ...saathi.questionSaved, id: "question-saved" }]
+      : []),
+    ...asked.flatMap(again),
+  ];
+  if (result.done)
+    return [
+      ...script,
+      result.missed.length > 0
+        ? { ...saathi.toDiscuss, id: "to-discuss" }
+        : { ...saathi.partDone, id: "part-done" },
+    ];
+  return [
+    ...script,
+    ...result.missed.filter((id) => !asked.includes(id)).flatMap(again),
+    { ...part.ask, id: `${part.id}-ask` },
+  ];
+}
 
 export function Patient() {
   const { token = "" } = useParams();
@@ -368,10 +399,10 @@ function Conversing({
   const waiting = useRef<Turn>(undefined);
 
   const speech: Speech = {
-    rate: demo ? TOUR_RATE : undefined,
     language,
     voice,
     clips: new Set(script.clips[voice]),
+    breath: demo && { ms: BREATH_MS, held: () => tourPause.paused },
   };
   const seconds = () => Math.round((Date.now() - startedAt.current) / 1000);
   const player = useClipPlayer((line) => {
@@ -385,15 +416,15 @@ function Conversing({
           ],
     );
   });
-  // On a phone the dock sits under the speaker card; each new line brings it into view, so Pause and Repeat stay in
-  // reach while the line itself stays above it. The tour scrolls its own way.
-  const speakingId = player.lines[player.index]?.id;
+  // On a phone the dock sits under the speaker card; each new screen brings it into view once, so Pause and Repeat are
+  // in reach, and a patient who scrolls away stays where they are for the later lines. The tour scrolls its own way.
+  const screenId = stage.kind === "part" ? `part-${stage.at}` : stage.kind;
   useEffect(() => {
-    if (demo || speakingId === undefined || window.innerWidth >= 1024) return;
+    if (demo || window.innerWidth >= 1024) return;
     document
       .querySelector("[data-dock]")
       ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [demo, speakingId]);
+  }, [demo, screenId]);
   const listener = useListener((heard) => void onHeard(heard));
   const ramesh = useScriptedListener((heard) => void onHeard(heard));
   const ears = demo ? ramesh : listener;
@@ -401,10 +432,13 @@ function Conversing({
   const partAt = useRef(0);
   const said = useRef<Record<string, number>>({});
 
-  // A part with more turns than the script gets its last reply again. The tour skips who they are, so that turn has none.
+  // A part with more turns than the script gets its last reply again. Who they are has no clip: Ramesh reads his name
+  // and the code on his screen.
   const scripted = (turn: Turn): Reply => {
     const replies = demo?.replies[language];
-    if (!replies || turn === "identity") return { text: "" };
+    if (!replies) return { text: "" };
+    if (turn === "identity")
+      return { text: identityReply(session.patientName, session.idCode) };
     if (turn === "consent")
       return {
         text: replies.consent.said,
@@ -433,8 +467,6 @@ function Conversing({
     Object.values(demo?.replies[language].parts ?? {}).some((lines) =>
       lines.some((line) => line.heard === words),
     );
-  // A point explained again once is not played again in the tour.
-  const againPlayed = useRef(new Set<string>());
 
   const addRow = (row: Row) => setRows((current) => [...current, row]);
   const sayYou = (words: string) =>
@@ -500,15 +532,11 @@ function Conversing({
   };
 
   const recordScript: ScriptLine[] = [
-    ...(demo
-      ? []
-      : [
-          { ...saathi.intro, id: "intro" },
-          ...(forOther
-            ? [{ ...saathi.guardianGreeting, id: "guardian-greeting" }]
-            : []),
-          { ...saathi.recordExplain, id: "record-explain" },
-        ]),
+    { ...saathi.intro, id: "intro" },
+    ...(forOther
+      ? [{ ...saathi.guardianGreeting, id: "guardian-greeting" }]
+      : []),
+    { ...saathi.recordExplain, id: "record-explain" },
     { ...saathi.recordAsk, id: "record-ask" },
   ];
   const identityAsk: ScriptLine = { ...saathi.identityAsk, id: "identity-ask" };
@@ -535,9 +563,8 @@ function Conversing({
     setTapped([]);
     unclear.current = 0;
     unheard.current = 0;
-    againPlayed.current.clear();
     show({ kind: "part", at });
-    play(partScript(part, demo ? tourLines(at) : undefined), () => {
+    play(partScript(part), () => {
       setExplained(true);
       listen("answer");
     });
@@ -553,7 +580,7 @@ function Conversing({
 
   // After the recording answer comes who they are (S7), then the first part.
   const afterRecording = (at = 0) => {
-    if (identityDone || demo) startPart(at);
+    if (identityDone) startPart(at);
     else startIdentity();
   };
 
@@ -692,13 +719,6 @@ function Conversing({
   const part = stage.kind === "part" ? procedure.parts[stage.at] : undefined;
   const last = stage.kind === "part" && stage.at === procedure.parts.length - 1;
 
-  const reexplain = (id: string): ScriptLine | undefined => {
-    const point = part?.points.find((p) => p.id === id);
-    if (!point || (demo && againPlayed.current.has(id))) return undefined;
-    againPlayed.current.add(id);
-    return { ...point.reexplain, id: `${AGAIN_ID}-${id}` };
-  };
-
   // The current turn is asked again: after a stop, a sorry, or "Not what I said".
   const askAgain = (turn: Turn = "answer") => {
     if (turn === "identity") play([identityAsk], () => listen("identity"));
@@ -713,41 +733,20 @@ function Conversing({
     else play(script, () => setPhase({ kind: "finished" }));
   };
 
-  // A question gets the short saved line first, then the point's own explanation from content/ if it is about one.
   const outcome = (result: Answered) => {
     if (!part) return;
-    const script: ScriptLine[] = [];
-    const replayed = new Set<string>();
-    if (result.questions.length > 0) {
+    if (result.questions.length > 0)
       setQuestions((current) => [
         ...result.questions.map((q) => q.text).reverse(),
         ...current,
       ]);
-      script.push({ ...saathi.questionSaved, id: "question-saved" });
-    }
-    for (const question of result.questions) {
-      const line = question.topic && reexplain(question.topic);
-      if (question.topic && line && !replayed.has(question.topic)) {
-        replayed.add(question.topic);
-        script.push(line);
-      }
-    }
     setCovered(result.covered);
+    const script = afterAnswer(part, saathi, result);
     if (result.done) {
       setDiscuss(result.missed);
-      script.push(
-        result.missed.length > 0
-          ? { ...saathi.toDiscuss, id: "to-discuss" }
-          : { ...saathi.partDone, id: "part-done" },
-      );
       partEnded(script);
       return;
     }
-    for (const id of result.missed) {
-      const line = reexplain(id);
-      if (line && !replayed.has(id)) script.push(line);
-    }
-    script.push({ ...part.ask, id: `${part.id}-ask` });
     play(script, () => listen("answer"));
   };
 
@@ -1186,7 +1185,6 @@ function Conversing({
           language={language}
           stage="record"
         />
-        {demo && <TourNote>{copy.tour.shortRecord}</TourNote>}
         <div className="relative">
           <SpeakerCard
             language={language}
@@ -1448,7 +1446,6 @@ function Conversing({
               language={language}
               icon="arrow"
               words={text.finish}
-              tour="finish"
               disabled={phase.kind === "check"}
               onClick={() => endWith([])}
             />,
@@ -1532,11 +1529,6 @@ function Conversing({
     </>,
     <>
       <PartLabel words={part.title} language={language} stage={part.id} />
-      {demo && part.lines.length > tourLines(stage.at) && (
-        <TourNote>
-          {copy.tour.shortPart(part.lines.length - tourLines(stage.at))}
-        </TourNote>
-      )}
       <TopicSteps language={language} topics={pointTopics} />
       <div className="relative">
         <SpeakerCard
@@ -1753,15 +1745,6 @@ function PartLabel({
       </span>
       {language !== "en" && <span className="text-ink-2">{words.en}</span>}
     </h1>
-  );
-}
-
-// Marks what the tour leaves out, so a viewer never takes the short version for the real one.
-function TourNote({ children }: { children: string }) {
-  return (
-    <p className="self-start rounded-full border border-dashed border-ink-3 bg-surface px-3.5 py-1 text-[15px] font-semibold text-ink-2">
-      {children}
-    </p>
   );
 }
 

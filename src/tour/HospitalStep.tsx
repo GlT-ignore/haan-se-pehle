@@ -13,10 +13,22 @@ import { CounselorNew } from "../pages/staff/CounselorNew.tsx";
 import { CounselorSessionView } from "../pages/staff/CounselorSession.tsx";
 import { ProceduresList } from "../pages/staff/ProceduresList.tsx";
 import { ProceduresReview } from "../pages/staff/ProceduresReview.tsx";
-import type { Director } from "./director.ts";
+import { SCROLL_MS, TAP_MS, type Director } from "./director.ts";
+import { captionsMs } from "./plan.ts";
 import { useStep, type StepProps } from "./step.ts";
 
 const say = copy.tour.captions;
+// How long each screen settles, each thing stays ringed, and each desk field takes to type.
+const MS = { settle: 500, point: 3200, line: 5000, typing: 900 };
+
+// Step 1 in ms, with a scroll to each thing it rings, types into or taps.
+export const hospitalMs = () =>
+  captionsMs([
+    [say.operations, MS.settle + 2 * MS.point + 2 * SCROLL_MS],
+    [say.review, MS.settle + MS.line + SCROLL_MS],
+    [say.desk, MS.settle + 3 * MS.typing + 2 * TAP_MS + 5 * SCROLL_MS],
+    [say.session, MS.settle + 2 * MS.point + 2 * SCROLL_MS],
+  ]);
 
 type Screen = "operations" | "review" | "desk" | "session";
 
@@ -80,40 +92,40 @@ export function HospitalStep({
     }
   };
 
-  // Nothing plays in this step, so each screen stays only as long as its caption takes to read.
+  // Nothing plays in this step, so each screen stays as long as its caption takes to read, or what it rings.
   useStep(step, async (d: Director) => {
     await d.until(() => loaded.current.hospital && loaded.current.review);
     await d.say(say.operations);
-    await d.wait(400);
-    await d.point(await d.element('[data-tour="operation-live"]'), 2200);
-    await d.point(await d.element('[data-tour="operation-review"]'), 2200);
+    await d.wait(MS.settle);
+    await d.point(await d.element('[data-tour="operation-live"]'), MS.point);
+    await d.point(await d.element('[data-tour="operation-review"]'), MS.point);
 
     await d.hold();
     show("review");
     await d.say(say.review);
-    await d.wait(500);
-    await d.point(await d.element('[data-line-key="risks.risks-l2"]'), 4000);
+    await d.wait(MS.settle);
+    await d.point(await d.element('[data-line-key="risks.risks-l2"]'), MS.line);
 
     await d.hold();
     show("desk");
     await d.say(say.desk);
-    await d.wait(400);
-    const field = async (selector: string, text: string, ms: number) => {
+    await d.wait(MS.settle);
+    const field = async (selector: string, text: string) => {
       const element = await d.element<HTMLInputElement>(selector);
       await d.scrollTo(element, "center");
-      await d.type(element, text, ms);
+      await d.type(element, text, MS.typing);
     };
-    await field("#patient-name", "Ramesh Kumar", 500);
-    await field("#phone", "90000 12345", 500);
-    await field("#mrn", "CH-2026-0412", 500);
+    await field("#patient-name", "Ramesh Kumar");
+    await field("#phone", "90000 12345");
+    await field("#mrn", "CH-2026-0412");
     await d.tap(`label:has(> input[name="language"][value="${language}"])`);
     await d.tap('[data-tour="create"]');
 
     await d.until(() => loaded.current.desk);
     await d.say(say.session);
-    await d.wait(300);
-    await d.point(await d.element('[data-tour="code"]'), 2200);
-    await d.point(await d.element('[data-tour="whatsapp"]'), 2200);
+    await d.wait(MS.settle);
+    await d.point(await d.element('[data-tour="code"]'), MS.point);
+    await d.point(await d.element('[data-tour="whatsapp"]'), MS.point);
   });
 
   if (!hospital || !review) return <Waiting />;

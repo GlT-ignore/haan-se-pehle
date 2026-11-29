@@ -21,6 +21,14 @@ export const tourPause = {
       held.clear();
     }
   },
+  // Leaving a step or the tour stops its audio and forgets what a pause held, so nothing plays on the next screen.
+  leave() {
+    paused = false;
+    for (const element of [...document.querySelectorAll("audio"), ...media])
+      element.pause();
+    held.clear();
+    media.clear();
+  },
   // Audio made outside the page (Ramesh's clips) is paused and resumed with the rest.
   track(element: HTMLMediaElement) {
     media.add(element);
@@ -35,6 +43,11 @@ export class Stopped extends Error {
 }
 
 const TICK_MS = 100;
+// A tap shows its ring this long first; a scroll to what comes next takes about this long.
+export const TAP_MS = 650;
+export const SCROLL_MS = 500;
+// The pause after each line of Saathi's in the tour, as a person leaves before going on.
+export const BREATH_MS = 600;
 
 // A caption stays up long enough to read: about 3.3 words a second, plus a second to find it.
 export const readingMs = (text: string) =>
@@ -104,7 +117,7 @@ export function director(
         : box.top - top - (room - box.height) / 2;
     if (Math.abs(offset) > 8) {
       window.scrollTo({ top: window.scrollY + offset, behavior: "smooth" });
-      await wait(500);
+      await wait(SCROLL_MS);
     }
   };
 
@@ -139,14 +152,14 @@ export function director(
       await scrollTo(element, "center");
       show({ element, kind: "tap" });
       try {
-        await wait(650);
+        await wait(TAP_MS);
       } finally {
         show(undefined);
       }
       check();
       element.click();
     },
-    // Types into a React-controlled field the way a person does, one character at a time.
+    // Types into a React-controlled field the way a person does, a few characters at a time, taking ms in all.
     type: async (
       element: HTMLInputElement | HTMLTextAreaElement,
       text: string,
@@ -154,11 +167,14 @@ export function director(
     ) => {
       const proto = Object.getPrototypeOf(element) as object;
       const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
-      const step = Math.max(12, ms / Math.max(1, text.length));
-      for (let i = 1; i <= text.length; i += 1) {
-        setter?.call(element, text.slice(0, i));
+      const ticks = Math.max(1, Math.round(ms / TICK_MS));
+      for (let i = 1; i <= ticks; i += 1) {
+        setter?.call(
+          element,
+          text.slice(0, Math.ceil((i / ticks) * text.length)),
+        );
         element.dispatchEvent(new Event("input", { bubbles: true }));
-        await wait(step);
+        await wait(TICK_MS);
       }
     },
     choose: (element: HTMLSelectElement, value: string) => {

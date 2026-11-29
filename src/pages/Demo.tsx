@@ -3,6 +3,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
 } from "react";
@@ -14,10 +15,11 @@ import { card, focus, pill } from "../components/styles.ts";
 import { copy } from "../copy.ts";
 import { InTour } from "../tour/context.ts";
 import { tourPause, type Ring } from "../tour/director.ts";
-import { HospitalStep, Waiting } from "../tour/HospitalStep.tsx";
-import { PatientStep } from "../tour/PatientStep.tsx";
+import { HospitalStep, hospitalMs, Waiting } from "../tour/HospitalStep.tsx";
+import { PatientStep, patientMs } from "../tour/PatientStep.tsx";
+import { clipLengths, tourClips } from "../tour/plan.ts";
 import { talkThrough } from "../tour/script.ts";
-import { SurgeonStep } from "../tour/SurgeonStep.tsx";
+import { SurgeonStep, surgeonMs } from "../tour/SurgeonStep.tsx";
 import { LANGUAGE_NAMES } from "./staff/ProceduresParts.tsx";
 
 const text = copy.tour;
@@ -44,9 +46,38 @@ const LANGUAGES: { id: Language; label: string; short: string }[] = [
   { id: "en", label: "English", short: "En" },
 ];
 
+const COUNT_MS = 250;
+
+// Each step's length in ms for a language, from its script and the length of every clip it plays.
+function usePlan(language: Language): number[] | undefined {
+  const [plan, setPlan] = useState<{ language: Language; ms: number[] }>();
+  useEffect(() => {
+    const controller = new AbortController();
+    const load = async () => {
+      const lengths = await clipLengths(tourClips(language), controller.signal);
+      if (controller.signal.aborted) return;
+      setPlan({
+        language,
+        ms: [
+          hospitalMs(),
+          patientMs(language, lengths),
+          surgeonMs(language, lengths),
+        ],
+      });
+    };
+    void load();
+    return () => controller.abort();
+  }, [language]);
+  return plan?.language === language ? plan.ms : undefined;
+}
+
 // A double click is two clicks; only the first changes the step (detail counts the clicks, MDN UIEvent.detail).
 const once = (act: () => void) => (event: MouseEvent) => {
   if (event.detail <= 1) act();
+};
+// Holding Enter on a button clicks it again with every key repeat; only the first press counts.
+const noRepeat = (event: KeyboardEvent) => {
+  if (event.repeat) event.preventDefault();
 };
 
 // Audio needs a tap first (developer.mozilla.org/en-US/docs/Web/API/UserActivation): from the landing page's button
@@ -77,11 +108,12 @@ export function Demo() {
   const [failed, setFailed] = useState<string | undefined>();
   const [session, setSession] = useState<Session | undefined>();
   const runs = useRef(1);
+  const plan = usePlan(language);
 
-  useEffect(() => () => tourPause.set(false), []);
+  useEffect(() => () => tourPause.leave(), []);
 
   const go = useCallback((next: View) => {
-    tourPause.set(false);
+    tourPause.leave();
     setPaused(false);
     setFailed(undefined);
     setRing(undefined);
@@ -242,6 +274,18 @@ export function Demo() {
         language={language}
         caption={view.kind === "step" ? caption : undefined}
         paused={paused}
+        timeLeft={
+          plan &&
+          step !== undefined &&
+          !failed && (
+            <TimeLeft
+              key={run}
+              step={plan[step] ?? 0}
+              after={plan.slice(step + 1).reduce((sum, ms) => sum + ms, 0)}
+              paused={paused}
+            />
+          )
+        }
         onLanguage={chooseLanguage}
         onStep={(chosen) => go({ kind: "step", step: chosen, run: 0 })}
         controls={view.kind === "step" ? controls : undefined}
@@ -261,6 +305,7 @@ function TourBar({
   language,
   caption,
   paused,
+  timeLeft,
   onLanguage,
   onStep,
   controls,
@@ -270,6 +315,7 @@ function TourBar({
   language: Language;
   caption: string | undefined;
   paused: boolean;
+  timeLeft: ReactNode;
   onLanguage: (language: Language) => void;
   onStep: (step: Step) => void;
   controls: ((compact: boolean) => ReactNode) | undefined;
@@ -283,7 +329,7 @@ function TourBar({
         <Link
           to="/"
           aria-label={copy.productName}
-          className={`flex shrink-0 items-center gap-3 rounded-xl ${focus}`}
+          className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-3 rounded-xl ${focus}`}
         >
           <span
             aria-hidden="true"
@@ -291,7 +337,7 @@ function TourBar({
           >
             {copy.mark}
           </span>
-          <span aria-hidden="true" className="hidden flex-col xl:flex">
+          <span aria-hidden="true" className="hidden flex-col 2xl:flex">
             <span className="font-semibold">{copy.productName}</span>
             <span className="text-ink-2">{text.title}</span>
           </span>
@@ -311,6 +357,7 @@ function TourBar({
                 : text.stepLabel(step + 1, text.steps[step])}
             </p>
           )}
+          {timeLeft}
           <div className="ml-auto lg:order-last">
             <LanguagePicker value={language} onChange={onLanguage} />
           </div>
@@ -325,6 +372,44 @@ function TourBar({
         )}
       </div>
     </header>
+  );
+}
+
+// The time left in the tour: this step's own length, less what has played of it (never below zero, so a slow network
+// holds the count instead of running it out), plus the steps after it. A pause stops it.
+function TimeLeft({
+  step,
+  after,
+  paused,
+}: {
+  step: number;
+  after: number;
+  paused: boolean;
+}) {
+  const [spent, setSpent] = useState(0);
+  useEffect(() => {
+    if (paused) return;
+    let last = performance.now();
+    // The update runs later, at render, so it gets the elapsed time as a value, not the moving last.
+    const count = () => {
+      const now = performance.now();
+      const elapsed = now - last;
+      last = now;
+      setSpent((ms) => ms + elapsed);
+    };
+    const timer = setInterval(count, COUNT_MS);
+    return () => {
+      clearInterval(timer);
+      count();
+    };
+  }, [paused]);
+  const seconds = Math.ceil((Math.max(0, step - spent) + after) / 1000);
+  return (
+    <p className="shrink-0 text-sm font-semibold text-ink-2 tabular-nums">
+      {text.timeLeft(
+        `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`,
+      )}
+    </p>
   );
 }
 
@@ -348,7 +433,7 @@ function Stepper({
               {n > 0 && (
                 <span
                   aria-hidden="true"
-                  className={`hidden h-px w-10 shrink-0 lg:block ${done || now ? "bg-ink" : "bg-hairline"}`}
+                  className={`hidden h-px w-6 shrink-0 lg:block 2xl:w-10 ${done || now ? "bg-ink" : "bg-hairline"}`}
                 />
               )}
               <button
@@ -356,6 +441,7 @@ function Stepper({
                 aria-current={now ? "step" : undefined}
                 aria-label={text.stepLabel(n + 1, text.steps[n])}
                 onClick={once(() => onStep(n))}
+                onKeyDown={noRepeat}
                 className={`flex min-w-0 cursor-pointer items-center gap-2 rounded-full p-1.5 lg:p-1 lg:pr-4 ${now ? "lg:bg-saathi-tint" : ""} ${focus}`}
               >
                 <span
@@ -369,7 +455,7 @@ function Stepper({
                   >
                     {text.steps[n]}
                   </span>
-                  <span className="hidden truncate text-sm leading-5 text-ink-3 xl:block">
+                  <span className="hidden text-sm leading-5 whitespace-nowrap text-ink-3 xl:block">
                     {text.stepLeads[n]}
                   </span>
                 </span>
@@ -437,6 +523,7 @@ function Control({
       type="button"
       disabled={disabled}
       onClick={once(onClick)}
+      onKeyDown={noRepeat}
       aria-label={compact ? label : undefined}
       title={compact ? label : undefined}
       className={`flex h-11 cursor-pointer items-center justify-center gap-2 rounded-full font-semibold whitespace-nowrap disabled:cursor-default disabled:opacity-50 ${compact ? "w-11" : "px-4"} ${primary ? "bg-ink text-surface" : "border border-hairline bg-surface text-ink"} ${focus}`}

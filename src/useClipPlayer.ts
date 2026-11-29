@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   forVoice,
   type Language,
@@ -20,6 +20,7 @@ const SLOW_RATE = 0.85;
 // A script version from Procedures can be live before its clips exist (the hernia example has none), so a line with no
 // clip on the server shows as a caption that stays up about as long as reading it takes.
 const VERSION_CLIP = /^v\d+\//;
+const BREATH_TICK_MS = 100;
 const captionMs = (text: string, slow: boolean) =>
   Math.min(14_000, Math.max(2_500, 1_500 + 70 * text.length)) /
   (slow ? SLOW_RATE : 1);
@@ -31,9 +32,9 @@ export type ScriptLine = SpokenLine & { id: string; src?: string };
 export type Speech = {
   language: Language;
   voice: Voice;
-  // The demo tour's pace; Slower still slows it down.
-  rate?: number;
   clips?: ReadonlySet<string>;
+  // The demo tour leaves a breath after each line, which does not run out while held (the tour's Pause).
+  breath?: { ms: number; held: () => boolean };
 };
 
 // The first play() runs inside the Start tap, so phones let the same <audio> element play every later clip.
@@ -45,6 +46,7 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
   const stopped = useRef(false);
   const afterEnd = useRef<() => void>(undefined);
   const caption = useRef<{ timer?: ReturnType<typeof setTimeout> }>(undefined);
+  const breathing = useRef<ReturnType<typeof setInterval>>(undefined);
   // The timers and media events read the line from here: a caption's timer outlives the render that set it.
   const at = useRef<{ script: ScriptLine[]; index: number }>({
     script: [],
@@ -54,6 +56,15 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
   const [index, setIndex] = useState(0);
   const [status, setStatus] = useState<PlayerStatus>(PlayerStatus.idle);
   const [slow, setSlow] = useState(false);
+
+  // A breath or a caption that outlives the page would start the next line, or the patient's turn, somewhere else.
+  useEffect(
+    () => () => {
+      clearInterval(breathing.current);
+      clearTimeout(caption.current?.timer);
+    },
+    [],
+  );
 
   const play = async (element: HTMLAudioElement) => {
     try {
@@ -72,6 +83,7 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
     if (!element || !line || !speech.current) return;
     retried.current = false;
     stopped.current = false;
+    clearInterval(breathing.current);
     clearTimeout(caption.current?.timer);
     caption.current = undefined;
     at.current = { script, index: position };
@@ -100,8 +112,7 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
         speech.current.language,
         `${line.audio}.mp3`,
       ].join("/");
-    element.defaultPlaybackRate =
-      (speech.current.rate ?? 1) * (slow ? SLOW_RATE : 1);
+    element.defaultPlaybackRate = slow ? SLOW_RATE : 1;
     element.playbackRate = element.defaultPlaybackRate;
     onLine(line);
     void play(element);
@@ -145,7 +156,20 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
         return;
       setStatus(PlayerStatus.paused);
     },
-    onEnded: () => advance(),
+    onEnded: () => {
+      const breath = speech.current?.breath;
+      if (!breath) {
+        advance();
+        return;
+      }
+      let left = breath.ms;
+      breathing.current = setInterval(() => {
+        if (!breath.held()) left -= BREATH_TICK_MS;
+        if (left > 0) return;
+        clearInterval(breathing.current);
+        advance();
+      }, BREATH_TICK_MS);
+    },
     onError: () => {
       const current = audio.current;
       // pause() leaves the src loading, so a late error must not retry a clip the patient stopped or one a caption
@@ -218,6 +242,7 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
     stop: () => {
       afterEnd.current = undefined;
       stopped.current = true;
+      clearInterval(breathing.current);
       clearTimeout(caption.current?.timer);
       caption.current = undefined;
       audio.current?.pause();
