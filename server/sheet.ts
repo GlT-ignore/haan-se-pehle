@@ -66,6 +66,9 @@ export async function readSheet(
   else if (startsWith(data, "PK\u0003\u0004") && /\.docx$/i.test(name))
     text = await docxText(data);
   else if (/\.txt$/i.test(name)) text = plainText(data);
+  // A .pdf or .docx name with other bytes is a broken or renamed file, not the wrong kind.
+  else if (/\.(pdf|docx)$/i.test(name))
+    throw new SheetError("This file could not be read. Try another copy.");
   else throw new SheetError("Upload a PDF, a .docx or a .txt file.");
   const clean = text
     .replace(/\r\n?/g, "\n")
@@ -78,7 +81,7 @@ export async function readSheet(
     );
   if (clean.length > MAX_SHEET_CHARS)
     throw new SheetError(
-      `This sheet has ${clean.length.toLocaleString("en-IN")} characters. Upload one operation's sheet, up to ${MAX_SHEET_CHARS.toLocaleString("en-IN")}.`,
+      `This sheet has ${clean.length.toLocaleString("en-US")} characters. Upload one operation's sheet, up to ${MAX_SHEET_CHARS.toLocaleString("en-US")}.`,
     );
   return {
     name,

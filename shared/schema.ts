@@ -175,6 +175,8 @@ export const PatientViewSchema = z.object({
     closedAt: z.string().optional(),
     // Demo sessions only: they hold nothing real, so "Try it as a patient" can open what the surgeon sees.
     demoSummaryToken: z.string().optional(),
+    // Demo sessions only: true once "Use the real check" turned on the model check.
+    realCheck: z.boolean().optional(),
   }),
   procedure: ProcedureSchema,
   // The languages this operation is live in, the only ones the start screen offers.
@@ -454,6 +456,8 @@ export const RecordViewSchema = z.object({
   // Who saves a re-check or signs as the surgeon: the signed-in surgeon, or the seeded one on a demo session.
   actor: z.string().optional(),
   keyless: z.boolean(),
+  // False only while every English line is from Ramesh's written script (a demo without the real check).
+  machineEnglish: z.boolean(),
   session: z.object({
     id: z.string().min(1),
     patientName: z.string().min(1),

@@ -198,7 +198,9 @@ export function ProceduresNew({ me }: { me: StaffMe }) {
     try {
       const info = await uploadSheet(file);
       setSheet(info);
+      // A name filled in from the last sheet's match belongs to that sheet, so a new sheet starts without it.
       if (info.existing) setName(info.existing.nameEn);
+      else if (sheet?.existing) setName("");
     } catch (err) {
       if (err instanceof RefusedError) setError(err.message);
       else {

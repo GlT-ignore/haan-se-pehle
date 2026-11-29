@@ -17,7 +17,7 @@ export function Landing() {
   const [trying, setTrying] = useState(false);
   const [error, setError] = useState<string | undefined>();
 
-  // A demo session opens without a code and never spends on Sarvam, so anyone can try the patient side.
+  // A demo session opens without a code and spends on Sarvam only after "Use the real check", so anyone can try it.
   const tryIt = async () => {
     setTrying(true);
     setError(undefined);

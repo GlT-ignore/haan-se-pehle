@@ -36,6 +36,7 @@ import { AnswerButton, Dock, DockButton } from "../components/Dock.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { LanguageChoice, VoiceChoice } from "../components/Choices.tsx";
 import { PatientEnd } from "../components/PatientEnd.tsx";
+import { RealCheck } from "../components/RealCheck.tsx";
 import {
   SpeakerCard,
   SpeakerState,
@@ -301,6 +302,18 @@ function Conversing({
   const [mode, setMode] = useState(startMode);
   const [language, setLanguage] = useState<Language>(session.language);
   const [voice, setVoice] = useState<Voice>(session.voice);
+  const [realCheck, setRealCheck] = useState(session.realCheck);
+  const tryReal = (compact: boolean) =>
+    !demo &&
+    realCheck !== undefined && (
+      <RealCheck
+        token={token}
+        language={language}
+        on={realCheck}
+        onOn={() => setRealCheck(true)}
+        compact={compact}
+      />
+    );
   const [stage, setStage] = useState<Stage>(
     session.ended ? { kind: "end" } : { kind: "start" },
   );
@@ -1076,6 +1089,7 @@ function Conversing({
             </div>
           </div>
         </section>
+        {tryReal(false)}
         <div className="xl:hidden">
           <NotConsent language={language} />
         </div>
@@ -1504,6 +1518,7 @@ function Conversing({
         )}
         {stopButton}
       </div>
+      {tryReal(true)}
       {questions.length > 0 && (
         <div className="xl:hidden">
           <Questions language={language} questions={questions} />

@@ -472,6 +472,44 @@ export const copy = {
       en: `Haan Se Pehle, ${p.hospital}. ${p.procedure}. Gone over: ${p.goneOver}. My surgeon will go over: ${p.goOver}. My questions: ${p.questions}. ${p.link} This prepares the consent conversation. It is not consent.`,
     }),
     none: { hi: "कुछ नहीं", te: "ఏమీ లేదు", en: "none" },
+    realCheck: {
+      basic: {
+        hi: "यह डेमो सादा शब्द-चेक इस्तेमाल करता है, इसलिए यह मुफ़्त है और हमेशा चलता है।",
+        te: "ఈ డెమో సాధారణ పదాల చెక్ వాడుతుంది, అందుకే ఇది ఉచితం, ఎప్పుడూ పనిచేస్తుంది.",
+        en: "This demo uses the basic word check, so it is free and always works.",
+      },
+      why: { hi: "क्यों?", te: "ఎందుకు?", en: "Why?" },
+      whyText: {
+        hi: "असली चेक आपके शब्द Sarvam के AI मॉडल को भेजता है। हर जवाब पर थोड़ा खर्च आता है, इसलिए डेमो सादे चेक से शुरू होता है।",
+        te: "అసలు చెక్ మీ మాటలను Sarvam AI మోడల్‌కి పంపుతుంది. ప్రతి జవాబుకు కొంచెం ఖర్చవుతుంది, అందుకే డెమో సాధారణ చెక్‌తో మొదలవుతుంది.",
+        en: "The real check sends your words to Sarvam's AI model. It costs a little per answer, so the demo starts with the basic check.",
+      },
+      use: {
+        hi: "असली चेक चालू करें",
+        te: "అసలు చెక్ వాడండి",
+        en: "Use the real check",
+      },
+      turning: {
+        hi: "चालू हो रहा है...",
+        te: "ఆన్ చేస్తున్నాం...",
+        en: "Turning it on...",
+      },
+      on: {
+        hi: "असली चेक चालू है। आपके अगले जवाब Sarvam के AI मॉडल से चेक होंगे।",
+        te: "అసలు చెక్ ఆన్ అయింది. మీ తర్వాతి జవాబులను Sarvam AI మోడల్ చెక్ చేస్తుంది.",
+        en: "The real check is on. Sarvam's AI model checks your next answers.",
+      },
+      unavailable: {
+        hi: "असली चेक अभी उपलब्ध नहीं है। सादा चेक चलता रहेगा।",
+        te: "అసలు చెక్ ఇప్పుడు అందుబాటులో లేదు. సాధారణ చెక్ పనిచేస్తూనే ఉంటుంది.",
+        en: "The real check is not available right now. The basic check keeps working.",
+      },
+      error: {
+        hi: "असली चेक चालू नहीं हो पाया। फिर कोशिश कीजिए।",
+        te: "అసలు చెక్ ఆన్ చేయలేకపోయాం. మళ్ళీ ప్రయత్నించండి.",
+        en: "Could not turn on the real check. Try again.",
+      },
+    },
   },
   landing: {
     eyebrow: "Consent preparation for hospitals in India",
@@ -571,6 +609,8 @@ export const copy = {
       `Note by ${by}, ${time}: talked through in person. ${name} did not say it back.`,
     tapped: "Tapped on the screen, not said. Still to discuss.",
     englishKeyless: "English not available without a key.",
+    englishMissing: "English not available.",
+    machineEnglish: "Machine translation. The patient's own words are above.",
     play: { hi: "सुनें", te: "వినండి", en: "Play" },
     stop: { hi: "रोकें", te: "ఆపండి", en: "Stop" },
     playAll: {
@@ -990,7 +1030,7 @@ export const copy = {
     reading: "Reading the sheet...",
     replace: "Replace",
     pages: (pages: number) => `${pages} ${pages === 1 ? "page" : "pages"}`,
-    words: (words: number) => `${words.toLocaleString("en-IN")} words`,
+    words: (words: number) => `${words.toLocaleString("en-US")} words`,
     justNow: "uploaded just now",
     sameFile: (version: number) => `same file as version ${version}`,
     sheetNote:
@@ -1017,9 +1057,9 @@ export const copy = {
     checkRow: "Meaning check (back to English)",
     clipsRow: "Voice clips",
     characters: (chars: number) =>
-      `${chars.toLocaleString("en-IN")} characters`,
+      `${chars.toLocaleString("en-US")} characters`,
     clipsDetail: (voices: number, languages: number, chars: number) =>
-      `${voices} ${voices === 1 ? "voice" : "voices"} × ${languages} ${languages === 1 ? "language" : "languages"} · ${chars.toLocaleString("en-IN")} characters`,
+      `${voices} ${voices === 1 ? "voice" : "voices"} × ${languages} ${languages === 1 ? "language" : "languages"} · ${chars.toLocaleString("en-US")} characters`,
     englishOnly: "English master only, no translation",
     total: "Total",
     gst: "incl. 18% GST",
@@ -1098,7 +1138,8 @@ export const copy = {
     versionCard: "Version",
     versionLine: (language: string, version: number, master: number) =>
       `${language} v${version} · from English master v${master}`,
-    madeAt: (at: string) => `Generated ${at} · not approved yet`,
+    madeAt: (at: string, byHand: boolean) =>
+      `${byHand ? "Written by hand" : "Generated"} ${at} · not approved yet`,
     stillHear: (language: string, live: number, version: number) =>
       `Patients still hear ${language} v${live} until v${version} is approved.`,
     noneYet: (language: string) =>

@@ -94,7 +94,8 @@ export class AlreadySavedError extends Error {
 // The server can take up to 8 s for speech to text, then 8 s for the check and the voice (server/sarvam.ts TIMEOUT_MS).
 const SPEECH_TIMEOUT_MS = 30_000;
 
-// A demo session (the tour, Try it as a patient) is a real session the server marks as a demo, so the same code runs and Sarvam is never called.
+// A demo session (the tour, Try it as a patient) is a real session the server marks as a demo, so the same code runs
+// and Sarvam is called only after "Use the real check".
 export async function startDemo(language: Language): Promise<DemoStart> {
   try {
     const res = await fetch("/api/demo", {
@@ -533,6 +534,14 @@ export async function sendFinalQuestion(
   speech: Spoken,
 ): Promise<FinalHeard> {
   return postSpeech(token, "questions", speech, FinalHeardSchema);
+}
+
+// A demo session's "Use the real check"; KeylessError means no key or no Sarvam calls left today.
+export async function turnOnRealCheck(token: string): Promise<void> {
+  await postRecord(`/api/s/${token}/real-check`, {
+    type: "application/json",
+    data: "{}",
+  });
 }
 
 export async function stopRecording(token: string): Promise<void> {

@@ -366,14 +366,16 @@ describe("with a Sarvam key", () => {
   let transcript: string;
   let sttStatus: number;
   let modelQuestions: string[];
-  let modelCovered: string[];
+  let modelCovered: { id: string; quote: string }[];
+  let translateStatus: number;
   const fetchMock = vi.fn<typeof fetch>();
 
   beforeEach(() => {
-    transcript = "khoon beh sakta hai";
+    transcript = "khoon beh sakta hai, ghaav pak sakta hai";
     sttStatus = 200;
     modelQuestions = [];
-    modelCovered = ["infection"];
+    modelCovered = [{ id: "infection", quote: "ghaav pak sakta hai" }];
+    translateStatus = 200;
     vi.stubEnv("SARVAM_API_KEY", "test-key-not-real");
     vi.spyOn(console, "error").mockImplementation(() => {});
     fetchMock.mockReset();
@@ -383,13 +385,16 @@ describe("with a Sarvam key", () => {
         new Response(JSON.stringify(body), { status });
       if (path === "/speech-to-text")
         return json({ transcript, language_code: "hi-IN" }, sttStatus);
-      // The keyword check finds bleeding in this transcript, so infection proves the model's answer was used.
+      if (path === "/translate")
+        return json({ translated_text: " Blood can flow. " }, translateStatus);
+      // The keyword check finds bleeding in this transcript, so infection proves the model's quote was used.
       return json({
         choices: [
           {
             message: {
               content: JSON.stringify({
                 covered: modelCovered,
+                english: "The model's own English, never kept.",
                 questions: modelQuestions,
               }),
             },
@@ -422,8 +427,8 @@ describe("with a Sarvam key", () => {
     expect(heard).toMatchObject({
       heard: true,
       id: 1,
-      transcript: "khoon beh sakta hai",
-      covered: ["infection"],
+      transcript: "khoon beh sakta hai, ghaav pak sakta hai",
+      covered: ["bleeding", "infection"],
     });
     expect(called("/text-to-speech")).toHaveLength(0);
     expect(console.error).not.toHaveBeenCalled();
@@ -461,7 +466,7 @@ describe("with a Sarvam key", () => {
       .all() as { sha256: string }[];
     expect(rows).toHaveLength(kept);
     expect(db.prepare("SELECT transcript FROM answers").all()).toEqual([
-      { transcript: "khoon beh sakta hai" },
+      { transcript: "khoon beh sakta hai, ghaav pak sakta hai" },
     ]);
     // The record holds the clip's hash, so Verify can tell when a kept clip changes.
     const saved = db
@@ -500,33 +505,156 @@ describe("with a Sarvam key", () => {
   });
 
   it.each([
-    ["bleeding nahi hoga", ["bleeding"], []],
-    ["bleeding kitne din rahega?", ["bleeding"], []],
+    ["a point with no quote", "ghaav pak sakta hai", [["infection", ""]], []],
     [
-      "khoon beh sakta hai. infection kab hota hai?",
-      ["bleeding", "infection"],
+      "a quote the patient never said",
+      "ghaav pak sakta hai",
+      [["infection", "the cut can get infected"]],
+      [],
+    ],
+    [
+      "a quote inside a question",
+      "ghaav pak sakta hai kya?",
+      [["infection", "ghaav pak sakta hai"]],
+      [],
+    ],
+    [
+      "a quote in a denied answer",
+      "ghaav pak sakta hai, mujhe nahi lagta",
+      [["infection", "ghaav pak sakta hai"]],
+      [],
+    ],
+    [
+      "a quote that is only part of a word",
+      "ghaav pak sakta hai",
+      [["infection", "ak sak"]],
+      [],
+    ],
+    [
+      "the sugar medicine question counted as bleeding",
+      "क्या मैं ऑपरेशन से पहले अपनी शुगर की दवा ले सकता हूँ?",
+      [["bleeding", "शुगर की दवा"]],
+      [],
+    ],
+    [
+      "a quote with only another point's cue words",
+      "khoon beh sakta hai",
+      [["infection", "khoon beh sakta hai"]],
       ["bleeding"],
     ],
-  ])(
-    "does not take the model's Covered for a denied or only asked point: %j",
-    async (said, model, expected) => {
-      transcript = said;
-      modelCovered = model;
-      const token = await session("hi", false);
-      const heard = await (await sendAudio(token)).json();
-      expect(heard.covered).toEqual(expected);
-    },
-  );
+    [
+      "one quote given for two points",
+      "ghaav pak sakta hai",
+      [
+        ["infection", "ghaav pak sakta hai"],
+        ["bile_leak", "ghaav pak sakta hai"],
+      ],
+      [],
+    ],
+    ["a denied point", "bleeding nahi hoga", [["bleeding", "bleeding"]], []],
+    [
+      "an only asked point",
+      "khoon beh sakta hai. infection kab hota hai?",
+      [
+        ["bleeding", "khoon beh sakta hai"],
+        ["infection", "infection kab hota hai"],
+      ],
+      ["bleeding"],
+    ],
+  ])("counts no model point for %s", async (_label, said, claims, expected) => {
+    transcript = said;
+    modelCovered = claims.map(([id, quote]) => ({ id, quote }));
+    const token = await session("hi", false);
+    const heard = await (await sendAudio(token)).json();
+    expect(heard.covered).toEqual(expected);
+  });
+
+  it("counts no point for an answer about another part", async () => {
+    transcript = "गॉलब्लैडर निकाल देंगे, छोटे छेद करके, और मुझे बेहोश करेंगे।";
+    modelCovered = [
+      { id: "pain", quote: "some pain in the belly or shoulder is common" },
+      { id: "back_to_work", quote: "back to work in one to two weeks" },
+    ];
+    const token = await session("hi", false);
+    const res = await app.request(`/api/s/${token}/answers/recovery`, {
+      method: "POST",
+      headers: { "content-type": "audio/webm" },
+      body: AUDIO,
+    });
+    expect((await res.json()).covered).toEqual([]);
+  });
+
+  it("keeps a point the keyword check finds when the model misses it", async () => {
+    transcript = "khoon beh sakta hai aur ghaav pak sakta hai";
+    modelCovered = [{ id: "infection", quote: "Ghaav Pak Sakta Hai." }];
+    const token = await session("hi", false);
+    const heard = await (await sendAudio(token)).json();
+    expect(heard.covered).toEqual(["bleeding", "infection"]);
+  });
+
+  function savedEnglish(): unknown {
+    const saved = db
+      .prepare("SELECT payload FROM events WHERE type = 'answer.saved'")
+      .get() as { payload: string };
+    return JSON.parse(saved.payload).english;
+  }
+
+  it("takes the English line from the translate model, at one more paid call", async () => {
+    const token = await session("hi", false);
+    await sendAudio(token);
+    expect(savedEnglish()).toBe("Blood can flow.");
+    const [, init] = called("/translate")[0];
+    expect(JSON.parse(String(init?.body))).toMatchObject({
+      input: "khoon beh sakta hai, ghaav pak sakta hai",
+      source_language_code: "hi-IN",
+      target_language_code: "en-IN",
+      model: "sarvam-translate:v1",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps an English answer as its own English line, with no translate call", async () => {
+    const token = await session("en", "unanswered");
+    await post(`${token}/start`, { language: "en", voice: "ishita" });
+    await post(`${token}/consent`, { recordOk: false });
+    await sendAudio(token);
+    expect(savedEnglish()).toBe("khoon beh sakta hai, ghaav pak sakta hai");
+    expect(called("/translate")).toHaveLength(0);
+  });
+
+  it("stores no English line when the translate call fails", async () => {
+    translateStatus = 500;
+    const token = await session("hi", false);
+    expect((await sendAudio(token)).status).toBe(200);
+    expect(savedEnglish()).toBeUndefined();
+  });
+
+  it("stores no English line when the day's calls run out before the translate", async () => {
+    app = mount(2);
+    const token = await session("hi", false);
+    const heard = await (await sendAudio(token)).json();
+    expect(heard.covered).toEqual(["bleeding", "infection"]);
+    expect(savedEnglish()).toBeUndefined();
+    expect(called("/translate")).toHaveLength(0);
+  });
+
+  it("translates no answer longer than one translate call takes", async () => {
+    transcript = `khoon beh sakta hai ${"bahut ".repeat(200)}`;
+    const token = await session("hi", false);
+    await sendAudio(token);
+    expect(savedEnglish()).toBeUndefined();
+    expect(called("/translate")).toHaveLength(0);
+  });
 
   async function config() {
     return (await app.request("/api/config")).json();
   }
 
   it("goes keyless for the day once the server's Sarvam calls are used up", async () => {
-    app = mount(2);
+    app = mount(3);
     const token = await session("hi", false);
     expect((await config()).stt).toBe("sarvam");
-    // One spoken answer costs two calls: speech to text and the check.
+    // One spoken Hindi answer costs three calls: speech to text, the check and the English line.
     await sendAudio(token);
     expect(await config()).toEqual({
       stt: "keyless",
@@ -538,7 +666,7 @@ describe("with a Sarvam key", () => {
     // The model's infection from the spoken answer stays; bleeding comes from the keyword check alone.
     const typed = await sayBack(token, "bleeding ho sakta hai");
     expect(typed.covered).toEqual(["bleeding", "infection"]);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it("uses the keyword check when only speech to text fits in today's calls", async () => {

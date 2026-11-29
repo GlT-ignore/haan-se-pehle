@@ -18,6 +18,9 @@ const HEIGHT = 200;
 export type Stroke = [number, number][];
 
 const POINTS_PER_FRAME = 3;
+// A tap or a dot is not a signature: the ink has to run at least this far in pad units (a short scribble on the
+// 600-wide pad) before the pad counts as signed and Close can turn on.
+const MIN_INK_LENGTH = 80;
 
 function startPen(pen: CanvasRenderingContext2D) {
   pen.lineWidth = 3;
@@ -45,6 +48,9 @@ export function SignaturePad({
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
+  const last = useRef({ x: 0, y: 0 });
+  const inkLength = useRef(0);
+  const [inked, setInked] = useState(false);
   const [signedAt, setSignedAt] = useState<string | undefined>();
   const changed = useRef(onChange);
 
@@ -102,6 +108,8 @@ export function SignaturePad({
     event.currentTarget.setPointerCapture(event.pointerId);
     drawing.current = true;
     const { x, y } = point(event);
+    last.current = { x, y };
+    setInked(true);
     startPen(pen);
     pen.beginPath();
     pen.moveTo(x, y);
@@ -113,6 +121,8 @@ export function SignaturePad({
     const pen = canvas.current?.getContext("2d");
     if (!drawing.current || !pen) return;
     const { x, y } = point(event);
+    inkLength.current += Math.hypot(x - last.current.x, y - last.current.y);
+    last.current = { x, y };
     pen.lineTo(x, y);
     pen.stroke();
   };
@@ -120,12 +130,15 @@ export function SignaturePad({
   const up = () => {
     if (!drawing.current || !canvas.current) return;
     drawing.current = false;
+    if (inkLength.current < MIN_INK_LENGTH) return;
     setSignedAt(new Date().toISOString());
     onChange(canvas.current.toDataURL("image/png"));
   };
 
   const clear = () => {
     canvas.current?.getContext("2d")?.clearRect(0, 0, WIDTH, HEIGHT);
+    inkLength.current = 0;
+    setInked(false);
     setSignedAt(undefined);
     onChange(undefined);
   };
@@ -152,7 +165,7 @@ export function SignaturePad({
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-6 bottom-6 border-b border-hairline"
         />
-        {!signedAt && !disabled && (
+        {!signedAt && !inked && !disabled && (
           <span className="pointer-events-none absolute top-4 left-6 text-ink-3">
             <Both text={text.signHere} language={language} />
           </span>
@@ -162,7 +175,7 @@ export function SignaturePad({
         <p className="text-ink-2">
           {signedAt ? text.signedAt(clock(signedAt)) : (waiting ?? "")}
         </p>
-        {signedAt && (
+        {(signedAt || inked) && (
           <button
             type="button"
             onClick={clear}
@@ -262,9 +275,14 @@ export function CloseCard({
           disabled={closing}
           waiting={undefined}
           autograph={autographs?.patient}
-          onChange={setPatient}
+          onChange={(image) => {
+            setPatient(image);
+            if (!image) setSurgeon(undefined);
+          }}
         />
+        {/* The surgeon signs after the patient, so clearing the patient's pad starts the surgeon's again too. */}
         <SignaturePad
+          key={patient ? "patient-signed" : "patient-waiting"}
           name={surgeonName}
           language={language}
           disabled={!patient || closing}

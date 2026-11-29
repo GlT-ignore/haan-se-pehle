@@ -600,18 +600,19 @@ describe("a close while a patient write waits on Sarvam", () => {
         .status,
     ).toBe(204);
     vi.stubEnv("SARVAM_API_KEY", "test-key-not-real");
-    let reply: () => void = () => {};
+    // The check and the English line are asked at once, so every waiting call is let go together.
+    const waiting: (() => void)[] = [];
+    const reply = () => waiting.forEach((done) => done());
     const asked = new Promise<void>((resolve) => {
       vi.stubGlobal(
         "fetch",
         vi.fn<typeof fetch>(async () => {
           resolve();
-          await new Promise<void>((done) => (reply = done));
+          await new Promise<void>((done) => waiting.push(done));
           return new Response(
             JSON.stringify({
-              choices: [
-                { message: { content: '{"covered":[],"questions":[]}' } },
-              ],
+              translated_text: "They will take out the gallbladder.",
+              choices: [{ message: { content: '{"covered":[]}' } }],
             }),
           );
         }),

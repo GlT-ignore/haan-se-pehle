@@ -72,6 +72,7 @@ export function QuestionsCard({
                 english={q.english}
                 language={language}
                 keyless={record.keyless}
+                machine={record.machineEnglish}
               />
               <p className="text-ink-3">
                 {q.answeredAt
@@ -150,6 +151,7 @@ function Entry({
           english={entry.english}
           language={language}
           keyless={record.keyless}
+          machine={record.machineEnglish}
         />
         {entry.takenBack && <p className="text-ink-3">{text.takenBack}</p>}
         {entry.clip && (

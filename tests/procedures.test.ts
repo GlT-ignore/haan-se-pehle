@@ -902,6 +902,22 @@ describe("sheets", () => {
     expect(res.status).toBe(400);
   });
 
+  it.each(["broken.pdf", "broken.docx"])(
+    "says %s could not be read, not that it is the wrong kind",
+    async (name) => {
+      await expect(
+        readSheet(name, new TextEncoder().encode("not really a sheet")),
+      ).rejects.toThrow("This file could not be read. Try another copy.");
+    },
+  );
+
+  it("groups the size of a long sheet in the English way", async () => {
+    const long = new TextEncoder().encode("word ".repeat(243_508));
+    await expect(readSheet("long.txt", long)).rejects.toThrow(
+      "This sheet has 1,217,539 characters. Upload one operation's sheet, up to 20,000.",
+    );
+  });
+
   it("serves the example sheet with the hash the seed uses", async () => {
     const who = await cookie("counselor");
     const res = await call(who, "GET", "/example-sheet");

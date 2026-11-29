@@ -265,6 +265,8 @@ const MIGRATIONS = [
   CREATE TRIGGER sessions_keep_closed BEFORE DELETE ON sessions
     WHEN OLD.closed_at IS NOT NULL AND OLD.is_demo = 0
     BEGIN SELECT RAISE(ABORT, 'a closed session is kept'); END;`,
+  // "Use the real check" on a demo session: its answers may then spend Sarvam calls like a real session's.
+  `ALTER TABLE sessions ADD COLUMN real_check INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 const ID_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -322,6 +324,7 @@ export type SessionRow = {
   recording_stopped_at: string | undefined;
   speech_calls: number;
   is_demo: number;
+  real_check: number;
   closed_at: string | undefined;
   closed_by: number | undefined;
   created_at: string;

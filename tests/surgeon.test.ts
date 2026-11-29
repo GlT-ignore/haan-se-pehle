@@ -285,30 +285,32 @@ describe("the record view", () => {
     );
   });
 
-  it("stores the English from a keyed check with the answer and shows it", async () => {
+  it("stores the English from the translate model with the answer and shows it", async () => {
     const session = newSession("hi");
     await post(`s/${session.patient_token}/consent`, { recordOk: false });
     vi.stubEnv("SARVAM_API_KEY", "test-key");
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        Response.json({
-          choices: [
-            {
-              message: {
-                content: JSON.stringify({
-                  covered: ["bleeding"],
-                  english: "Bleeding can happen.",
-                }),
-              },
-            },
-          ],
-        }),
+      vi.fn(async (url: string) =>
+        url.endsWith("/translate")
+          ? Response.json({ translated_text: "Bleeding can happen." })
+          : Response.json({
+              choices: [
+                {
+                  message: {
+                    content: JSON.stringify({
+                      covered: [{ id: "bleeding", quote: "खून बह सकता है" }],
+                    }),
+                  },
+                },
+              ],
+            }),
       ),
     );
     await say(session.patient_token, "risks", "खून बह सकता है");
     const record = await view(session.summary_token);
     expect(record.keyless).toBe(false);
+    expect(record.machineEnglish).toBe(true);
     expect(pointOf(record, "risks", "bleeding").words?.english).toBe(
       "Bleeding can happen.",
     );
@@ -433,8 +435,7 @@ describe("in-person re-check", () => {
           {
             message: {
               content: JSON.stringify({
-                covered: ["open_cut"],
-                english: "they may do open surgery",
+                covered: [{ id: "open_cut", quote: "open surgery" }],
               }),
             },
           },
@@ -707,6 +708,13 @@ describe("Verify", () => {
     );
   });
 
+  it("marks no English as machine-made on a demo without the real check", async () => {
+    const demo = newSession("hi", true);
+    expect((await view(demo.summary_token)).machineEnglish).toBe(false);
+    db.prepare("UPDATE sessions SET real_check = 1 WHERE id = ?").run(demo.id);
+    expect((await view(demo.summary_token)).machineEnglish).toBe(true);
+  });
+
   it("exports the events and the final hash as JSON", async () => {
     const token = await closedDemo();
     const res = await get(`record/${token}/export.json`);
@@ -716,6 +724,19 @@ describe("Verify", () => {
     const body = await res.json();
     expect(body.unchanged).toBe(true);
     expect(body.finalHash).toBe(body.events.at(-1).hash);
+    expect(body.status).toBe(
+      "Closed and signed by both. The hospital consent form is signed separately.",
+    );
+  });
+
+  it("calls an open record an unsigned draft in the export", async () => {
+    const session = await talked();
+    const body = await (
+      await get(`record/${session.summary_token}/export.json`)
+    ).json();
+    expect(body.englishNote).toBe(
+      "Machine translation. The patient's own words are above.",
+    );
     expect(body.status).toBe(
       "Unsigned draft. The hospital consent form is signed separately.",
     );

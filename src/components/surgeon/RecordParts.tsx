@@ -92,16 +92,26 @@ export function EnglishLine({
   english,
   language,
   keyless,
+  machine,
 }: {
   english: string | undefined;
   language: Language;
   keyless: boolean;
+  machine: boolean;
 }) {
   if (language === "en") return null;
-  if (english) return <p className="text-ink-2">“{english}”</p>;
-  return keyless ? (
-    <p className="text-sm text-ink-3">{text.englishKeyless}</p>
-  ) : null;
+  if (english)
+    return (
+      <>
+        <p className="text-ink-2">“{english}”</p>
+        {machine && <p className="text-sm text-ink-3">{text.machineEnglish}</p>}
+      </>
+    );
+  return (
+    <p className="text-sm text-ink-3">
+      {keyless ? text.englishKeyless : text.englishMissing}
+    </p>
+  );
 }
 
 function Quote({
@@ -109,12 +119,14 @@ function Quote({
   caption,
   language,
   keyless,
+  machine,
   clips,
 }: {
   words: Words;
   caption: string;
   language: Language;
   keyless: boolean;
+  machine: boolean;
   clips: Clips;
 }) {
   return (
@@ -128,6 +140,7 @@ function Quote({
           english={words.english}
           language={language}
           keyless={keyless}
+          machine={machine}
         />
       </div>
       {words.clip && (
@@ -204,6 +217,7 @@ function PointRow({
             caption={caption}
             language={language}
             keyless={record.keyless}
+            machine={record.machineEnglish}
             clips={clips}
           />
         )}

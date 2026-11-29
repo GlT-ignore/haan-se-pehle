@@ -13,10 +13,10 @@ export type SttResult =
   | { kind: "ok"; transcript: string; languageCode: string | undefined };
 export type TtsResult =
   Keyless | Failed | { kind: "ok"; audio: Buffer; mimeType: "audio/mpeg" };
-export type CheckResult =
-  | Keyless
-  | Failed
-  | { kind: "ok"; covered: string[]; english: string | undefined };
+type Quoted = { id: string; quote: string };
+export type CheckResult = Keyless | Failed | { kind: "ok"; covered: Quoted[] };
+export type TranslateResult =
+  Keyless | Failed | { kind: "ok"; english: string };
 
 function apiKey(): string | undefined {
   return process.env.SARVAM_API_KEY?.trim() || undefined;
@@ -140,19 +140,19 @@ const ChatResponse = z.object({
     .min(1),
 });
 const CheckOutput = z.object({
-  covered: z.array(z.string()),
-  english: z.string().optional(),
+  covered: z.array(z.object({ id: z.string(), quote: z.string() })),
 });
 
 // Questions come from the patient's own sentences (shared/matcher.ts): asked for them, the model once invented
-// "keyhole क्या है?" for an answer with no question in it.
+// "keyhole क्या है?" for an answer with no question in it. The quote lets the server see that the patient said the
+// point: given ids alone, the model once counted a sugar medicine question as bleeding.
 const CHECK_INSTRUCTIONS =
   "You check a patient's teach-back of one part of a surgery explanation. " +
-  "Given the key points and the patient's words (Hindi, Telugu, English or mixed), list the ids of the points the patient stated in their own words. " +
+  "Given the key points and the patient's words (Hindi, Telugu, English or mixed), list the points the patient stated in their own words. " +
+  "For each one give its id and quote: the exact words from the answer that state it, copied character for character, never translated or reworded. " +
   "List only points the patient said can happen. A point the patient denies or says will not happen (for example 'infection nahi hoga' or 'no bleeding') is not stated. " +
-  "A point the patient only asks about is not stated. " +
-  "Also give english: only the patient's own words translated into plain English, as the patient said them, in the first person. " +
-  "No notes about the points, no summary, nothing added.";
+  "A point the patient only asks about is not stated. Words about something else are not stated, even when they are about the operation. " +
+  "When the answer states no point, give an empty list.";
 
 export async function check(
   part: Part,
@@ -190,10 +190,17 @@ export async function check(
         schema: {
           type: "object",
           additionalProperties: false,
-          required: ["covered", "english"],
+          required: ["covered"],
           properties: {
-            covered: { type: "array", items: idItem },
-            english: { type: "string" },
+            covered: {
+              type: "array",
+              items: {
+                type: "object",
+                additionalProperties: false,
+                required: ["id", "quote"],
+                properties: { id: idItem, quote: { type: "string" } },
+              },
+            },
           },
         },
       },
@@ -208,11 +215,42 @@ export async function check(
     );
     return {
       kind: "ok",
-      covered: ids.filter((id) => output.covered.includes(id)),
-      english: output.english?.trim() || undefined,
+      covered: output.covered.filter((c) => ids.includes(c.id)),
     };
   } catch {
     // The parse error can quote the model output, which can repeat the patient's words.
     return fail("Sarvam check returned a body that is not the expected JSON");
   }
+}
+
+// mayura:v1 takes up to 1,000 characters per call (docs.sarvam.ai/api-reference-docs/text/translate); an answer's
+// English line keeps the same cap, so it stays one call.
+export const TRANSLATE_MAX_CHARS = 1000;
+
+const TranslateResponse = z.object({ translated_text: z.string() });
+
+// The English line under an answer for the surgeon. It comes from the translate model, not the check: asked for
+// both, the check model once wrote an English line the patient never said. Live, mayura:v1 dropped a clause of a
+// Hindi answer and invented a sentence for a Telugu one, so answers use sarvam-translate:v1. It takes only the
+// formal mode and no output_script (docs.sarvam.ai/api-reference-docs/text/translate and
+// docs.sarvam.ai/api/api-guides-tutorials/models/sarvam-translate).
+export async function translateToEnglish(
+  text: string,
+  from: Language,
+): Promise<TranslateResult> {
+  const key = apiKey();
+  if (!key) return { kind: "keyless" };
+  const res = await post("/translate", key, {
+    input: text,
+    source_language_code: `${from}-IN`,
+    target_language_code: "en-IN",
+    model: "sarvam-translate:v1",
+    mode: "formal",
+    numerals_format: "international",
+  });
+  if (res.kind === "error") return res;
+  const english = TranslateResponse.safeParse(res.json).data?.translated_text;
+  if (!english?.trim())
+    return fail("Sarvam translate returned an unexpected body");
+  return { kind: "ok", english: english.trim() };
 }
