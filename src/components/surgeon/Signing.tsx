@@ -1,0 +1,311 @@
+import { useRef, useState, type PointerEvent } from "react";
+import { Link } from "react-router";
+import type { Language, RecordView } from "../../../shared/schema.ts";
+import { closeConversation, RefusedError } from "../../api.ts";
+import { copy } from "../../copy.ts";
+import { Icon } from "../Icon.tsx";
+import { card, focus, pill } from "../styles.ts";
+import { Both, clock, firstName } from "./format.tsx";
+
+const text = copy.surgeon;
+
+// The PNG is drawn at a fixed 600 by 200, whatever the screen, so a signature stays a few KB under the 200000
+// character cap on the signatures table.
+const WIDTH = 600;
+const HEIGHT = 200;
+
+// Pointer events cover mouse, touch and pen alike (developer.mozilla.org/en-US/docs/Web/API/Pointer_events).
+export function SignaturePad({
+  name,
+  language,
+  disabled,
+  waiting,
+  onChange,
+}: {
+  name: string;
+  language: Language;
+  disabled: boolean;
+  waiting: string | undefined;
+  onChange: (image: string | undefined) => void;
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const drawing = useRef(false);
+  const [signedAt, setSignedAt] = useState<string | undefined>();
+
+  const point = (event: PointerEvent<HTMLCanvasElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    return {
+      x: ((event.clientX - box.left) * WIDTH) / box.width,
+      y: ((event.clientY - box.top) * HEIGHT) / box.height,
+    };
+  };
+
+  const down = (event: PointerEvent<HTMLCanvasElement>) => {
+    const pen = canvas.current?.getContext("2d");
+    if (disabled || !pen) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drawing.current = true;
+    const { x, y } = point(event);
+    pen.lineWidth = 3;
+    pen.lineCap = "round";
+    pen.lineJoin = "round";
+    pen.strokeStyle = "#1b1a18";
+    pen.beginPath();
+    pen.moveTo(x, y);
+    pen.lineTo(x + 0.1, y);
+    pen.stroke();
+  };
+
+  const move = (event: PointerEvent<HTMLCanvasElement>) => {
+    const pen = canvas.current?.getContext("2d");
+    if (!drawing.current || !pen) return;
+    const { x, y } = point(event);
+    pen.lineTo(x, y);
+    pen.stroke();
+  };
+
+  const up = () => {
+    if (!drawing.current || !canvas.current) return;
+    drawing.current = false;
+    setSignedAt(new Date().toISOString());
+    onChange(canvas.current.toDataURL("image/png"));
+  };
+
+  const clear = () => {
+    canvas.current?.getContext("2d")?.clearRect(0, 0, WIDTH, HEIGHT);
+    setSignedAt(undefined);
+    onChange(undefined);
+  };
+
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-2">
+      <p className="font-semibold">{name}</p>
+      <div
+        className={`relative rounded-2xl border ${disabled ? "border-dashed border-ink-3 bg-canvas" : "border-hairline bg-surface"}`}
+      >
+        <canvas
+          ref={canvas}
+          width={WIDTH}
+          height={HEIGHT}
+          aria-label={text.padLabel(name)}
+          role="img"
+          onPointerDown={down}
+          onPointerMove={move}
+          onPointerUp={up}
+          onPointerCancel={up}
+          className={`block aspect-[3/1] w-full touch-none ${disabled ? "cursor-not-allowed" : "cursor-crosshair"}`}
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-6 bottom-6 border-b border-hairline"
+        />
+        {!signedAt && !disabled && (
+          <span className="pointer-events-none absolute top-4 left-6 text-ink-3">
+            <Both text={text.signHere} language={language} />
+          </span>
+        )}
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-ink-2">
+          {signedAt ? text.signedAt(clock(signedAt)) : (waiting ?? "")}
+        </p>
+        {signedAt && (
+          <button
+            type="button"
+            onClick={clear}
+            className={`cursor-pointer font-semibold underline underline-offset-4 ${focus}`}
+          >
+            <Both text={text.clear} language={language} />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Statement({ language }: { language: Language }) {
+  return (
+    <div className="flex flex-col gap-1">
+      {language !== "en" && (
+        <p lang={language} className="text-xl font-semibold">
+          {text.statement[language]}
+        </p>
+      )}
+      <p className={language === "en" ? "text-xl font-semibold" : "text-lg"}>
+        {text.statement.en}
+      </p>
+    </div>
+  );
+}
+
+export function patientSigner(record: RecordView): string {
+  const s = record.session;
+  return s.consentPath !== "self" && s.guardianName
+    ? s.guardianName
+    : s.patientName;
+}
+
+// S18 close: the patient signs first, then the surgeon; both images, the close event and the seal are one request.
+export function CloseCard({
+  record,
+  token,
+  surgeonName,
+  onClosed,
+}: {
+  record: RecordView;
+  token: string;
+  surgeonName: string;
+  onClosed: () => void;
+}) {
+  const language = record.session.language;
+  const [patient, setPatient] = useState<string | undefined>();
+  const [surgeon, setSurgeon] = useState<string | undefined>();
+  const [closing, setClosing] = useState(false);
+  const [error, setError] = useState<string | undefined>();
+  const signer = patientSigner(record);
+  const open =
+    record.parts.some((p) => p.points.some((x) => x.status === "to_discuss")) ||
+    record.questions.some((q) => !q.answeredAt);
+
+  const close = async () => {
+    if (!patient || !surgeon) return;
+    setClosing(true);
+    setError(undefined);
+    try {
+      await closeConversation(token, { patient, surgeon });
+      onClosed();
+    } catch (err) {
+      console.error("Could not close the conversation", err);
+      setError(err instanceof RefusedError ? err.message : text.saveError);
+      setClosing(false);
+    }
+  };
+
+  let hint = "";
+  if (open) hint = text.openFirst;
+  else if (!patient || !surgeon) hint = text.bothSignFirst;
+
+  return (
+    <section className={`${card} gap-5 p-5 lg:p-8`} id="close">
+      <h2 className="flex flex-wrap items-baseline gap-x-2">
+        <span className="text-xl font-semibold">{text.closeTitle.en}</span>
+        {language !== "en" && (
+          <span lang={language} className="text-ink-2">
+            {text.closeTitle[language]}
+          </span>
+        )}
+        <span className="text-ink-2">· {text.bothSign}</span>
+      </h2>
+      <Statement language={language} />
+      <p className="text-ink-2">
+        {text.signOrder(firstName(signer), surgeonName)}
+      </p>
+      <div className="flex flex-col gap-5 md:flex-row">
+        <SignaturePad
+          name={signer}
+          language={language}
+          disabled={closing}
+          waiting={undefined}
+          onChange={setPatient}
+        />
+        <SignaturePad
+          name={surgeonName}
+          language={language}
+          disabled={!patient || closing}
+          waiting={patient ? undefined : text.waitingFor(firstName(signer))}
+          onChange={setSurgeon}
+        />
+      </div>
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-5">
+        <button
+          type="button"
+          disabled={!patient || !surgeon || open || closing}
+          onClick={() => void close()}
+          className={`${pill.primary} self-start`}
+        >
+          <Icon name="arrow" />
+          {closing ? (
+            text.closing
+          ) : (
+            <Both text={text.closeButton} language={language} />
+          )}
+        </button>
+        <p className="text-ink-2">{text.formSeparately}</p>
+      </div>
+      {hint && <p className="font-semibold text-ink-2">{hint}</p>}
+      {error && (
+        <p role="alert" className="text-ramesh">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+export function ClosedCard({
+  record,
+  token,
+}: {
+  record: RecordView;
+  token: string;
+}) {
+  const { language, closedAt, closedBy } = record.session;
+  const print = (mode: string) => `/record/${token}/print?${mode}=1`;
+  return (
+    <section className={`${card} gap-5 p-5 lg:p-8`}>
+      <h2 className="flex flex-wrap items-baseline gap-x-2">
+        <span className="text-xl font-semibold">{text.closedTitle.en}</span>
+        {language !== "en" && (
+          <span lang={language} className="text-ink-2">
+            {text.closedTitle[language]}
+          </span>
+        )}
+        <span className="text-ink-2">· {text.readOnly}</span>
+      </h2>
+      {closedAt && (
+        <p className="text-ink-2">
+          {text.closedBy(closedBy ?? "", clock(closedAt))}
+        </p>
+      )}
+      <Statement language={language} />
+      <div className="flex flex-col gap-5 md:flex-row">
+        {record.signatures.map((s) => (
+          <figure key={s.signer} className="flex min-w-0 flex-1 flex-col gap-2">
+            <figcaption className="font-semibold">{s.signerName}</figcaption>
+            <img
+              src={s.image}
+              alt={text.padLabel(s.signerName)}
+              className="aspect-[3/1] w-full rounded-2xl border border-hairline bg-surface"
+            />
+            <p className="text-ink-2">{text.signedAt(clock(s.at))}</p>
+          </figure>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <a
+          href={print("pdf")}
+          target="_blank"
+          rel="noreferrer"
+          className={pill.primary}
+        >
+          <Icon name="arrow" />
+          <Both text={text.downloadPdf} language={language} />
+        </a>
+        <a
+          href={print("print")}
+          target="_blank"
+          rel="noreferrer"
+          className={pill.secondary}
+        >
+          <Both text={text.print} language={language} />
+        </a>
+        <Link
+          to={`/verify/${token}`}
+          className={`font-semibold underline underline-offset-4 ${focus}`}
+        >
+          {text.verify}
+        </Link>
+      </div>
+    </section>
+  );
+}

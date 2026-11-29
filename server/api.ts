@@ -18,7 +18,7 @@ export function api(db: Database.Database, settings: ApiSettings): Hono {
   const app = new Hono();
   app.route("/staff", staffRoutes(db, settings));
   app.route("/procedures", procedureRoutes(db));
-  app.route("/", surgeonRoutes(db));
+  app.route("/", surgeonRoutes(db, settings));
   app.route("/", apiRoutes(db, settings));
   return app;
 }

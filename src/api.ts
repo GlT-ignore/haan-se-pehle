@@ -7,10 +7,13 @@ import {
   HeardSchema,
   LiveProcedureSchema,
   PatientViewSchema,
+  RecheckHeardSchema,
+  RecordViewSchema,
   StaffMeSchema,
   StaffPeopleSchema,
-  SummarySchema,
+  SurgeonSessionSchema,
   UndoneSchema,
+  VerifySchema,
   type Config,
   type ConsentHeard,
   type CreatedSession,
@@ -19,10 +22,13 @@ import {
   type Language,
   type LiveProcedure,
   type PatientView,
+  type RecheckHeard,
+  type RecordView,
   type StaffMe,
   type StaffPeople,
-  type Summary,
+  type SurgeonSession,
   type Undone,
+  type Verify,
   type Voice,
 } from "../shared/schema.ts";
 
@@ -110,29 +116,6 @@ export async function startDemo(): Promise<DemoStart> {
     if (error instanceof RefusedError) throw error;
     throw new ApiError("Could not start the demo", { cause: error });
   }
-}
-
-export async function getSummary(
-  token: string,
-  signal: AbortSignal,
-): Promise<Summary> {
-  try {
-    const res = await fetch(`/api/summary/${token}`, { signal });
-    if (res.status === 404) {
-      const body = ErrorBody.safeParse(await res.json());
-      if (body.success) throw new RefusedError(body.data.error);
-    }
-    if (!res.ok)
-      throw new Error(`GET /api/summary/:token returned ${res.status}`);
-    return SummarySchema.parse(await res.json());
-  } catch (error) {
-    if (error instanceof RefusedError) throw error;
-    throw new ApiError("Could not load the summary", { cause: error });
-  }
-}
-
-export function clipUrl(token: string, answerId: number): string {
-  return `/api/summary/${token}/answers/${answerId}/clip`;
 }
 
 export async function getPatientView(
@@ -365,4 +348,135 @@ export async function getLiveProcedures(
   } catch (error) {
     throw new ApiError("Could not load the procedures", { cause: error });
   }
+}
+
+async function getJson<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  try {
+    const res = await fetch(path, { signal });
+    if (res.status >= 400 && res.status < 500) {
+      const body = ErrorBody.safeParse(await res.json());
+      if (body.success) throw new RefusedError(body.data.error);
+    }
+    if (!res.ok) throw new Error(`GET ${path} returned ${res.status}`);
+    return schema.parse(await res.json());
+  } catch (error) {
+    if (error instanceof RefusedError) throw error;
+    throw new ApiError(`Could not load ${path}`, { cause: error });
+  }
+}
+
+// The surgeon link's token opens the record, its clips, Verify and the print page.
+export async function getRecord(
+  token: string,
+  signal: AbortSignal,
+): Promise<RecordView> {
+  return getJson(`/api/record/${token}`, RecordViewSchema, signal);
+}
+
+export async function getVerify(
+  token: string,
+  signal: AbortSignal,
+): Promise<Verify> {
+  return getJson(`/api/verify/${token}`, VerifySchema, signal);
+}
+
+export async function getSurgeonSessions(
+  signal: AbortSignal,
+): Promise<SurgeonSession[]> {
+  return getJson(
+    "/api/surgeon/sessions",
+    z.array(SurgeonSessionSchema),
+    signal,
+  );
+}
+
+// A refusal comes back as RefusedError in the server's words (closed, already noted, sign in first).
+async function postRecord(
+  path: string,
+  body: { type: string; data: BodyInit },
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<Response> {
+  try {
+    const res = await fetch(path, {
+      method: "POST",
+      headers: { "content-type": body.type },
+      body: body.data,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (res.status === 429) throw new NoTurnsError(`POST ${path} returned 429`);
+    if (res.status === 503) throw new KeylessError(`POST ${path} returned 503`);
+    if (res.status >= 400 && res.status < 500) {
+      const parsed = ErrorBody.safeParse(await res.json());
+      if (parsed.success) throw new RefusedError(parsed.data.error);
+    }
+    if (!res.ok) throw new Error(`POST ${path} returned ${res.status}`);
+    return res;
+  } catch (error) {
+    if (
+      error instanceof RefusedError ||
+      error instanceof NoTurnsError ||
+      error instanceof KeylessError
+    )
+      throw error;
+    throw new ApiError(`Could not save ${path}`, { cause: error });
+  }
+}
+
+const asJson = (value: object) => ({
+  type: "application/json",
+  data: JSON.stringify(value),
+});
+
+export async function sayBackInPerson(
+  token: string,
+  partId: string,
+  pointId: string,
+  speech: Spoken,
+): Promise<RecheckHeard> {
+  const res = await postRecord(
+    ["/api/record", token, "points", partId, pointId, "said-back"].join("/"),
+    encode(speech),
+    SPEECH_TIMEOUT_MS,
+  );
+  return RecheckHeardSchema.parse(await res.json());
+}
+
+export async function markDiscussed(
+  token: string,
+  partId: string,
+  pointId: string,
+): Promise<void> {
+  await postRecord(
+    ["/api/record", token, "points", partId, pointId, "discussed"].join("/"),
+    asJson({}),
+  );
+}
+
+export async function markAnswered(
+  token: string,
+  questionId: number,
+): Promise<void> {
+  await postRecord(
+    `/api/record/${token}/questions/${questionId}/answered`,
+    asJson({}),
+  );
+}
+
+export async function closeConversation(
+  token: string,
+  signatures: { patient: string; surgeon: string },
+): Promise<void> {
+  await postRecord(`/api/record/${token}/close`, asJson(signatures));
+}
+
+export async function simulateTamper(token: string): Promise<void> {
+  await postRecord(`/api/verify/${token}/tamper`, asJson({}));
+}
+
+export async function undoTamper(token: string): Promise<void> {
+  await postRecord(`/api/verify/${token}/undo`, asJson({}));
 }

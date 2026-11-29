@@ -1,8 +1,9 @@
 import { useRef } from "react";
+import { Link } from "react-router";
 import type { Language } from "../../shared/schema.ts";
 import { copy, pair } from "../copy.ts";
 import { Icon } from "./Icon.tsx";
-import { chip } from "./styles.ts";
+import { chip, focus } from "./styles.ts";
 
 const topChip = `${chip} pr-3 pl-2.5 lg:pr-4 lg:pl-3`;
 
@@ -26,18 +27,22 @@ export function TopBar({
 
   return (
     <header className="flex h-16 items-center gap-2.5 border-b border-hairline bg-canvas px-4 lg:h-18 lg:gap-4 lg:px-16">
-      <div className="flex items-center gap-3">
+      <Link
+        to="/"
+        aria-label={copy.productName}
+        className={`flex items-center gap-3 rounded-xl ${focus}`}
+      >
         <span
           aria-hidden="true"
           className="grid size-9 place-items-center rounded-[10px] bg-ink pt-0.5 font-semibold text-surface"
         >
           {copy.mark}
         </span>
-        <p className="hidden lg:block">
+        <span aria-hidden="true" className="hidden lg:block">
           <span className="block font-semibold">{copy.productNameHi}</span>
           <span className="block text-ink-2">{copy.productName}</span>
-        </p>
-      </div>
+        </span>
+      </Link>
       <p className="hidden flex-1 justify-center gap-2 xl:flex">
         <span className="font-semibold">{hospital}</span>
         <span className="text-ink-2">·&nbsp; {context}</span>

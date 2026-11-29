@@ -1,21 +1,28 @@
-import { useEffect, useState } from "react";
-import { useParams } from "react-router";
-import type { Language, Summary as SummaryData } from "../../shared/schema.ts";
-import { clipUrl, getSummary, RefusedError } from "../api.ts";
-import { Icon } from "../components/Icon.tsx";
-import { Shell } from "../components/Shell.tsx";
-import { card, pill } from "../components/styles.ts";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useParams } from "react-router";
+import type { RecordView, StaffMe } from "../../shared/schema.ts";
+import { getRecord, getStaffMe, RefusedError } from "../api.ts";
+import { StaffTopBar } from "../components/RequireStaff.tsx";
+import { focus } from "../components/styles.ts";
+import { RecordHeader } from "../components/surgeon/RecordHeader.tsx";
+import { PartCard } from "../components/surgeon/RecordParts.tsx";
+import {
+  PlayAll,
+  QuestionsCard,
+  TranscriptCard,
+  clipsInOrder,
+} from "../components/surgeon/Side.tsx";
+import { CloseCard, ClosedCard } from "../components/surgeon/Signing.tsx";
+import { useClips } from "../components/surgeon/useClips.ts";
 import { TopBar } from "../components/TopBar.tsx";
-import { copy, type Tri } from "../copy.ts";
+import { copy } from "../copy.ts";
 
 const text = copy.surgeon;
+const CONTEXT = `${text.context} · ${text.contextNote}`;
 
-type Part = SummaryData["parts"][number];
-
-// Read-only. It never rates the patient: it shows only what they said and what is left to go over.
-export function Summary() {
-  const { token = "" } = useParams();
-  const [summary, setSummary] = useState<SummaryData | undefined>();
+// Loads the record by the surgeon link token; reload() fetches it again after every save.
+export function useRecord(token: string) {
+  const [record, setRecord] = useState<RecordView | undefined>();
   const [error, setError] = useState<string | undefined>();
   const [loads, setLoads] = useState(0);
 
@@ -23,11 +30,11 @@ export function Summary() {
     const controller = new AbortController();
     const load = async () => {
       try {
-        setSummary(await getSummary(token, controller.signal));
+        setRecord(await getRecord(token, controller.signal));
         setError(undefined);
       } catch (err) {
         if (controller.signal.aborted) return;
-        console.error("Could not load the summary", err);
+        console.error("Could not load the record", err);
         setError(err instanceof RefusedError ? text.gone : text.loadError);
       }
     };
@@ -35,214 +42,142 @@ export function Summary() {
     return () => controller.abort();
   }, [token, loads]);
 
-  if (!summary)
+  const reload = useCallback(() => setLoads((n) => n + 1), []);
+  return { record, error, reload };
+}
+
+// S17: parts with points still to discuss come first; the rest keep the order Saathi used.
+function partsOpenFirst(record: RecordView) {
+  const open = (part: RecordView["parts"][number]) =>
+    part.points.some((p) => p.status === "to_discuss") ? 0 : 1;
+  return [...record.parts].sort((a, b) => open(a) - open(b));
+}
+
+function useSignedIn(): StaffMe | undefined {
+  const [me, setMe] = useState<StaffMe | undefined>();
+  useEffect(() => {
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        setMe(await getStaffMe(controller.signal));
+      } catch (err) {
+        if (!controller.signal.aborted)
+          console.error("Could not check the sign-in", err);
+      }
+    };
+    void load();
+    return () => controller.abort();
+  }, []);
+  return me;
+}
+
+// The surgeon's screen for one conversation (Figma 6 to 9). The demo tour renders it with a demo session's token and,
+// to type for the patient, scripted words per point id.
+export function SurgeonRecord({
+  token,
+  scripted,
+}: {
+  token: string;
+  scripted?: Record<string, string>;
+}) {
+  const { record, error, reload } = useRecord(token);
+  const me = useSignedIn();
+  const clips = useClips();
+  const [activePoint, setActivePoint] = useState<string | undefined>();
+
+  const top = me ? (
+    <StaffTopBar me={me} context={CONTEXT} />
+  ) : (
+    <TopBar language="en" context={CONTEXT} hospital={record?.hospital} />
+  );
+
+  if (!record)
     return (
-      <main className="grid min-h-dvh place-items-center p-4 text-center">
-        <p role={error ? "alert" : "status"} className="text-body text-ink-2">
-          {error ?? text.loading}
-        </p>
-      </main>
+      <div className="min-h-dvh">
+        {top}
+        <main className="mx-auto max-w-xl p-4 text-center lg:pt-16">
+          <p role={error ? "alert" : "status"} className="text-body text-ink-2">
+            {error ?? text.loading}
+          </p>
+        </main>
+      </div>
     );
 
-  const { session, parts } = summary;
-  const language = session.language;
-  const open = parts.filter((p) => p.toDiscuss.length > 0);
-  const asked = parts.filter((p) => p.questions.length > 0);
-  const chosen = copy.languages.find((l) => l.id === language);
+  const closed = record.session.closedAt !== undefined;
+  const actions = {
+    token,
+    canAct: record.canAct,
+    canListen: !record.keyless && !record.session.demo,
+    scripted,
+    onSaved: reload,
+  };
+  const hasClips = clipsInOrder(record).length > 0;
 
   return (
-    <Shell
-      top={
-        <TopBar
-          language="en"
-          context={text.context}
-          person={session.patientName.split(/\s+/)[0]}
-        />
-      }
-      side={
-        <section className={`${card} gap-2 p-6`}>
-          <p className="font-semibold">{text.notConsent}</p>
-        </section>
-      }
-    >
-      <div className="flex flex-col gap-3">
-        <h1 className="text-title-sm font-semibold lg:text-title">
-          {text.title}
-        </h1>
-        <ul className="flex flex-wrap items-center gap-2">
-          {[
-            session.patientName,
-            session.id,
-            chosen?.name ?? language,
-            session.recordOk ? text.recorded : text.notRecorded,
-            ...(session.demo ? [text.demoChip] : []),
-          ].map((item) => (
-            <li
-              key={item}
-              className="rounded-full bg-canvas px-3 py-1 font-semibold text-ink-2"
-            >
-              {item}
-            </li>
-          ))}
-          <li>
-            <button
-              type="button"
-              onClick={() => setLoads((n) => n + 1)}
-              className={`${pill.secondary} py-1 text-base`}
-            >
-              <Icon name="repeat" />
-              {text.refresh}
-            </button>
-          </li>
-        </ul>
-      </div>
-
-      <section className={`${card} gap-4 border-[1.5px] border-ink p-5 lg:p-8`}>
-        <div>
-          <h2 className="text-xl font-semibold">{text.goOver}</h2>
-          <p className="text-ink-2">{text.goOverNote}</p>
-        </div>
-        {open.length === 0 ? (
-          <p className="text-body">{text.nothingOpen}</p>
-        ) : (
-          <ul className="flex flex-col gap-3">
-            {open.map((part) => (
-              <li key={part.id} className="flex flex-col gap-2">
-                <PartTitle title={part.title} language={language} />
-                <Points points={part.toDiscuss} language={language} strong />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section
-        className={`${card} gap-4 border-[1.5px] border-saathi p-5 lg:p-8`}
-      >
-        <div>
-          <h2 className="flex items-center gap-2 text-xl font-semibold text-saathi">
-            <Icon name="bookmark" />
-            {text.questions}
-          </h2>
-          <p className="text-ink-2">{text.questionsNote}</p>
-        </div>
-        {asked.length === 0 ? (
-          <p className="text-body">{text.noQuestions}</p>
-        ) : (
-          <ul className="flex flex-col gap-3">
-            {asked.map((part) =>
-              part.questions.map((question, i) => (
-                <li key={`${part.id}-${i}`} className="flex flex-col">
-                  <span lang={language} className="text-xl font-medium">
-                    {question}
-                  </span>
-                  <span className="text-ink-3">{part.title.en}</span>
-                </li>
-              )),
-            )}
-          </ul>
-        )}
-      </section>
-
-      {parts.map((part) => (
-        <PartCard key={part.id} part={part} language={language} token={token} />
-      ))}
-
-      <p className="font-semibold text-ink-2 xl:hidden">{text.notConsent}</p>
-    </Shell>
-  );
-}
-
-function PartTitle({ title, language }: { title: Tri; language: Language }) {
-  return (
-    <h3 className="flex flex-wrap items-baseline gap-x-2">
-      <span className="text-lg font-semibold">{title.en}</span>
-      {language !== "en" && (
-        <span lang={language} className="text-ink-2">
-          {title[language]}
-        </span>
-      )}
-    </h3>
-  );
-}
-
-function Points({
-  points,
-  language,
-  strong,
-}: {
-  points: Part["covered"];
-  language: Language;
-  strong: boolean;
-}) {
-  return (
-    <ul className="flex flex-wrap gap-2">
-      {points.map((point) => (
-        <li
-          key={point.id}
-          className={`rounded-full px-3 py-1 ${strong ? "bg-ink text-surface" : "bg-saathi-tint text-saathi"}`}
-        >
-          <span className="font-semibold">{point.label.en}</span>
-          {language !== "en" && (
-            <span lang={language}> · {point.label[language]}</span>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function PartCard({
-  part,
-  language,
-  token,
-}: {
-  part: Part;
-  language: Language;
-  token: string;
-}) {
-  return (
-    <section className={`${card} gap-4 p-5 lg:p-8`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <PartTitle title={part.title} language={language} />
-        {!part.finished && (
-          <span className="text-ink-3">
-            {part.reached ? text.inProgress : text.notReached}
-          </span>
-        )}
-      </div>
-      {part.covered.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <p className="font-semibold text-ink-2">{text.saidBack}</p>
-          <Points points={part.covered} language={language} strong={false} />
-        </div>
-      )}
-      {part.answers.length > 0 && (
-        <div className="flex flex-col gap-3">
-          <p className="font-semibold text-ink-2">{text.whatTheySaid}</p>
-          <ol className="flex flex-col gap-3">
-            {part.answers.map((answer) => (
-              <li
-                key={answer.id}
-                className="flex flex-col gap-2 rounded-2xl bg-canvas px-4 py-3"
+    <div className={`min-h-dvh ${hasClips ? "pb-28 xl:pb-0" : ""}`}>
+      {top}
+      <div className="mx-auto flex max-w-[1440px] flex-col gap-4 px-4 pt-4 pb-8 lg:gap-6 lg:px-16 lg:py-8 xl:grid xl:grid-cols-[minmax(0,1fr)_400px] xl:grid-rows-[auto_1fr] xl:items-start xl:gap-x-8">
+        <main className="order-1 flex min-w-0 flex-col gap-4 lg:gap-6">
+          <RecordHeader
+            record={record}
+            onRefresh={closed ? undefined : reload}
+          />
+          {!record.canAct && !closed && (
+            <p className="rounded-2xl bg-saathi-tint px-4 py-3 text-saathi">
+              {text.signInToAct}{" "}
+              <Link
+                to={`/staff/sign-in?next=${encodeURIComponent(`/summary/${token}`)}`}
+                className={`font-semibold underline underline-offset-4 ${focus}`}
               >
-                <p lang={language} className="text-lg">
-                  {answer.transcript}
-                </p>
-                {!answer.kept && <p className="text-ink-3">{text.takenBack}</p>}
-                {answer.clip && (
-                  <audio
-                    controls
-                    preload="none"
-                    src={clipUrl(token, answer.id)}
-                    className="w-full"
-                  />
-                )}
-              </li>
-            ))}
-          </ol>
+                {text.signIn}
+              </Link>
+            </p>
+          )}
+          {partsOpenFirst(record).map((part) => (
+            <PartCard
+              key={part.id}
+              part={part}
+              record={record}
+              actions={actions}
+              clips={clips}
+              activePoint={activePoint}
+              onActivePoint={setActivePoint}
+            />
+          ))}
+        </main>
+        <aside className="contents xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:flex xl:flex-col xl:gap-6">
+          <div className="order-2">
+            <QuestionsCard record={record} token={token} onSaved={reload} />
+          </div>
+          <div className="order-4">
+            <TranscriptCard record={record} clips={clips} />
+          </div>
+        </aside>
+        <div className="order-3 flex flex-col gap-4 xl:col-start-1 xl:row-start-2 xl:gap-6">
+          {closed && <ClosedCard record={record} token={token} />}
+          {!closed && record.canAct && (
+            <CloseCard
+              record={record}
+              token={token}
+              surgeonName={record.actor ?? ""}
+              onClosed={reload}
+            />
+          )}
+          <p className="border-t border-hairline pt-4 font-semibold text-ink-2">
+            {text.notConsent}
+          </p>
+        </div>
+      </div>
+      {hasClips && (
+        <div className="fixed inset-x-3 bottom-3 z-10 flex justify-center rounded-[32px] border border-surface/90 bg-surface/80 p-3 shadow-dock backdrop-blur-[24px] xl:hidden">
+          <PlayAll record={record} clips={clips} className="w-full" />
         </div>
       )}
-    </section>
+    </div>
   );
+}
+
+export function Summary() {
+  const { token = "" } = useParams();
+  return <SurgeonRecord token={token} />;
 }

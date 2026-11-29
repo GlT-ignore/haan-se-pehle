@@ -46,7 +46,7 @@ import {
   requireJson,
 } from "./http.ts";
 import { liveVersion, loadVersion } from "./procedures.ts";
-import { appendEvent } from "./record.ts";
+import { appendEvent, sealed } from "./record.ts";
 import { check, sarvamMode, stt } from "./sarvam.ts";
 
 function readContent(name: string): unknown {
@@ -62,28 +62,26 @@ const DEMO_TTL_DAYS = 1;
 
 const NOT_BUILT: Array<["POST" | "GET", string]> = [
   ["POST", "/s/:token/stop-recording"],
-  ["GET", "/verify/:token"],
-  ["POST", "/verify/:token/tamper"],
 ];
 
 // A spoken turn is speech to text, then the check, so one conversation gets enough turns for three
 // tries per part plus mishearings, then stops for good: the 429 has no Retry-After because the count never resets.
-const SPEECH_CALLS_PER_SESSION = 80;
+export const SPEECH_CALLS_PER_SESSION = 80;
 // From the third answer taken back in a part, the patient types instead of being misheard again.
 const TAKEN_BACK_BEFORE_TYPING = 3;
 const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
 // 2000 Telugu characters are about 6 KB of UTF-8.
 const MAX_SPOKEN_JSON_BYTES = 16 * 1024;
 // Chrome records webm, Safari mp4 and Firefox ogg; Sarvam takes all three.
-const AUDIO_TYPES = new Map([
+export const AUDIO_TYPES = new Map([
   ["audio/webm", "webm"],
   ["audio/mp4", "m4a"],
   ["audio/ogg", "ogg"],
 ]);
 
-const isAudio = (c: Context) => AUDIO_TYPES.has(mediaType(c));
+export const isAudio = (c: Context) => AUDIO_TYPES.has(mediaType(c));
 
-const requireJsonOrAudio = createMiddleware(async (c, next) => {
+export const requireJsonOrAudio = createMiddleware(async (c, next) => {
   if (mediaType(c) !== "application/json" && !isAudio(c))
     return c.json({ error: "Send JSON, or audio as webm, mp4 or ogg." }, 415);
   await next();
@@ -93,7 +91,7 @@ const GONE = { error: "This link is not valid or has expired." };
 const NO_TURNS = {
   error: "This conversation has used all its listening turns.",
 };
-const KEYLESS_TODAY = {
+export const KEYLESS_TODAY = {
   error: "Listening by recording is off for today. Use the browser or type.",
   keyless: true,
 };
@@ -103,7 +101,7 @@ const SPOKEN_HELP =
 const spokenJsonLimit = limitBody(MAX_SPOKEN_JSON_BYTES);
 const audioLimit = limitBody(MAX_AUDIO_BYTES, "The recording is too large.");
 
-const speechLimit = createMiddleware(async (c, next) =>
+export const speechLimit = createMiddleware(async (c, next) =>
   isAudio(c) ? audioLimit(c, next) : spokenJsonLimit(c, next),
 );
 
@@ -114,7 +112,7 @@ function yesOrNo(text: string): boolean | undefined {
 
 // A failed, keyless or out-of-budget Sarvam check falls back to the keyword check, so an answer is never lost.
 // The model marks only Covered; questions are always the patient's own sentences.
-async function checkAnswer(part: Part, text: string, paid: boolean) {
+export async function checkAnswer(part: Part, text: string, paid: boolean) {
   const keyword = match(part.points, text);
   const keyed = paid ? await check(part, text) : undefined;
   if (keyed?.kind === "ok")
@@ -122,8 +120,9 @@ async function checkAnswer(part: Part, text: string, paid: boolean) {
       kind: "sarvam" as const,
       covered: confirmCovered(part.points, text, keyed.covered),
       questions: keyword.questions,
+      english: keyed.english,
     };
-  return { kind: "keyword" as const, ...keyword };
+  return { kind: "keyword" as const, ...keyword, english: undefined };
 }
 
 type Words = {
@@ -368,6 +367,8 @@ export function apiRoutes(
     const token = c.req.param("token");
     const session = findByPatientToken(db, token);
     if (!session) return c.json(GONE, 404);
+    const closed = sealed(c, session);
+    if (closed) return closed;
     const version = liveVersion(db, session.procedure_id, parsed.data.language);
     if (!version)
       return c.json(
@@ -403,6 +404,8 @@ export function apiRoutes(
     const token = c.req.param("token");
     const session = findByPatientToken(db, token);
     if (!session) return c.json(GONE, 404);
+    const closed = sealed(c, session);
+    if (closed) return closed;
     if (session.record_ok !== undefined) return c.json(ALREADY_CHOSEN, 409);
     let spoken: { text: string; source: "typed" | "browser" } | undefined;
     if (!isAudio(c)) {
@@ -439,6 +442,8 @@ export function apiRoutes(
     async (c) => {
       const session = findByPatientToken(db, c.req.param("token"));
       if (!session) return c.json(GONE, 404);
+      const closed = sealed(c, session);
+      if (closed) return closed;
       const part = procedureOf(session).parts.find(
         (p) => p.id === c.req.param("partId"),
       );
@@ -488,6 +493,7 @@ export function apiRoutes(
           answerId,
           ...answer,
           clipSha256: clip?.sha256,
+          english: checked.english,
         });
         return answerId;
       })();
@@ -507,6 +513,8 @@ export function apiRoutes(
   api.post("/s/:token/answers/:id/undo", requireJson, jsonLimit, (c) => {
     const session = findByPatientToken(db, c.req.param("token"));
     if (!session) return c.json(GONE, 404);
+    const closed = sealed(c, session);
+    if (closed) return closed;
     const answerId = Number(c.req.param("id"));
     const partId = db.transaction(() => {
       const taken = takeBack(db, session.id, answerId);

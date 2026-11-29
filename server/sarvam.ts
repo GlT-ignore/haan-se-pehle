@@ -13,7 +13,10 @@ export type SttResult =
   | { kind: "ok"; transcript: string; languageCode: string | undefined };
 export type TtsResult =
   Keyless | Failed | { kind: "ok"; audio: Buffer; mimeType: "audio/mpeg" };
-export type CheckResult = Keyless | Failed | { kind: "ok"; covered: string[] };
+export type CheckResult =
+  | Keyless
+  | Failed
+  | { kind: "ok"; covered: string[]; english: string | undefined };
 
 function apiKey(): string | undefined {
   return process.env.SARVAM_API_KEY?.trim() || undefined;
@@ -135,7 +138,10 @@ const ChatResponse = z.object({
     .array(z.object({ message: z.object({ content: z.string() }) }))
     .min(1),
 });
-const CheckOutput = z.object({ covered: z.array(z.string()) });
+const CheckOutput = z.object({
+  covered: z.array(z.string()),
+  english: z.string().optional(),
+});
 
 // Questions come from the patient's own sentences (shared/matcher.ts): asked for them, the model once invented
 // "keyhole क्या है?" for an answer with no question in it.
@@ -143,7 +149,9 @@ const CHECK_INSTRUCTIONS =
   "You check a patient's teach-back of one part of a surgery explanation. " +
   "Given the key points and the patient's words (Hindi, Telugu, English or mixed), list the ids of the points the patient stated in their own words. " +
   "List only points the patient said can happen. A point the patient denies or says will not happen (for example 'infection nahi hoga' or 'no bleeding') is not stated. " +
-  "A point the patient only asks about is not stated.";
+  "A point the patient only asks about is not stated. " +
+  "Also give english: only the patient's own words translated into plain English, as the patient said them, in the first person. " +
+  "No notes about the points, no summary, nothing added.";
 
 export async function check(
   part: Part,
@@ -181,9 +189,10 @@ export async function check(
         schema: {
           type: "object",
           additionalProperties: false,
-          required: ["covered"],
+          required: ["covered", "english"],
           properties: {
             covered: { type: "array", items: idItem },
+            english: { type: "string" },
           },
         },
       },
@@ -199,6 +208,7 @@ export async function check(
     return {
       kind: "ok",
       covered: ids.filter((id) => output.covered.includes(id)),
+      english: output.english?.trim() || undefined,
     };
   } catch {
     // The parse error can quote the model output, which can repeat the patient's words.

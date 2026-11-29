@@ -50,6 +50,7 @@ describe("check", () => {
             message: {
               content: JSON.stringify({
                 covered: ["bleeding", "made_up"],
+                english: " Bleeding can happen. ",
                 questions: ["kya dard hoga"],
               }),
             },
@@ -60,11 +61,13 @@ describe("check", () => {
     expect(await check(risks, TRANSCRIPT)).toEqual({
       kind: "ok",
       covered: ["bleeding"],
+      english: "Bleeding can happen.",
     });
     const body = sentBody();
     // The model once invented "keyhole क्या है?" for an answer with no question, so it is never asked for questions.
     expect(body.response_format.json_schema.schema.required).toEqual([
       "covered",
+      "english",
     ]);
     expect(body.messages[0].content).not.toContain("question");
     expect(Object.keys(body).sort()).toEqual([

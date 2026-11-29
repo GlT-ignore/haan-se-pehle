@@ -221,6 +221,170 @@ export const ConfigSchema = z.object({
   check: ModeSchema,
 });
 
+// The surgeon's record of one conversation. Covered comes only from the patient's own words: to Saathi, or said back
+// in person after the surgeon's talk. "discussed" is the surgeon's note and never counts as Covered.
+const RecordPointSchema = z.object({
+  id: z.string().min(1),
+  label: Text,
+  status: z.enum(["covered", "to_discuss", "said_back", "discussed"]),
+  tapped: z.boolean(),
+  words: z
+    .object({
+      text: z.string(),
+      english: z.string().optional(),
+      at: z.string(),
+      clip: z.string().optional(),
+      inPerson: z.boolean(),
+      secondTry: z.boolean(),
+    })
+    .optional(),
+  note: z.object({ at: z.string(), by: z.string() }).optional(),
+});
+
+const TranscriptEntrySchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("saathi"),
+    text: z.string(),
+    english: z.string(),
+  }),
+  z.object({
+    kind: z.literal("patient"),
+    at: z.string(),
+    inPerson: z.boolean(),
+    text: z.string(),
+    english: z.string().optional(),
+    clip: z.string().optional(),
+    takenBack: z.boolean(),
+    assistedBy: z.string().optional(),
+  }),
+  z.object({
+    kind: z.literal("discussed"),
+    at: z.string(),
+    by: z.string(),
+    label: Text,
+  }),
+  z.object({
+    kind: z.literal("answered"),
+    at: z.string(),
+    by: z.string(),
+    question: z.string(),
+  }),
+]);
+
+export const RecordViewSchema = z.object({
+  hospital: z.string().min(1),
+  canAct: z.boolean(),
+  // Who saves a re-check or signs as the surgeon: the signed-in surgeon, or the seeded one on a demo session.
+  actor: z.string().optional(),
+  keyless: z.boolean(),
+  session: z.object({
+    id: z.string().min(1),
+    patientName: z.string().min(1),
+    age: z.number().int().optional(),
+    sex: z.enum(["female", "male", "other"]).optional(),
+    mrn: z.string().optional(),
+    language: LanguageSchema,
+    procedure: z.object({ nameEn: z.string().min(1), title: Text }),
+    surgeryDate: z.string().optional(),
+    surgeon: z.string().optional(),
+    consentPath: z.enum(["self", "guardian", "legal_rep"]),
+    guardianName: z.string().optional(),
+    guardianRelation: z.string().optional(),
+    pathReason: z.string().optional(),
+    voiceKept: z.boolean(),
+    recordingStoppedAt: z.string().optional(),
+    demo: z.boolean(),
+    createdAt: z.string(),
+    startedAt: z.string().optional(),
+    finishedAt: z.string().optional(),
+    closedAt: z.string().optional(),
+    closedBy: z.string().optional(),
+  }),
+  parts: z.array(
+    z.object({
+      id: z.string().min(1),
+      title: Text,
+      reached: z.boolean(),
+      finished: z.boolean(),
+      points: z.array(RecordPointSchema),
+    }),
+  ),
+  questions: z.array(
+    z.object({
+      id: z.number().int(),
+      partId: z.string(),
+      text: z.string(),
+      english: z.string().optional(),
+      at: z.string(),
+      answeredAt: z.string().optional(),
+      answeredBy: z.string().optional(),
+    }),
+  ),
+  transcript: z.array(TranscriptEntrySchema),
+  signatures: z.array(
+    z.object({
+      signer: z.enum(["patient", "surgeon"]),
+      signerName: z.string(),
+      image: z.string(),
+      at: z.string(),
+    }),
+  ),
+});
+
+// After an in-person say-back: said_back is saved as Covered after the talk; ask_again keeps the attempt and the point
+// stays open; unheard saves nothing.
+export const RecheckHeardSchema = z.object({
+  kind: z.enum(["said_back", "ask_again", "unheard"]),
+  transcript: z.string(),
+});
+
+const SignatureImage = z
+  .string()
+  .max(200_000)
+  .regex(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/);
+export const CloseBody = z.object({
+  patient: SignatureImage,
+  surgeon: SignatureImage,
+});
+
+export const VerifySchema = z.object({
+  sessionId: z.string(),
+  patientName: z.string(),
+  demo: z.boolean(),
+  closedAt: z.string().optional(),
+  ok: z.boolean(),
+  finalHash: z.string().optional(),
+  steps: z.array(
+    z.object({
+      seq: z.number().int(),
+      type: z.string(),
+      detail: z.string().optional(),
+      at: z.string(),
+      hash: z.string(),
+      changed: z.boolean(),
+    }),
+  ),
+  files: z.array(
+    z.object({
+      kind: z.enum(["clip", "signature"]),
+      detail: z.string(),
+      at: z.string(),
+      sha256: z.string(),
+      changed: z.boolean(),
+    }),
+  ),
+});
+
+export const SurgeonSessionSchema = z.object({
+  id: z.string(),
+  patientName: z.string(),
+  procedure: z.string(),
+  surgeryDate: z.string().optional(),
+  status: z.enum(["not_started", "in_progress", "ready", "closed"]),
+  summaryToken: z.string(),
+  createdAt: z.string(),
+});
+
 export type Point = z.infer<typeof PointSchema>;
 export type Procedure = z.infer<typeof ProcedureSchema>;
 export type PatientView = z.infer<typeof PatientViewSchema>;
@@ -241,6 +405,11 @@ export type StaffRole = z.infer<typeof StaffRoleSchema>;
 export type StaffPeople = z.infer<typeof StaffPeopleSchema>;
 export type StaffMe = z.infer<typeof StaffMeSchema>;
 export type LiveProcedure = z.infer<typeof LiveProcedureSchema>;
+export type RecordView = z.infer<typeof RecordViewSchema>;
+export type TranscriptEntry = z.infer<typeof TranscriptEntrySchema>;
+export type RecheckHeard = z.infer<typeof RecheckHeardSchema>;
+export type Verify = z.infer<typeof VerifySchema>;
+export type SurgeonSession = z.infer<typeof SurgeonSessionSchema>;
 
 export function forVoice<T extends { hi: string; hiMale?: string }>(
   text: T,
