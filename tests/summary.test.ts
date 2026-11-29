@@ -6,6 +6,7 @@ import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openDb, saveAudio } from "../server/db.ts";
 import { apiRoutes } from "../server/routes.ts";
+import { newSession } from "./counselor-helpers.ts";
 import { SummarySchema } from "../shared/schema.ts";
 
 let dir: string;
@@ -40,8 +41,7 @@ function post(path: string, body: unknown) {
 }
 
 async function session(recordOk = false) {
-  const res = await post("sessions", { patientName: "Ramesh", language: "hi" });
-  const created = await res.json();
+  const created = newSession(db, { patientName: "Ramesh", language: "hi" });
   await post(`s/${created.patientToken}/consent`, { recordOk });
   return created as { patientToken: string; summaryToken: string };
 }

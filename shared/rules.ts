@@ -5,6 +5,8 @@ import {
   dropTagNa,
   dropWholeWord,
   hasWholeWord,
+  isQuestion,
+  match,
   mentionsKeyPoint,
 } from "./matcher.ts";
 import type { Part, Point } from "./schema.ts";
@@ -133,4 +135,189 @@ export function isUnheard(text: string, points: Point[]): boolean {
   const words = countWords(text);
   if (words === 0) return true;
   return words < 2 && !mentionsKeyPoint(points, text);
+}
+
+const RECORDING_WORDS = [
+  "recording",
+  "record",
+  "रिकॉर्डिंग",
+  "रिकार्डिंग",
+  "रेकॉर्डिंग",
+  "रिकॉर्ड",
+  "रिकार्ड",
+  "రికార్డింగ్",
+  "రికార్డింగ్ని",
+  "రికార్డింగ్ను",
+  "రికార్డ్",
+  "రికార్డు",
+];
+// Hindi and Telugu put the verb after the word for recording ("recording band karo", "రికార్డింగ్ ఆపండి").
+const STOP_AFTER = [
+  "band",
+  "bandh",
+  "बंद",
+  "rok do",
+  "roko",
+  "rokiye",
+  "rok dijiye",
+  "रोक दो",
+  "रोको",
+  "रोकिए",
+  "रोक दीजिए",
+  "mat karo",
+  "mat kariye",
+  "मत करो",
+  "मत कीजिए",
+  "nahi chahiye",
+  "nahin chahiye",
+  "नहीं चाहिए",
+  "off",
+  "ऑफ",
+  "ఆపండి",
+  "ఆపండీ",
+  "ఆపు",
+  "ఆపేయండి",
+  "ఆపేయి",
+  "ఆపెయ్యండి",
+  "aapandi",
+  "apandi",
+  "aapu",
+  "aapeyandi",
+  "వద్దు",
+  "వద్దండి",
+  "vaddu",
+  "vaddandi",
+  "ఆఫ్",
+  "చేయకండి",
+  "చెయ్యకండి",
+  "చేయొద్దు",
+  "చెయ్యొద్దు",
+  "cheyakandi",
+  "cheyoddu",
+];
+// English puts the verb first ("stop the recording", "don't record").
+const STOP_BEFORE = [
+  "stop",
+  "end",
+  "turn off",
+  "switch off",
+  "no",
+  "no more",
+  "don't",
+  "dont",
+  "do not",
+];
+
+const STOP_PHRASES = RECORDING_WORDS.flatMap((word) => [
+  ...STOP_AFTER.flatMap((verb) => [
+    `${word} ${verb}`,
+    `${word} ko ${verb}`,
+    `${word} को ${verb}`,
+  ]),
+  ...STOP_BEFORE.flatMap((verb) =>
+    ["", "the ", "this ", "my "].map((filler) => `${verb} ${filler}${word}`),
+  ),
+]).sort((a, b) => b.length - a.length);
+
+const OTHER_NEGATORS = [
+  ...HINDI_NEGATORS,
+  ...TELUGU_NEGATORS,
+  "not",
+  "never",
+  "no",
+  "dont",
+  "cannot",
+];
+
+function denies(text: string): boolean {
+  return (
+    OTHER_NEGATORS.some((w) => hasWholeWord(text, w)) ||
+    /n't/.test(text) ||
+    deniesInTelugu(text)
+  );
+}
+
+// "Recording band karo" stops the recording. A request with a denial outside its own words ("recording band mat
+// karo", "don't stop recording") or asked as a question ("recording band karoon?") does not; the button always works.
+export function asksToStopRecording(text: string): boolean {
+  const said = dropTagNa(text);
+  if (said.endsWith("?") || isQuestion(said, [])) return false;
+  const phrase = STOP_PHRASES.find((p) => hasWholeWord(said, p));
+  return phrase !== undefined && !denies(dropWholeWord(said, phrase));
+}
+
+const DIGIT_WORDS: Record<string, string> = {
+  zero: "0",
+  oh: "0",
+  one: "1",
+  two: "2",
+  three: "3",
+  four: "4",
+  five: "5",
+  six: "6",
+  seven: "7",
+  eight: "8",
+  nine: "9",
+  shunya: "0",
+  ek: "1",
+  do: "2",
+  teen: "3",
+  char: "4",
+  chaar: "4",
+  paanch: "5",
+  panch: "5",
+  chhe: "6",
+  chhah: "6",
+  saat: "7",
+  aath: "8",
+  nau: "9",
+  शून्य: "0",
+  एक: "1",
+  दो: "2",
+  तीन: "3",
+  चार: "4",
+  पाँच: "5",
+  पांच: "5",
+  छह: "6",
+  छः: "6",
+  सात: "7",
+  आठ: "8",
+  नौ: "9",
+  సున్నా: "0",
+  ఒకటి: "1",
+  రెండు: "2",
+  మూడు: "3",
+  నాలుగు: "4",
+  ఐదు: "5",
+  ఆరు: "6",
+  ఏడు: "7",
+  ఎనిమిది: "8",
+  తొమ్మిది: "9",
+};
+
+// Speech to text writes a read-out code as digits in any script or as number words, so all become ASCII digits.
+export function digitsSaid(text: string): string {
+  return text
+    .normalize("NFC")
+    .replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x0966))
+    .replace(/[౦-౯]/g, (d) => String(d.charCodeAt(0) - 0x0c66))
+    .toLowerCase()
+    .split(/[^\p{L}\p{M}\p{N}]+/u)
+    .map((word) => DIGIT_WORDS[word] ?? word.replace(/\D/g, ""))
+    .join("");
+}
+
+// The code read from the screen counts when its digits come in order anywhere in the reply.
+export function saidCode(text: string, code: string): boolean {
+  return code !== "" && digitsSaid(text).includes(code);
+}
+
+// What the patient says at the last question is kept for the surgeon, unless it is only a no or too short to be one.
+export function finalQuestion(text: string): string | undefined {
+  const words = text.trim();
+  const asked = match([], words).questions;
+  if (asked.length > 0) return asked.join(" ");
+  if (readYesNo(words) !== undefined || words.split(/\s+/).length < 3)
+    return undefined;
+  return words;
 }

@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { Link } from "react-router";
-import type { Language } from "../../shared/schema.ts";
+import { forVoice, type Language, type Voice } from "../../shared/schema.ts";
 import { copy, pair } from "../copy.ts";
 import { Icon } from "./Icon.tsx";
 import { chip, focus } from "./styles.ts";
@@ -14,13 +14,18 @@ export function TopBar({
   recording,
   hospital = copy.hospital,
   onSignOut,
+  voice = "ishita",
+  help: staffHelp,
 }: {
   language: Language;
   context: string;
   person?: string;
-  recording?: boolean;
+  // "on" only while the mic captures a clip that is kept; "text" once no voice is kept.
+  recording?: "on" | "text";
   hospital?: string;
   onSignOut?: () => void;
+  voice?: Voice;
+  help?: readonly string[];
 }) {
   const text = copy.patient;
   const help = useRef<HTMLDialogElement>(null);
@@ -49,27 +54,36 @@ export function TopBar({
       </p>
       <div className="ml-auto flex items-center gap-2.5 lg:gap-4">
         {recording !== undefined && (
-          <p className={`${topChip} text-ink-2`}>
+          <p role="status" className={`${topChip} text-ink-2`}>
             <span
               aria-hidden="true"
-              className={`size-2.5 rounded-full ${recording ? "bg-ramesh" : "border-[1.5px] border-ink-3"}`}
+              className={`size-2.5 rounded-full ${recording === "on" ? "animate-pulse bg-ramesh motion-reduce:animate-none" : "border-[1.5px] border-ink-3"}`}
             />
             <span className="lg:hidden">
-              {recording
+              {recording === "on"
                 ? text.recordingOn[language]
-                : text.recordingOff[language]}
+                : text.textOnly[language]}
             </span>
             <span className="hidden lg:inline">
-              {pair(recording ? text.recording : text.recordingOff, language)}
+              {pair(
+                recording === "on" ? text.recording : text.textOnly,
+                language,
+              )}
             </span>
           </p>
         )}
-        {person !== undefined && (
-          <p className={`${topChip} hidden lg:flex`}>
-            <Icon name="user" />
-            {person}
-          </p>
-        )}
+        {person !== undefined &&
+          (onSignOut ? (
+            <p className={`${topChip} hidden lg:flex`}>
+              <Icon name="user" />
+              {person}
+            </p>
+          ) : (
+            <p className="hidden items-center gap-2 font-semibold text-ink-2 lg:flex">
+              <Icon name="user" />
+              {person}
+            </p>
+          ))}
         {onSignOut && (
           <button
             type="button"
@@ -105,12 +119,20 @@ export function TopBar({
           {pair(copy.help.label, language)}
         </h2>
         <ul className="mt-4 flex flex-col gap-3">
-          {copy.help.lines.map((line) => (
-            <li key={line.en} className="rounded-2xl bg-canvas px-4 py-3">
-              <p className="text-lg font-medium">{line[language]}</p>
-              {language !== "en" && <p className="text-ink-2">{line.en}</p>}
-            </li>
-          ))}
+          {staffHelp
+            ? staffHelp.map((line) => (
+                <li key={line} className="rounded-2xl bg-canvas px-4 py-3">
+                  <p className="text-lg">{line}</p>
+                </li>
+              ))
+            : copy.help.lines.map((line) => (
+                <li key={line.en} className="rounded-2xl bg-canvas px-4 py-3">
+                  <p className="text-lg font-medium">
+                    {forVoice(line, voice)[language]}
+                  </p>
+                  {language !== "en" && <p className="text-ink-2">{line.en}</p>}
+                </li>
+              ))}
         </ul>
         <form method="dialog" className="mt-5">
           <button

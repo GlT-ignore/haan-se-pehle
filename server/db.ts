@@ -269,6 +269,22 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export type ConsentPath = "self" | "guardian" | "legal_rep";
 export type Sex = "female" | "male" | "other";
 
+// What the counselor form adds to a session (S1, S2, S3, S4).
+export type SessionDetails = {
+  phone: string;
+  surgeryDate: string;
+  age: number;
+  sex: Sex;
+  mrn: string | undefined;
+  surgeonId: number;
+  consentPath: ConsentPath;
+  pathReason: string | undefined;
+  guardianName: string | undefined;
+  guardianRelation: string | undefined;
+  otpHash: string;
+  expiresAt: string;
+};
+
 // A sessions row with SQLite NULL read as undefined.
 export type SessionRow = {
   id: string;
@@ -399,6 +415,7 @@ export function createSession(
     isDemo?: boolean;
     procedureVersionId?: number;
     counselorId?: number;
+    details?: SessionDetails;
   },
 ): SessionRow | undefined {
   return db.transaction(() => {
@@ -417,11 +434,14 @@ export function createSession(
     if (!version || version.language !== input.language)
       throw new Error("No live procedure version for this session language");
     const id = freeDisplayId(db);
+    const details = input.details;
     db.prepare(
       `INSERT INTO sessions (id, patient_token, summary_token, patient_name, language, procedure_id, procedure_version_id,
-         counselor_id, is_demo, created_at, expires_at)
+         counselor_id, is_demo, created_at, expires_at, id_code, phone, surgery_date, age, sex, mrn, surgeon_id,
+         consent_path, path_reason, guardian_name, guardian_relation, otp_hash)
        VALUES (@id, @patient_token, @summary_token, @patient_name, @language, @procedure_id, @procedure_version_id,
-         @counselor_id, @is_demo, @created_at, @expires_at)`,
+         @counselor_id, @is_demo, @created_at, @expires_at, @id_code, @phone, @surgery_date, @age, @sex, @mrn,
+         @surgeon_id, @consent_path, @path_reason, @guardian_name, @guardian_relation, @otp_hash)`,
     ).run({
       id,
       patient_token: newToken(),
@@ -433,9 +453,21 @@ export function createSession(
       counselor_id: input.counselorId ?? null,
       is_demo: input.isDemo ? 1 : 0,
       created_at: now.toISOString(),
-      expires_at: new Date(
-        now.getTime() + input.ttlDays * DAY_MS,
-      ).toISOString(),
+      expires_at:
+        details?.expiresAt ??
+        new Date(now.getTime() + input.ttlDays * DAY_MS).toISOString(),
+      id_code: String(randomInt(10_000)).padStart(4, "0"),
+      phone: details?.phone ?? null,
+      surgery_date: details?.surgeryDate ?? null,
+      age: details?.age ?? null,
+      sex: details?.sex ?? null,
+      mrn: details?.mrn ?? null,
+      surgeon_id: details?.surgeonId ?? null,
+      consent_path: details?.consentPath ?? "self",
+      path_reason: details?.pathReason ?? null,
+      guardian_name: details?.guardianName ?? null,
+      guardian_relation: details?.guardianRelation ?? null,
+      otp_hash: details?.otpHash ?? null,
     });
     appendEvent(db, id, "session.created", {
       patientName: input.patientName,
@@ -443,6 +475,12 @@ export function createSession(
       procedureVersionId: version.id,
       counselorId: input.counselorId,
       demo: input.isDemo === true,
+      surgeonId: details?.surgeonId,
+      surgeryDate: details?.surgeryDate,
+      consentPath: details?.consentPath,
+      pathReason: details?.pathReason,
+      guardianName: details?.guardianName,
+      guardianRelation: details?.guardianRelation,
     });
     return sessionById(db, id);
   })();
@@ -733,4 +771,64 @@ export function purgeExpired(db: Database.Database): void {
     ).run(now);
     db.prepare("DELETE FROM staff_sessions WHERE expires_at <= ?").run(now);
   })();
+}
+
+// The patient link of an open session, or of a closed one, which stays readable as the patient's record (S23).
+export function findPatientLink(
+  db: Database.Database,
+  token: string,
+): SessionRow | undefined {
+  return sessionWhere(
+    db,
+    "patient_token = ? AND (expires_at > ? OR closed_at IS NOT NULL)",
+    token,
+    new Date().toISOString(),
+  );
+}
+
+// A tapped answer (S12) is the only kind with no words, so its empty transcript marks it; its points can be none.
+export function tappedPoints(
+  db: Database.Database,
+  sessionId: string,
+): Map<string, string[]> {
+  const rows = db
+    .prepare(
+      "SELECT part_id, tapped FROM answers WHERE session_id = ? AND heard_right = 1 AND transcript = '' ORDER BY id",
+    )
+    .all(sessionId) as { part_id: string; tapped: string }[];
+  const tapped = new Map<string, string[]>();
+  for (const row of rows)
+    tapped.set(row.part_id, [
+      ...(tapped.get(row.part_id) ?? []),
+      ...StringList.parse(JSON.parse(row.tapped)),
+    ]);
+  return tapped;
+}
+
+export function markAnswer(
+  db: Database.Database,
+  answerId: number,
+  marks: { tapped?: string[]; assistedBy?: string },
+): void {
+  db.prepare(
+    "UPDATE answers SET tapped = coalesce(?, tapped), assisted_by = coalesce(?, assisted_by) WHERE id = ?",
+  ).run(
+    marks.tapped ? JSON.stringify(marks.tapped) : null,
+    marks.assistedBy ?? null,
+    answerId,
+  );
+}
+
+export function saveQuestion(
+  db: Database.Database,
+  question: { sessionId: string; partId: string; text: string },
+): void {
+  db.prepare(
+    "INSERT INTO questions (session_id, part_id, text, created_at) VALUES (?, ?, ?, ?)",
+  ).run(
+    question.sessionId,
+    question.partId,
+    question.text,
+    new Date().toISOString(),
+  );
 }

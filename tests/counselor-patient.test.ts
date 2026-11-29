@@ -1,0 +1,586 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type Database from "better-sqlite3";
+import { Hono } from "hono";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../server/api.ts";
+import { createSession, openDb, sessionById } from "../server/db.ts";
+import { todayInIndia } from "../server/patient.ts";
+import { sessionEvents } from "../server/record.ts";
+import { seedStaff } from "../server/staff.ts";
+import {
+  FinalHeardSchema,
+  HeardSchema,
+  IdentityHeardSchema,
+  PatientRecapSchema,
+  PatientViewSchema,
+  SummarySchema,
+} from "../shared/schema.ts";
+
+let dir: string;
+let db: Database.Database;
+let app: Hono;
+let sunita: string;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function request(path: string, init: RequestInit = {}) {
+  return app.request(`/api/${path}`, init);
+}
+
+function post(path: string, body: unknown, cookie = "") {
+  return request(path, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify(body),
+  });
+}
+
+const cookieOf = (res: Response) =>
+  (res.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+
+type Desk = { id: string; otp: string; token: string; summary: string };
+
+async function deskSession(change: object = {}): Promise<Desk> {
+  const res = await post(
+    "staff/sessions",
+    {
+      patientName: "Ramesh Kumar",
+      phone: "9000012345",
+      age: 58,
+      sex: "male",
+      surgeryDate: todayInIndia(Date.now() + 3 * DAY_MS),
+      surgeonId: 2,
+      language: "hi",
+      procedure: "gallbladder",
+      consentPath: "self",
+      ...change,
+    },
+    sunita,
+  );
+  const { id, otp } = await res.json();
+  const row = sessionById(db, id);
+  return {
+    id,
+    otp,
+    token: row?.patient_token ?? "",
+    summary: row?.summary_token ?? "",
+  };
+}
+
+async function entered(desk: Desk): Promise<string> {
+  const res = await post(`s/${desk.token}/otp`, { code: desk.otp });
+  expect(res.status).toBe(204);
+  return cookieOf(res);
+}
+
+const wrongCode = (otp: string) =>
+  String((Number(otp) + 1) % 1_000_000).padStart(6, "0");
+
+const types = (id: string) => sessionEvents(db, id).map((e) => e.type);
+
+beforeEach(async () => {
+  vi.stubEnv("SARVAM_API_KEY", undefined);
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  dir = mkdtempSync(join(tmpdir(), "hsp-patient-"));
+  db = openDb(dir);
+  await seedStaff(db, "2026");
+  app = new Hono();
+  app.route(
+    "/api",
+    api(db, {
+      ttlDays: 7,
+      dailySessionCap: 100,
+      dailySarvamCalls: 1000,
+      hospitalName: "City Hospital",
+      showDemoPin: "2026",
+    }),
+  );
+  const signedIn = await post("staff/sign-in", { staffId: 1, pin: "2026" });
+  sunita = cookieOf(signedIn);
+});
+
+afterEach(() => {
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe("the code on the patient link (S4)", () => {
+  it("asks for the code before showing anything, then opens with a cookie for this link only", async () => {
+    const desk = await deskSession();
+    const before = await request(`s/${desk.token}`);
+    expect(before.status).toBe(401);
+    const gate = await before.json();
+    expect(gate).toEqual({
+      error: "Enter the code your counselor gave you.",
+      otp: "needed",
+    });
+    expect(JSON.stringify(gate)).not.toContain("Ramesh");
+    expect(
+      (await post(`s/${desk.token}/consent`, { recordOk: true })).status,
+    ).toBe(401);
+
+    const res = await post(`s/${desk.token}/otp`, { code: desk.otp });
+    expect(res.status).toBe(204);
+    const setCookie = res.headers.get("set-cookie") ?? "";
+    expect(setCookie).toContain(`Path=/api/s/${desk.token}`);
+    expect(setCookie).toContain("HttpOnly");
+    const cookie = cookieOf(res);
+    const view = await request(`s/${desk.token}`, { headers: { cookie } });
+    expect(view.status).toBe(200);
+    expect(PatientViewSchema.parse(await view.json()).session.patientName).toBe(
+      "Ramesh Kumar",
+    );
+    expect(types(desk.id)).toContain("otp.verified");
+    expect(sessionById(db, desk.id)?.otp_verified_at).toBeDefined();
+
+    const other = await deskSession();
+    const borrowed = await request(`s/${other.token}`, { headers: { cookie } });
+    expect(borrowed.status).toBe(401);
+  });
+
+  it("locks the link on the fifth wrong code, even for the right one, until a new code", async () => {
+    const desk = await deskSession();
+    const wrong = wrongCode(desk.otp);
+    for (const left of [4, 3, 2, 1]) {
+      const res = await post(`s/${desk.token}/otp`, { code: wrong });
+      expect(res.status).toBe(401);
+      expect((await res.json()).triesLeft).toBe(left);
+    }
+    expect((await post(`s/${desk.token}/otp`, { code: wrong })).status).toBe(
+      423,
+    );
+    expect(types(desk.id)).toContain("otp.locked");
+    expect((await post(`s/${desk.token}/otp`, { code: desk.otp })).status).toBe(
+      423,
+    );
+    expect((await (await request(`s/${desk.token}`)).json()).otp).toBe(
+      "locked",
+    );
+
+    const detail = await (
+      await request(`staff/sessions/${desk.id}`, {
+        headers: { cookie: sunita },
+      })
+    ).json();
+    expect(detail).toMatchObject({ codeLocked: true, status: "locked" });
+
+    const fresh = await post(`staff/sessions/${desk.id}/code`, {}, sunita);
+    const { otp } = await fresh.json();
+    expect(otp).toMatch(/^\d{6}$/);
+    expect((await post(`s/${desk.token}/otp`, { code: desk.otp })).status).toBe(
+      otp === desk.otp ? 204 : 401,
+    );
+    expect((await post(`s/${desk.token}/otp`, { code: otp })).status).toBe(204);
+    expect(types(desk.id)).toContain("otp.reset");
+  });
+
+  it("turns off a device that entered the old code when a new code is made", async () => {
+    const desk = await deskSession();
+    const cookie = await entered(desk);
+    await post(`staff/sessions/${desk.id}/code`, {}, sunita);
+    expect(
+      (await request(`s/${desk.token}`, { headers: { cookie } })).status,
+    ).toBe(401);
+  });
+
+  it("refuses a code that is not 6 digits without counting a try", async () => {
+    const desk = await deskSession();
+    expect((await post(`s/${desk.token}/otp`, { code: "12345" })).status).toBe(
+      400,
+    );
+    expect(sessionById(db, desk.id)?.otp_fails).toBe(0);
+  });
+
+  it("opens a demo session without a code", async () => {
+    const demo = createSession(db, {
+      patientName: "Ramesh Kumar",
+      language: "hi",
+      ttlDays: 1,
+      dailyCap: 100,
+      isDemo: true,
+    });
+    expect((await request(`s/${demo?.patient_token}`)).status).toBe(200);
+  });
+});
+
+describe("an assisted start (S14)", () => {
+  it("opens the link on the counselor's device and marks every answer with the helper's name", async () => {
+    const desk = await deskSession();
+    const res = await post(
+      `staff/sessions/${desk.id}/assist`,
+      { helperName: "Sunita R." },
+      sunita,
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ patientToken: desk.token });
+    const cookie = cookieOf(res);
+    expect(cookie).toMatch(/^hsp_pass=assisted\./);
+    expect(
+      (await post(`s/${desk.token}/consent`, { recordOk: false }, cookie))
+        .status,
+    ).toBe(204);
+    await post(
+      `s/${desk.token}/answers/risks`,
+      { text: "bleeding ho sakta hai", source: "typed" },
+      cookie,
+    );
+    expect(db.prepare("SELECT assisted_by FROM answers").all()).toEqual([
+      { assisted_by: "Sunita R." },
+    ]);
+    const saved = sessionEvents(db, desk.id).find(
+      (e) => e.type === "answer.saved",
+    );
+    expect(JSON.parse(saved?.payload ?? "{}").assistedBy).toBe("Sunita R.");
+    expect(types(desk.id)).toContain("assist.started");
+  });
+
+  it("does not mark answers given on the patient's own phone", async () => {
+    const desk = await deskSession();
+    await post(
+      `staff/sessions/${desk.id}/assist`,
+      { helperName: "Sunita R." },
+      sunita,
+    );
+    const own = await entered(desk);
+    await post(`s/${desk.token}/consent`, { recordOk: false }, own);
+    await post(
+      `s/${desk.token}/answers/risks`,
+      { text: "bleeding ho sakta hai", source: "typed" },
+      own,
+    );
+    expect(db.prepare("SELECT assisted_by FROM answers").all()).toEqual([
+      { assisted_by: null },
+    ]);
+  });
+
+  it("refuses a closed conversation", async () => {
+    const desk = await deskSession();
+    db.prepare(
+      "UPDATE sessions SET closed_at = ?, closed_by = 2 WHERE id = ?",
+    ).run(new Date().toISOString(), desk.id);
+    const res = await post(
+      `staff/sessions/${desk.id}/assist`,
+      { helperName: "Sunita R." },
+      sunita,
+    );
+    expect(res.status).toBe(409);
+  });
+});
+
+describe("the patient's steps", () => {
+  let desk: Desk;
+  let cookie: string;
+  const say = (path: string, text: string) =>
+    post(`s/${desk.token}/${path}`, { text, source: "typed" }, cookie);
+
+  beforeEach(async () => {
+    desk = await deskSession();
+    cookie = await entered(desk);
+  });
+
+  const consent = (recordOk: boolean) =>
+    post(`s/${desk.token}/consent`, { recordOk }, cookie);
+
+  describe("identity (S7)", () => {
+    it("waits for the recording answer", async () => {
+      expect((await say("identity", "Ramesh")).status).toBe(409);
+    });
+
+    it("saves the words and whether the code matched, once", async () => {
+      await consent(false);
+      const code = sessionById(db, desk.id)?.id_code ?? "";
+      const view = PatientViewSchema.parse(
+        await (
+          await request(`s/${desk.token}`, { headers: { cookie } })
+        ).json(),
+      );
+      expect(view.session).toMatchObject({ idCode: code, identityDone: false });
+      const heard = IdentityHeardSchema.parse(
+        await (
+          await say(
+            "identity",
+            `Mera naam Ramesh Kumar, 12 March 1968, code ${code}`,
+          )
+        ).json(),
+      );
+      expect(heard).toEqual({ heard: true, matched: true, done: true });
+      const event = sessionEvents(db, desk.id).at(-1);
+      expect(event?.type).toBe("identity.checked");
+      expect(JSON.parse(event?.payload ?? "{}")).toMatchObject({
+        codeShown: code,
+        matched: true,
+        source: "typed",
+      });
+      expect((await say("identity", `code ${code}`)).status).toBe(409);
+    });
+
+    it("lets the patient go on after a second try that does not match", async () => {
+      await consent(false);
+      const code = sessionById(db, desk.id)?.id_code ?? "";
+      const other = code === "0000" ? "1111" : "0000";
+      expect(await (await say("identity", `code ${other}`)).json()).toEqual({
+        heard: true,
+        matched: false,
+        done: false,
+      });
+      expect(await (await say("identity", `code ${other}`)).json()).toEqual({
+        heard: true,
+        matched: false,
+        done: true,
+      });
+    });
+
+    it("treats blank words as unheard", async () => {
+      await consent(false);
+      expect(await (await say("identity", "  ")).json()).toEqual({
+        heard: false,
+      });
+    });
+  });
+
+  describe("stopping the recording (S15)", () => {
+    it("stops once on a tap and writes one event", async () => {
+      expect(
+        (await post(`s/${desk.token}/stop-recording`, {}, cookie)).status,
+      ).toBe(409);
+      await consent(true);
+      expect(
+        (await post(`s/${desk.token}/stop-recording`, {}, cookie)).status,
+      ).toBe(204);
+      expect(
+        (await post(`s/${desk.token}/stop-recording`, {}, cookie)).status,
+      ).toBe(204);
+      expect(
+        types(desk.id).filter((t) => t === "recording.stopped"),
+      ).toHaveLength(1);
+      expect(sessionById(db, desk.id)?.recording_stopped_at).toBeDefined();
+      const view = await (
+        await request(`s/${desk.token}`, { headers: { cookie } })
+      ).json();
+      expect(view.session.recordingStopped).toBe(true);
+    });
+
+    it("stops when the patient says so, and saves no answer for those words", async () => {
+      await consent(true);
+      const heard = HeardSchema.parse(
+        await (await say("answers/risks", "recording band karo")).json(),
+      );
+      expect(heard).toEqual({ heard: false, stopped: true });
+      expect(db.prepare("SELECT COUNT(*) AS n FROM answers").get()).toEqual({
+        n: 0,
+      });
+      const event = sessionEvents(db, desk.id).at(-1);
+      expect(event?.type).toBe("recording.stopped");
+      expect(JSON.parse(event?.payload ?? "{}")).toEqual({
+        source: "typed",
+        words: "recording band karo",
+      });
+    });
+
+    it("takes a denied stop as an answer", async () => {
+      await consent(true);
+      const heard = await (
+        await say(
+          "answers/risks",
+          "recording band mat karo, bleeding ho sakta hai",
+        )
+      ).json();
+      expect(heard.heard).toBe(true);
+      expect(sessionById(db, desk.id)?.recording_stopped_at).toBeUndefined();
+    });
+
+    it("keeps no clip after the stop, and keeps the ones from before", async () => {
+      vi.stubEnv("SARVAM_API_KEY", "test-key-not-real");
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.stubGlobal(
+        "fetch",
+        vi.fn<typeof fetch>(async (url) => {
+          const path = new URL(String(url)).pathname;
+          const json = (body: unknown) => new Response(JSON.stringify(body));
+          if (path === "/speech-to-text")
+            return json({
+              transcript: "khoon beh sakta hai",
+              language_code: "hi-IN",
+            });
+          return json({
+            choices: [
+              { message: { content: '{"covered":[],"questions":[]}' } },
+            ],
+          });
+        }),
+      );
+      await consent(true);
+      const audio = (part: string) =>
+        request(`s/${desk.token}/answers/${part}`, {
+          method: "POST",
+          headers: { "content-type": "audio/webm", cookie },
+          body: new Uint8Array([7, 7, 7, 7]),
+        });
+      expect((await audio("risks")).status).toBe(200);
+      await post(`s/${desk.token}/stop-recording`, {}, cookie);
+      expect((await audio("risks")).status).toBe(200);
+      expect(db.prepare("SELECT COUNT(*) AS n FROM answers").get()).toEqual({
+        n: 2,
+      });
+      expect(db.prepare("SELECT COUNT(*) AS n FROM audio").get()).toEqual({
+        n: 1,
+      });
+    });
+  });
+
+  describe("tapping the points (S12)", () => {
+    it("keeps tapped points as tapped and to discuss, never covered, and ends the part", async () => {
+      await consent(false);
+      const res = await post(
+        `s/${desk.token}/answers/risks/tapped`,
+        { pointIds: ["bleeding", "infection"] },
+        cookie,
+      );
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        covered: [],
+        missed: ["bleeding", "infection", "bile_leak", "open_cut"],
+      });
+      expect((await say("answers/risks", "bleeding ho sakta hai")).status).toBe(
+        409,
+      );
+      const summary = SummarySchema.parse(
+        await (await request(`summary/${desk.summary}`)).json(),
+      );
+      const risks = summary.parts.find((p) => p.id === "risks");
+      expect(risks).toMatchObject({
+        finished: true,
+        covered: [],
+        tapped: ["bleeding", "infection"],
+        answers: [],
+      });
+      expect(risks?.toDiscuss.map((p) => p.id)).toEqual([
+        "bleeding",
+        "infection",
+        "bile_leak",
+        "open_cut",
+      ]);
+      const event = sessionEvents(db, desk.id).at(-1);
+      expect(event?.type).toBe("points.tapped");
+      expect(JSON.parse(event?.payload ?? "{}").pointIds).toEqual([
+        "bleeding",
+        "infection",
+      ]);
+    });
+
+    it("ends the part with nothing tapped too", async () => {
+      await consent(false);
+      await post(
+        `s/${desk.token}/answers/about/tapped`,
+        { pointIds: [] },
+        cookie,
+      );
+      const summary = await (await request(`summary/${desk.summary}`)).json();
+      expect(summary.parts[0]).toMatchObject({ finished: true, tapped: [] });
+    });
+
+    it.each([
+      [{ pointIds: ["nope"] }, 400],
+      [{ pointIds: "bleeding" }, 400],
+      [{}, 400],
+    ])("refuses %j", async (body, status) => {
+      await consent(false);
+      expect(
+        (await post(`s/${desk.token}/answers/risks/tapped`, body, cookie))
+          .status,
+      ).toBe(status);
+    });
+
+    it("refuses a point already covered", async () => {
+      await consent(false);
+      await say("answers/risks", "bleeding ho sakta hai");
+      const res = await post(
+        `s/${desk.token}/answers/risks/tapped`,
+        { pointIds: ["bleeding"] },
+        cookie,
+      );
+      expect(res.status).toBe(400);
+    });
+  });
+
+  describe("the last question and the end (S16)", () => {
+    it("keeps a question for the surgeon and nothing for a no", async () => {
+      await consent(false);
+      expect(
+        FinalHeardSchema.parse(
+          await (await say("questions", "nahi, bas")).json(),
+        ),
+      ).toEqual({
+        heard: true,
+        saved: false,
+      });
+      expect(
+        await (
+          await say("questions", "kitne din hospital mein rehna hoga?")
+        ).json(),
+      ).toEqual({ heard: true, saved: true });
+      expect(db.prepare("SELECT part_id, text FROM questions").all()).toEqual([
+        { part_id: "recovery", text: "kitne din hospital mein rehna hoga?" },
+      ]);
+      expect(types(desk.id).at(-1)).toBe("question.saved");
+    });
+
+    it("shows what was gone over, what is left and the questions, and says when all parts are done", async () => {
+      await consent(false);
+      await say(
+        "answers/about",
+        "gallbladder nikal denge, chhote cut, behosh karenge",
+      );
+      await post(
+        `s/${desk.token}/answers/risks/tapped`,
+        { pointIds: ["bleeding"] },
+        cookie,
+      );
+      await post(
+        `s/${desk.token}/answers/recovery/tapped`,
+        { pointIds: [] },
+        cookie,
+      );
+      await say("questions", "kitne din hospital mein rehna hoga?");
+      const recap = PatientRecapSchema.parse(
+        await (
+          await request(`s/${desk.token}/recap`, { headers: { cookie } })
+        ).json(),
+      );
+      expect(recap.parts[0]?.covered.length).toBeGreaterThan(0);
+      expect(recap.parts[1]?.toDiscuss.map((t) => t.en)).toContain("Bleeding");
+      expect(recap.questions).toEqual(["kitne din hospital mein rehna hoga?"]);
+      expect(recap.closedAt).toBeUndefined();
+      const view = await (
+        await request(`s/${desk.token}`, { headers: { cookie } })
+      ).json();
+      expect(view.session.ended).toBe(true);
+    });
+  });
+
+  describe("after the surgeon closes it (S23)", () => {
+    it("keeps the patient link readable after it would have expired", async () => {
+      await consent(false);
+      const closedAt = new Date().toISOString();
+      db.prepare(
+        "UPDATE sessions SET closed_at = ?, closed_by = 2, expires_at = ? WHERE id = ?",
+      ).run(closedAt, new Date(Date.now() - 1000).toISOString(), desk.id);
+      const view = await (
+        await request(`s/${desk.token}`, { headers: { cookie } })
+      ).json();
+      expect(view.session.closedAt).toBe(closedAt);
+      const recap = await (
+        await request(`s/${desk.token}/recap`, { headers: { cookie } })
+      ).json();
+      expect(recap.closedAt).toBe(closedAt);
+      expect((await say("answers/risks", "bleeding ho sakta hai")).status).toBe(
+        404,
+      );
+    });
+  });
+});

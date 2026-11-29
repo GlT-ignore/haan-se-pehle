@@ -45,12 +45,21 @@ export const SaathiSchema = z.object({
   partDone: SpokenText,
   toDiscuss: SpokenText,
   end: SpokenText,
+  identityAsk: SpokenText,
+  identityAgain: SpokenText,
+  guardianGreeting: SpokenText,
+  stopConfirm: SpokenText,
+  tapPrompt: SpokenText,
+  finalQuestion: SpokenText,
 });
 
-// What Ramesh says in the Play demo, in each language, in the order Saathi asks.
+// What Ramesh says in the Play demo, in each language, in the order Saathi asks. {code} in identity is the code on
+// his screen, which is new for every session.
 const DemoReplies = z.object({
   consent: z.string().min(1),
+  identity: z.string().includes("{code}"),
   parts: z.record(z.string().min(1), z.array(z.string().min(1)).min(1)),
+  final: z.string().min(1),
 });
 const DemoRepliesByLanguage = z.object({
   hi: DemoReplies,
@@ -102,7 +111,7 @@ const OutcomeQuestion = z.object({
 
 // A heard answer counts at once; covered and missed are for the whole part so far.
 export const HeardSchema = z.discriminatedUnion("heard", [
-  z.object({ heard: z.literal(false) }),
+  z.object({ heard: z.literal(false), stopped: z.literal(true).optional() }),
   z.object({
     heard: z.literal(true),
     id: z.number().int(),
@@ -135,6 +144,14 @@ export const PatientViewSchema = z.object({
     voice: VoiceSchema,
     procedureId: z.string().min(1),
     recordOk: z.boolean().optional(),
+    consentPath: z.enum(["self", "guardian", "legal_rep"]),
+    guardianName: z.string().optional(),
+    guardianRelation: z.string().optional(),
+    recordingStopped: z.boolean(),
+    idCode: z.string(),
+    identityDone: z.boolean(),
+    ended: z.boolean(),
+    closedAt: z.string().optional(),
   }),
   procedure: ProcedureSchema,
   saathi: SaathiSchema,
@@ -158,6 +175,10 @@ export const SummarySchema = z.object({
     recordOk: z.boolean().optional(),
     demo: z.boolean(),
     createdAt: z.string().min(1),
+    consentPath: z.enum(["self", "guardian", "legal_rep"]),
+    pathReason: z.string().optional(),
+    guardianName: z.string().optional(),
+    guardianRelation: z.string().optional(),
   }),
   parts: z.array(
     z.object({
@@ -167,6 +188,8 @@ export const SummarySchema = z.object({
       finished: z.boolean(),
       covered: z.array(SummaryPoint),
       toDiscuss: z.array(SummaryPoint),
+      // Points the patient tapped instead of saying them; they stay in toDiscuss.
+      tapped: z.array(z.string()),
       questions: z.array(z.string()),
       answers: z.array(
         z.object({
@@ -219,6 +242,160 @@ const ModeSchema = z.enum(["sarvam", "keyless"]);
 export const ConfigSchema = z.object({
   stt: ModeSchema,
   check: ModeSchema,
+});
+
+const ConsentPathSchema = z.enum(["self", "guardian", "legal_rep"]);
+const SexSchema = z.enum(["female", "male", "other"]);
+const plainText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .refine(
+      (text) => text.isWellFormed() && !/[\p{Cc}\p{Bidi_Control}]/u.test(text),
+    );
+export const ADULT_AGE = 18;
+
+// S2: a competent adult says it back for themselves; a minor needs a guardian, and an adult who lacks capacity a
+// legal representative, each with a reason, the person's name and the relation.
+export const CounselorSessionBody = z
+  .object({
+    patientName: plainText(80).pipe(z.string().min(1)),
+    phone: z
+      .string()
+      .transform((phone) =>
+        phone.replace(/[\s-]/g, "").replace(/^\+?91(?=\d{10}$)/, ""),
+      )
+      .pipe(z.string().regex(/^[6-9]\d{9}$/)),
+    age: z.number().int().min(0).max(120),
+    sex: SexSchema,
+    mrn: plainText(40).optional(),
+    surgeryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    surgeonId: z.number().int().positive(),
+    language: LanguageSchema,
+    procedure: z.string().min(1).max(80),
+    consentPath: ConsentPathSchema,
+    pathReason: plainText(200).optional(),
+    guardianName: plainText(80).optional(),
+    guardianRelation: plainText(40).optional(),
+  })
+  .superRefine((body, ctx) => {
+    const minor = body.age < ADULT_AGE;
+    const refuse = (message: string) =>
+      ctx.addIssue({ code: "custom", message });
+    if (body.consentPath === "self" && minor)
+      refuse("A patient under 18 needs a guardian.");
+    if (body.consentPath === "guardian" && !minor)
+      refuse("The guardian path is for a patient under 18.");
+    if (body.consentPath === "legal_rep" && minor)
+      refuse("A legal representative is for an adult patient.");
+    if (
+      body.consentPath !== "self" &&
+      (!body.pathReason || !body.guardianName || !body.guardianRelation)
+    )
+      refuse("Add the reason, the name and the relation.");
+  });
+
+export const CounselorCreatedSchema = z.object({
+  id: z.string().min(1),
+  otp: z.string().regex(/^\d{6}$/),
+});
+
+export const SessionStatusSchema = z.enum([
+  "not_started",
+  "in_progress",
+  "ready",
+  "closed",
+  "locked",
+]);
+
+export const CounselorSessionRowSchema = z.object({
+  id: z.string().min(1),
+  patientName: z.string().min(1),
+  procedure: z.string().min(1),
+  surgeryDate: z.string().optional(),
+  status: SessionStatusSchema,
+  createdAt: z.string().min(1),
+});
+
+export const CounselorSessionSchema = z.object({
+  id: z.string().min(1),
+  patientName: z.string().min(1),
+  phone: z.string().optional(),
+  age: z.number().int().optional(),
+  sex: SexSchema.optional(),
+  mrn: z.string().optional(),
+  surgeryDate: z.string().optional(),
+  surgeon: z.string().optional(),
+  language: LanguageSchema,
+  procedure: z.object({ nameEn: z.string().min(1), title: Text }),
+  consentPath: ConsentPathSchema,
+  pathReason: z.string().optional(),
+  guardianName: z.string().optional(),
+  guardianRelation: z.string().optional(),
+  patientToken: z.string().min(1),
+  summaryToken: z.string().min(1),
+  expiresAt: z.string().min(1),
+  status: SessionStatusSchema,
+  codeLocked: z.boolean(),
+  codeEnteredAt: z.string().optional(),
+  assistedBy: z.string().optional(),
+  recordingStopped: z.boolean(),
+  parts: z.array(
+    z.object({
+      title: Text,
+      state: z.enum(["not_reached", "in_progress", "done"]),
+    }),
+  ),
+  closedAt: z.string().optional(),
+  closedBy: z.string().optional(),
+});
+
+export const NewCodeSchema = z.object({ otp: z.string().regex(/^\d{6}$/) });
+export const AssistBody = z.object({
+  helperName: plainText(80).pipe(z.string().min(1)),
+});
+export const AssistedSchema = z.object({ patientToken: z.string().min(1) });
+export const OtpBody = z.object({ code: z.string().regex(/^\d{6}$/) });
+// The patient link answers 401 with this until the code is entered on this device.
+export const OtpGateSchema = z.object({
+  error: z.string().min(1),
+  otp: z.enum(["needed", "locked"]),
+  triesLeft: z.number().int().optional(),
+});
+
+export const IdentityHeardSchema = z.discriminatedUnion("heard", [
+  z.object({ heard: z.literal(false), stopped: z.literal(true).optional() }),
+  z.object({ heard: z.literal(true), matched: z.boolean(), done: z.boolean() }),
+]);
+
+export const TappedBody = z.object({
+  pointIds: z.array(z.string().min(1)).max(20),
+});
+export const TappedSchema = z.object({
+  covered: z.array(z.string()),
+  missed: z.array(z.string()),
+});
+
+export const FinalHeardSchema = z.discriminatedUnion("heard", [
+  z.object({ heard: z.literal(false), stopped: z.literal(true).optional() }),
+  z.object({ heard: z.literal(true), saved: z.boolean() }),
+]);
+
+// The patient's own end screen: what was gone over in each part, in plain words, and their questions.
+export const PatientRecapSchema = z.object({
+  id: z.string().min(1),
+  procedure: Text,
+  parts: z.array(
+    z.object({
+      id: z.string().min(1),
+      title: Text,
+      covered: z.array(Text),
+      toDiscuss: z.array(Text),
+    }),
+  ),
+  questions: z.array(z.string()),
+  closedAt: z.string().optional(),
 });
 
 // The surgeon's record of one conversation. Covered comes only from the patient's own words: to Saathi, or said back
@@ -281,13 +458,13 @@ export const RecordViewSchema = z.object({
     id: z.string().min(1),
     patientName: z.string().min(1),
     age: z.number().int().optional(),
-    sex: z.enum(["female", "male", "other"]).optional(),
+    sex: SexSchema.optional(),
     mrn: z.string().optional(),
     language: LanguageSchema,
     procedure: z.object({ nameEn: z.string().min(1), title: Text }),
     surgeryDate: z.string().optional(),
     surgeon: z.string().optional(),
-    consentPath: z.enum(["self", "guardian", "legal_rep"]),
+    consentPath: ConsentPathSchema,
     guardianName: z.string().optional(),
     guardianRelation: z.string().optional(),
     pathReason: z.string().optional(),
@@ -405,6 +582,16 @@ export type StaffRole = z.infer<typeof StaffRoleSchema>;
 export type StaffPeople = z.infer<typeof StaffPeopleSchema>;
 export type StaffMe = z.infer<typeof StaffMeSchema>;
 export type LiveProcedure = z.infer<typeof LiveProcedureSchema>;
+export type ConsentPath = z.infer<typeof ConsentPathSchema>;
+export type Sex = z.infer<typeof SexSchema>;
+export type CounselorSessionInput = z.input<typeof CounselorSessionBody>;
+export type CounselorCreated = z.infer<typeof CounselorCreatedSchema>;
+export type SessionStatus = z.infer<typeof SessionStatusSchema>;
+export type CounselorSessionRow = z.infer<typeof CounselorSessionRowSchema>;
+export type CounselorSession = z.infer<typeof CounselorSessionSchema>;
+export type IdentityHeard = z.infer<typeof IdentityHeardSchema>;
+export type FinalHeard = z.infer<typeof FinalHeardSchema>;
+export type PatientRecap = z.infer<typeof PatientRecapSchema>;
 export type RecordView = z.infer<typeof RecordViewSchema>;
 export type TranscriptEntry = z.infer<typeof TranscriptEntrySchema>;
 export type RecheckHeard = z.infer<typeof RecheckHeardSchema>;

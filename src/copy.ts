@@ -52,7 +52,9 @@ export const copy = {
     label: { hi: "मदद", te: "సహాయం", en: "Help" },
     lines: [
       {
-        hi: "साथी अस्पताल की AI आवाज़ है, कोई इंसान नहीं। यह आपका ऑपरेशन समझाता है, डॉक्टरी सलाह नहीं देता।",
+        hi: "साथी अस्पताल की AI आवाज़ है, कोई इंसान नहीं। यह आपका ऑपरेशन समझाती है, डॉक्टरी सलाह नहीं देती।",
+        hiMale:
+          "साथी अस्पताल की AI आवाज़ है, कोई इंसान नहीं। यह आपका ऑपरेशन समझाता है, डॉक्टरी सलाह नहीं देता।",
         te: "సాథీ ఆసుపత్రి AI గొంతు, మనిషి కాదు. ఇది మీ ఆపరేషన్‌ను వివరిస్తుంది, వైద్య సలహా ఇవ్వదు.",
         en: "Saathi is the hospital's AI voice, not a person. It explains your operation. It does not give medical advice.",
       },
@@ -334,6 +336,147 @@ export const copy = {
       te: "ఈ సంభాషణ సమ్మతి కాదు. సమ్మతిని మీ సర్జన్ తీసుకుంటారు.",
       en: "This prepares the consent conversation. It is not consent.",
     },
+    notConsentShort: {
+      hi: "यह बातचीत सहमति नहीं है। सहमति आपके सर्जन लेंगे।",
+      te: "ఈ సంభాషణ సమ్మతి కాదు. సమ్మతిని మీ సర్జన్ తీసుకుంటారు.",
+      en: "This prepares the consent conversation. It is not consent.",
+    },
+    codeTitle: { hi: "कोड डालें", te: "కోడ్ ఎంటర్ చేయండి", en: "Enter your code" },
+    codeLead: {
+      hi: "आपके काउंसलर ने आपको 6 अंकों का कोड बताया है। उसे यहाँ लिखें।",
+      te: "మీ కౌన్సెలర్ మీకు 6 అంకెల కోడ్ చెప్పారు. దాన్ని ఇక్కడ రాయండి.",
+      en: "Your counselor read you a 6-digit code. Type it here.",
+    },
+    codeLabel: { hi: "6 अंकों का कोड", te: "6 అంకెల కోడ్", en: "6-digit code" },
+    codeOpen: { hi: "खोलें", te: "తెరవండి", en: "Open" },
+    codeChecking: { hi: "देख रहे हैं...", te: "చూస్తున్నాం...", en: "Checking..." },
+    codeWrong: (left: number) => ({
+      hi: `यह कोड मेल नहीं खाया। आप ${left} बार और कोशिश कर सकते हैं।`,
+      te: `ఈ కోడ్ సరిపోలలేదు. మీరు ఇంకా ${left} సార్లు ప్రయత్నించవచ్చు.`,
+      en: `That code does not match. You can try ${left} more ${left === 1 ? "time" : "times"}.`,
+    }),
+    codeLocked: {
+      hi: "यह लिंक लॉक हो गया है। अपने काउंसलर से नया कोड माँगिए।",
+      te: "ఈ లింక్ లాక్ అయింది. మీ కౌన్సెలర్‌ని కొత్త కోడ్ అడగండి.",
+      en: "This link is locked. Ask your counselor for a new code.",
+    },
+    codeError: {
+      hi: "कोड नहीं देख पाए। इंटरनेट चेक करके फिर कोशिश कीजिए।",
+      te: "కోడ్ చూడలేకపోయాం. ఇంటర్నెట్ చెక్ చేసి మళ్ళీ ప్రయత్నించండి.",
+      en: "Could not check the code. Check the internet and try again.",
+    },
+    identityTitle: { hi: "आप कौन हैं", te: "మీరు ఎవరు", en: "Who you are" },
+    yourCode: {
+      hi: "स्क्रीन पर कोड",
+      te: "స్క్రీన్ మీద కోడ్",
+      en: "Code on your screen",
+    },
+    identityNote: {
+      hi: "अपना नाम, जन्म की तारीख और यह कोड बोलिए। इससे पता चलता है कि आप ख़ुद यहाँ थे।",
+      te: "మీ పేరు, పుట్టిన తేదీ, ఈ కోడ్ చెప్పండి. మీరే ఇక్కడ ఉన్నారని ఇది చూపిస్తుంది.",
+      en: "Say your name, your date of birth and this code. It shows you were here yourself.",
+    },
+    guardianFor: (patient: string) => ({
+      hi: `${patient} के ऑपरेशन के लिए`,
+      te: `${patient} ఆపరేషన్ కోసం`,
+      en: `For ${patient}'s operation`,
+    }),
+    stopRecording: {
+      hi: "रिकॉर्डिंग बंद करें",
+      te: "రికార్డింగ్ ఆపండి",
+      en: "Stop recording",
+    },
+    textOnly: { hi: "सिर्फ़ टेक्स्ट", te: "టెక్స్ట్ మాత్రమే", en: "Text only" },
+    tapTitle: {
+      hi: "जो याद है, उस पर टैप करें",
+      te: "గుర్తున్నవాటిని నొక్కండి",
+      en: "Tap what you remember",
+    },
+    tapNote: {
+      hi: "आप जिन बातों पर टैप करेंगे, उन पर आपके सर्जन आपसे बात करेंगे।",
+      te: "మీరు నొక్కిన విషయాల గురించి మీ సర్జన్ మీతో మాట్లాడతారు.",
+      en: "Your surgeon will go over what you tap with you.",
+    },
+    tapSave: {
+      hi: "सेव करके आगे बढ़ें",
+      te: "సేవ్ చేసి ముందుకు వెళ్ళండి",
+      en: "Save and go on",
+    },
+    answerRemoved: {
+      hi: "जवाब हटा दिया। प्लीज़ फिर से बताइए।",
+      te: "జవాబు తీసేశాం. దయచేసి మళ్ళీ చెప్పండి.",
+      en: "Answer removed. Please say it again.",
+    },
+    tapYesNo: {
+      hi: "हाँ या नहीं पर टैप करें",
+      te: "అవును లేదా వద్దు నొక్కండి",
+      en: "Tap Yes or No",
+    },
+    finish: { hi: "ख़त्म करें", te: "ముగించు", en: "Finish" },
+    endTitle: (name: string) => ({
+      hi: `धन्यवाद, ${name} जी`,
+      te: `ధన్యవాదాలు, ${name} గారు`,
+      en: `Thank you, ${name} ji`,
+    }),
+    endLead: {
+      hi: "आपके जवाब आपके सर्जन तक पहुँच गए हैं।",
+      te: "మీ జవాబులు మీ సర్జన్‌కి చేరాయి.",
+      en: "Your answers have reached your surgeon.",
+    },
+    goneOver: {
+      hi: "इन पर बात हो गई",
+      te: "వీటి గురించి మాట్లాడాం",
+      en: "Gone over",
+    },
+    surgeonGoesOver: {
+      hi: "आपके सर्जन इन पर बात करेंगे",
+      te: "మీ సర్జన్ వీటి గురించి మాట్లాడతారు",
+      en: "Your surgeon will go over",
+    },
+    yourQuestions: { hi: "आपके सवाल", te: "మీ ప్రశ్నలు", en: "Your questions" },
+    sendWhatsApp: {
+      hi: "मेरे WhatsApp पर भेजें",
+      te: "నా WhatsAppకి పంపండి",
+      en: "Send to my WhatsApp",
+    },
+    completeTitle: {
+      hi: "आपकी बातचीत पूरी हो गई है",
+      te: "మీ సంభాషణ పూర్తయింది",
+      en: "Your conversation is complete",
+    },
+    completeAt: (time: string) => ({
+      hi: `आपके सर्जन ने ${time} पर इसे पूरा किया।`,
+      te: `మీ సర్జన్ ${time}కి దీన్ని పూర్తి చేశారు.`,
+      en: `Your surgeon completed it on ${time}.`,
+    }),
+    formSigned: {
+      hi: "अस्पताल का सहमति फ़ॉर्म हमेशा की तरह अलग से साइन होता है।",
+      te: "ఆసుపత్రి సమ్మతి ఫారం ఎప్పటిలాగే విడిగా సంతకం చేస్తారు.",
+      en: "The hospital consent form is signed separately, as usual.",
+    },
+    recapLoading: {
+      hi: "सारांश खुल रहा है...",
+      te: "సారాంశం తెరుచుకుంటోంది...",
+      en: "Opening the summary...",
+    },
+    recapError: {
+      hi: "सारांश नहीं खुल पाया। पेज दोबारा खोलिए।",
+      te: "సారాంశం తెరవలేకపోయాం. పేజీని మళ్ళీ తెరవండి.",
+      en: "Could not open the summary. Reload the page.",
+    },
+    endMessage: (p: {
+      hospital: string;
+      procedure: string;
+      goneOver: string;
+      goOver: string;
+      questions: string;
+      link: string;
+    }) => ({
+      hi: `हाँ से पहले, ${p.hospital}. ${p.procedure}. बात हो गई: ${p.goneOver}. सर्जन बात करेंगे: ${p.goOver}. मेरे सवाल: ${p.questions}. ${p.link} यह सहमति नहीं है। सहमति सर्जन लेंगे।`,
+      te: `హాన్ సే పెహలే, ${p.hospital}. ${p.procedure}. మాట్లాడాం: ${p.goneOver}. సర్జన్ మాట్లాడతారు: ${p.goOver}. నా ప్రశ్నలు: ${p.questions}. ${p.link} ఇది సమ్మతి కాదు. సమ్మతిని సర్జన్ తీసుకుంటారు.`,
+      en: `Haan Se Pehle, ${p.hospital}. ${p.procedure}. Gone over: ${p.goneOver}. My surgeon will go over: ${p.goOver}. My questions: ${p.questions}. ${p.link} This prepares the consent conversation. It is not consent.`,
+    }),
+    none: { hi: "कुछ नहीं", te: "ఏమీ లేదు", en: "none" },
   },
   demo: {
     starting: "Starting the demo...",
@@ -522,22 +665,59 @@ export const copy = {
   counselor: {
     context: "Counselor desk",
     task: "New before-surgery conversation",
+    deskTitle: "Conversations",
+    deskTitleHi: "बातचीत",
+    deskEmpty: "No conversations yet. Make the first one.",
+    columns: {
+      patient: "Patient",
+      procedure: "Operation",
+      surgeryDate: "Surgery date",
+      status: "Status",
+    },
+    open: "Open",
+    statuses: {
+      not_started: "Not started",
+      in_progress: "In progress",
+      ready: "Ready for surgeon",
+      closed: "Closed",
+      locked: "Locked",
+    },
+    loading: "Loading the conversations...",
+    loadError: "Could not load the conversations. Reload to try again.",
     title: "New conversation",
     titleHi: "नई बातचीत",
     nameLabel: "Patient name · मरीज़ का नाम",
     nameDefault: "Ramesh Kumar",
     nameHelp: "Demo data only. Do not type a real patient's name.",
+    phoneLabel: "Phone · फ़ोन",
+    phoneHelp: "10 digits. The patient link goes to this number on WhatsApp.",
+    ageLabel: "Age · उम्र",
+    sexLabel: "Sex",
+    sexes: { female: "Female", male: "Male", other: "Other" },
+    mrnLabel: "MRN",
+    mrnHelp: "Hospital record number, if there is one.",
+    dateLabel: "Surgery date",
+    dateHelp: "The patient link works until the end of this day.",
+    surgeonLabel: "Surgeon",
     languageLabel: "Language · भाषा",
     languageHelp:
       "Saathi speaks and listens in this language. The patient can change it on the first screen.",
-    procedureLabel: "Procedure · ऑपरेशन",
-    procedure: "Laparoscopic gallbladder removal",
-    procedureHi: "पित्त की थैली निकालने का ऑपरेशन (दूरबीन से)",
-    procedureNote: "The only procedure in this demo.",
+    procedureLabel: "Operation · ऑपरेशन",
+    procedureMissing: "This operation is not ready in this language yet.",
     whoLabel: "Who says it back",
-    who: "The patient, for themselves",
-    whoHi: "मरीज़ ख़ुद",
-    whoNote: "Guardian and legal representative paths come later.",
+    whoOptions: {
+      self: "The patient, for themselves",
+      guardian: "A guardian, for a patient under 18",
+      legal_rep: "A legal representative, for an adult who cannot decide",
+    },
+    whoNote:
+      "An adult who can decide always says it back for themselves. Family can listen in.",
+    minorNote: "A patient under 18 needs a guardian. Pick the guardian path.",
+    reasonLabel: "Reason",
+    reasonDefault: "The patient is under 18.",
+    reasonHelp: "Kept in the record the surgeon reads.",
+    guardianNameLabel: "Their name",
+    relationLabel: "Relation to the patient",
     create: "Create the link",
     creating: "Creating the link...",
     createError:
@@ -545,23 +725,90 @@ export const copy = {
     howTitle: "How it works",
     howTitleHi: "यह कैसे चलता है",
     howSteps: [
-      "The patient opens the link and picks a language.",
+      "You read the code to the patient and send the link on WhatsApp.",
       "Saathi, the hospital's AI voice, explains the operation in short parts. The patient says each part back in their own words.",
       "The surgeon sees what to go over first, then takes consent in person.",
     ],
-    ready: (name: string) => `Ready for ${name}`,
-    readyHi: "लिंक तैयार है",
+    sessionLabel: "Session",
+    surgeryOn: (date: string) => `Surgery ${date}`,
+    codeTitle: "Code for the patient",
+    readThis: "Read this to the patient. Do not send it on WhatsApp.",
+    codeHidden:
+      "The code shows only when it is made. Make a new one to read it out again.",
+    codeEntered: (time: string) => `The patient entered the code, ${time}.`,
+    newCode: "Make a new code",
+    makingCode: "Making a code...",
+    codeError: "Could not make a code. Try again.",
+    lockedTitle: "Locked after 5 codes that did not match",
+    lockedNote: "The patient link stays closed until you make a new code.",
+    unlock: "Unlock and make a new code",
     patientLink: "Patient link · मरीज़ का लिंक",
     patientLinkNote: (name: string, until: string) =>
-      `Send this to ${name}'s phone. It works until ${until}.`,
-    copyLink: { hi: "कॉपी", en: "Copy" },
-    copied: { hi: "कॉपी हो गया", en: "Copied" },
+      `For ${name}'s phone. It works until ${until}.`,
     surgeonLink: "Surgeon view · सर्जन का पेज",
     surgeonLinkNote:
       "Open this before the consent talk. It shows what to go over first.",
-    start: "Start the conversation on this device",
-    startShort: "Start on this device",
-    again: "New conversation",
+    copyLink: "Copy",
+    copied: "Copied",
+    openShort: "Open",
+    openPatient: "Open patient link",
+    openSurgeon: "Open surgeon view",
+    sendWhatsApp: "Send on WhatsApp",
+    assist: "Start on this device (assisted)",
+    assistShort: "Start here (assisted)",
+    assistTitle: "Who is helping?",
+    assistLead:
+      "The patient answers on this device. Every answer is marked as assisted, with this name.",
+    helperLabel: "Helper's name",
+    assistGo: "Open the patient screen",
+    cancel: "Cancel",
+    assistOpened:
+      "The patient screen opened in a new tab. This page stays here.",
+    assistError: "Could not start. Try again.",
+    progressTitle: "Progress",
+    partStates: {
+      not_reached: "Not reached",
+      in_progress: "In progress",
+      done: "Gone over",
+    },
+    whoTitle: "Who says it back",
+    pathLine: (who: string, relation: string) => `${who}, ${relation}`,
+    recordingStopped:
+      "The patient stopped the recording. Answers after that are kept as text only.",
+    assistedBy: (name: string) =>
+      `Started on the counselor's device with ${name}.`,
+    closedNote: (by: string, time: string) => `Closed by ${by}, ${time}.`,
+    sendConfirmation: "Send confirmation on WhatsApp",
+    loadSessionError: "Could not load this conversation. Reload to try again.",
+    noSession: "No such conversation.",
+    back: "All conversations",
+    linkMessage: (p: {
+      name: string;
+      hospital: string;
+      link: string;
+    }): Record<"hi" | "te" | "en", string> => ({
+      hi: `नमस्ते ${p.name} जी। ${p.hospital} से आपके ऑपरेशन से पहले की बातचीत का लिंक: ${p.link} आपके काउंसलर आपको 6 अंकों का कोड बताएँगे। यह सहमति नहीं है, सहमति आपके सर्जन लेंगे।`,
+      te: `నమస్తే ${p.name} గారు. ${p.hospital} నుండి మీ ఆపరేషన్‌కు ముందు సంభాషణ లింక్: ${p.link} మీ కౌన్సెలర్ మీకు 6 అంకెల కోడ్ చెబుతారు. ఇది సమ్మతి కాదు, సమ్మతిని మీ సర్జన్ తీసుకుంటారు.`,
+      en: `Namaste ${p.name} ji. Your before-surgery conversation from ${p.hospital}: ${p.link} Your counselor will read you a 6-digit code. This prepares the consent conversation. It is not consent.`,
+    }),
+    confirmationMessage: (p: {
+      name: string;
+      hospital: string;
+      surgeon: string;
+      time: string;
+      id: string;
+      link: string;
+    }): Record<"hi" | "te" | "en", string> => ({
+      hi: `नमस्ते ${p.name} जी। ${p.hospital} में ${p.surgeon} के साथ आपकी सहमति की बातचीत हो गई है (${p.time})। रिकॉर्ड ${p.id}। आपने किन बातों पर बात की, यहाँ देखें: ${p.link} अस्पताल का सहमति फ़ॉर्म हमेशा की तरह अलग से साइन होता है।`,
+      te: `నమస్తే ${p.name} గారు. ${p.hospital}లో ${p.surgeon}తో మీ సమ్మతి సంభాషణ పూర్తయింది (${p.time}). రికార్డ్ ${p.id}. మీరు ఏ విషయాలు మాట్లాడారో ఇక్కడ చూడండి: ${p.link} ఆసుపత్రి సమ్మతి ఫారం ఎప్పటిలాగే విడిగా సంతకం చేస్తారు.`,
+      en: `Namaste ${p.name} ji. Your consent talk with ${p.surgeon} at ${p.hospital} took place (${p.time}). Record ${p.id}. See what you talked about: ${p.link} The hospital consent form is signed separately, as usual.`,
+    }),
+    help: [
+      "Fill in the form, then read the 6-digit code to the patient and send the link on WhatsApp.",
+      "A patient who cannot use the phone can start on this device with you. Their answers are marked as assisted.",
+      "Five codes that do not match lock the link. Open the conversation and make a new code.",
+      "Use demo data only. This prepares the consent conversation. It is not consent.",
+    ],
   },
   staff: {
     context: "Staff",
