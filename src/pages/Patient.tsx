@@ -872,6 +872,8 @@ function Conversing({
         unheard.current = 0;
         setLatest(heard);
         if (heard.realCheck) setRealCheck(heard.realCheck);
+        // With the demo's calls used up, a recorded answer would only come back keyless and be asked again.
+        if (heard.realCheck === "used_up") setMode("keyless");
         // The tour's mishearing stays on screen until Ramesh takes it back, so Saathi never explains past it.
         if (demo && misheard(heard.transcript))
           setPhase({ kind: "wait", turn: "answer", listening: false });

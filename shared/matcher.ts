@@ -613,13 +613,15 @@ export function confirmQuoted(
     const whole = new RegExp(`(?<!${EDGE})${escape(said)}(?!${EDGE})`, "gu");
     const spans = runs.flatMap((r) => {
       const open = blankExcluded(point, r);
-      return [...r.matchAll(whole)].map((m) =>
-        open.slice(m.index, m.index + m[0].length),
-      );
+      return [...r.matchAll(whole)].map((m) => ({
+        raw: m[0],
+        open: open.slice(m.index, m.index + m[0].length),
+      }));
     });
-    if (spans.some((span) => statesPoint(point, span))) covered.push(id);
+    if (spans.some((span) => statesPoint(point, span.open))) covered.push(id);
     else if (
-      spans.length > 0 &&
+      // An excluded phrase ("blood sugar" for bleeding) is the false lead the exclude list exists to stop.
+      spans.some((span) => span.open === span.raw) &&
       said.split(" ").length >= 2 &&
       !hints.some((h) => h.pointId === id) &&
       ![...points, ...elsewhere].some(

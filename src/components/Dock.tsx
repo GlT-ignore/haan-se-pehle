@@ -5,7 +5,7 @@ import type { Tri } from "../copy.ts";
 import { focus } from "./styles.ts";
 
 // On a phone the dock sits under the speaker card, not over the page, so it never hides the line being spoken. The
-// patient page scrolls it into view as each line starts (data-dock).
+// patient page scrolls it into view once when a screen starts (data-dock).
 export function Dock({
   children,
   wide,

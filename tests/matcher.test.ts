@@ -633,6 +633,14 @@ describe("confirmQuoted hints", () => {
     ).toEqual([]);
   });
 
+  it("gives no hint for a quote that holds one of the point's excluded phrases", () => {
+    expect(
+      confirmQuoted(risks.points, "Mera blood sugar zyada hai.", [
+        { id: "bleeding", quote: "blood sugar zyada hai" },
+      ]).hints,
+    ).toEqual([]);
+  });
+
   it.each([
     ["मुझे", "मुझे बेहोश करेंगे"],
     ["hai", "Ghaav pak sakta hai."],
