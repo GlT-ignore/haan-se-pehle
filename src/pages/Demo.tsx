@@ -3,6 +3,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import { Link } from "react-router";
@@ -41,6 +42,16 @@ const LANGUAGES: { id: Language; label: string; short: string }[] = [
   { id: "te", label: "తెలుగు", short: "తె" },
   { id: "en", label: "English", short: "En" },
 ];
+const LANGUAGE_NAME: Record<Language, string> = {
+  hi: "Hindi",
+  te: "Telugu",
+  en: "English",
+};
+
+// A double click is two clicks; only the first changes the step (detail counts the clicks, MDN UIEvent.detail).
+const once = (act: () => void) => (event: MouseEvent) => {
+  if (event.detail <= 1) act();
+};
 
 // Audio needs a tap first (developer.mozilla.org/en-US/docs/Web/API/UserActivation): from the landing page's button
 // the tour starts at once; a typed address gets a Play button first.
@@ -173,8 +184,10 @@ export function Demo() {
       : undefined;
 
   let stage: ReactNode;
-  if (view.kind === "begin") stage = <Begin onPlay={restart} />;
-  else if (view.kind === "end") stage = <End onReplay={restart} />;
+  if (view.kind === "begin")
+    stage = <Begin language={language} onPlay={restart} />;
+  else if (view.kind === "end")
+    stage = <End language={language} onReplay={restart} />;
   else if (failed)
     stage = <Failed message={failed} onReplay={() => go(view)} />;
   else if (step === 0)
@@ -238,13 +251,8 @@ export function Demo() {
         controls={view.kind === "step" ? controls : undefined}
       />
       <InTour.Provider value>
-        <div className="relative">
-          {stage}
-          {/* The screens are the real ones; while the tour drives them, a click must not send the viewer off. */}
-          {playing && (
-            <div aria-hidden="true" className="absolute inset-0 z-30" />
-          )}
-        </div>
+        {/* The screens are the real ones; while the tour drives them, no click, Tab or Enter may send the viewer off. */}
+        <div inert={playing}>{stage}</div>
       </InTour.Provider>
       {ring && <RingOverlay ring={ring} />}
     </div>
@@ -335,24 +343,24 @@ function Stepper({
 }) {
   return (
     <nav aria-label={text.title} className="min-w-0 flex-1">
-      <ol className="flex items-center gap-1.5 lg:justify-center lg:gap-3">
+      <ol className="flex items-center gap-1 lg:justify-center lg:gap-3">
         {STEPS.map((n) => {
           const done = ended || (step !== undefined && n < step);
           const now = step === n;
           return (
-            <li key={n} className="flex min-w-0 items-center gap-1.5 lg:gap-3">
+            <li key={n} className="flex min-w-0 items-center lg:gap-3">
               {n > 0 && (
                 <span
                   aria-hidden="true"
-                  className={`h-px w-3 shrink-0 lg:w-10 ${done || now ? "bg-ink" : "bg-hairline"}`}
+                  className={`hidden h-px w-10 shrink-0 lg:block ${done || now ? "bg-ink" : "bg-hairline"}`}
                 />
               )}
               <button
                 type="button"
                 aria-current={now ? "step" : undefined}
                 aria-label={text.stepLabel(n + 1, text.steps[n])}
-                onClick={() => onStep(n)}
-                className={`flex min-w-0 cursor-pointer items-center gap-2 rounded-full p-1 lg:pr-4 ${now ? "lg:bg-saathi-tint" : ""} ${focus}`}
+                onClick={once(() => onStep(n))}
+                className={`flex min-w-0 cursor-pointer items-center gap-2 rounded-full p-1.5 lg:p-1 lg:pr-4 ${now ? "lg:bg-saathi-tint" : ""} ${focus}`}
               >
                 <span
                   className={`grid size-8 shrink-0 place-items-center rounded-full text-[15px] font-semibold ${now ? "bg-saathi text-surface" : done ? "bg-ink text-surface" : "border-[1.5px] border-hairline bg-surface text-ink-3"}`}
@@ -386,13 +394,13 @@ function LanguagePicker({
   onChange: (language: Language) => void;
 }) {
   return (
-    <fieldset className="flex shrink-0 rounded-full border border-hairline bg-canvas p-1">
+    <fieldset className="flex shrink-0 rounded-full border border-hairline bg-canvas p-0.5 lg:p-1">
       <legend className="sr-only">{text.language}</legend>
       {LANGUAGES.map((option) => (
         <label
           key={option.id}
           lang={option.id}
-          className={`cursor-pointer rounded-full px-2.5 py-1 text-[15px] font-semibold has-focus-visible:outline-2 has-focus-visible:outline-saathi lg:px-3.5 ${value === option.id ? "bg-ink text-surface" : "text-ink-2"}`}
+          className={`grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-full px-2.5 text-[15px] font-semibold has-focus-visible:outline-2 has-focus-visible:outline-saathi lg:min-h-0 lg:px-3.5 lg:py-1 ${value === option.id ? "bg-ink text-surface" : "text-ink-2"}`}
         >
           <input
             type="radio"
@@ -432,10 +440,10 @@ function Control({
     <button
       type="button"
       disabled={disabled}
-      onClick={onClick}
+      onClick={once(onClick)}
       aria-label={compact ? label : undefined}
       title={compact ? label : undefined}
-      className={`flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full font-semibold whitespace-nowrap disabled:cursor-default disabled:opacity-50 lg:h-11 ${compact ? "w-10" : "px-4"} ${primary ? "bg-ink text-surface" : "border border-hairline bg-surface text-ink"} ${focus}`}
+      className={`flex h-11 cursor-pointer items-center justify-center gap-2 rounded-full font-semibold whitespace-nowrap disabled:cursor-default disabled:opacity-50 ${compact ? "w-11" : "px-4"} ${primary ? "bg-ink text-surface" : "border border-hairline bg-surface text-ink"} ${focus}`}
     >
       <Icon name={icon} />
       {!compact && label}
@@ -459,7 +467,7 @@ function Controls({
   onSkip: () => void;
 }) {
   return (
-    <div className="flex items-center gap-1.5 lg:gap-2">
+    <div className="flex items-center gap-1 lg:gap-2">
       <Control
         compact={compact}
         icon="back"
@@ -546,7 +554,14 @@ function StepList({ lines }: { lines: readonly string[] }) {
   );
 }
 
-function Begin({ onPlay }: { onPlay: () => void }) {
+// The language picker sits in the bar; on the first and last panels it sets the language the next play uses.
+function Begin({
+  language,
+  onPlay,
+}: {
+  language: Language;
+  onPlay: () => void;
+}) {
   return (
     <Panel>
       <div className="flex flex-col gap-3">
@@ -563,7 +578,7 @@ function Begin({ onPlay }: { onPlay: () => void }) {
           className={`${pill.primary} font-semibold`}
         >
           <Icon name="play" />
-          {text.begin}
+          {text.begin(LANGUAGE_NAME[language])}
         </button>
         <Link to="/" className={`${pill.secondary} font-medium`}>
           {text.endHome}
@@ -576,7 +591,13 @@ function Begin({ onPlay }: { onPlay: () => void }) {
   );
 }
 
-function End({ onReplay }: { onReplay: () => void }) {
+function End({
+  language,
+  onReplay,
+}: {
+  language: Language;
+  onReplay: () => void;
+}) {
   return (
     <Panel>
       <div className="flex flex-col gap-3">
@@ -593,7 +614,7 @@ function End({ onReplay }: { onReplay: () => void }) {
           className={`${pill.primary} font-semibold`}
         >
           <Icon name="repeat" />
-          {text.endReplay}
+          {text.endReplay(LANGUAGE_NAME[language])}
         </button>
         <Link to="/staff/sign-in" className={`${pill.secondary} font-medium`}>
           {text.endStaff}
@@ -602,7 +623,7 @@ function End({ onReplay }: { onReplay: () => void }) {
           {text.endHome}
         </Link>
       </div>
-      <p className="text-ink-2">{text.endStaffNote}</p>
+      <p className="text-pretty text-ink-2">{text.endStaffNote}</p>
       <p className="border-t border-hairline pt-4 text-ink-2">
         {copy.notConsent}
       </p>

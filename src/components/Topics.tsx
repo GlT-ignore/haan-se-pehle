@@ -153,7 +153,7 @@ const STEP_COLOR = {
   discuss: "text-ink",
 };
 
-// Telugu names run wider, so the phone steps show them without the English name.
+// The English name wraps under a long Telugu or Hindi name on a phone instead of being dropped.
 export function TopicSteps({
   language,
   topics,
@@ -176,7 +176,7 @@ export function TopicSteps({
             <span className="text-lg leading-7 font-medium">
               {topic.label[language]}
             </span>
-            {language === "hi" && (
+            {language !== "en" && (
               <span className="leading-7 text-ink-2">{topic.label.en}</span>
             )}
           </span>

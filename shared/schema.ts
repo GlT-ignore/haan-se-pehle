@@ -187,6 +187,9 @@ export const PatientViewSchema = z.object({
     ashutosh: z.array(z.string()),
   }),
   saathi: SaathiSchema,
+  // What the patient said that still counts, and the questions saved so far, so a reload mid-part shows them again.
+  said: z.array(z.object({ id: z.number().int(), words: z.string() })),
+  questions: z.array(z.string()),
 });
 
 const StaffRoleSchema = z.enum(["counselor", "surgeon"]);

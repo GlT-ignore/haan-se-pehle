@@ -11,6 +11,7 @@ import { newSession } from "./counselor-helpers.ts";
 import {
   ConsentHeardSchema,
   HeardSchema,
+  PatientViewSchema,
   UndoneSchema,
   type Language,
 } from "../shared/schema.ts";
@@ -329,6 +330,23 @@ describe("Not what I said", () => {
     expect(replies.map((r) => r.typing)).toEqual([false, false, true, true]);
     const other = await sayBack(token, "camera se karenge", "about");
     expect((await (await undo(token, other.id)).json()).typing).toBe(false);
+  });
+});
+
+describe("after a reload", () => {
+  it("brings back the patient's own words and saved questions, without a taken-back answer", async () => {
+    const token = await session();
+    const kept = await sayBack(
+      token,
+      "bleeding ho sakta hai. bile leak kya hai?",
+    );
+    const taken = await sayBack(token, "kitne din ki chhutti hogi");
+    await undo(token, taken.id);
+    const view = PatientViewSchema.parse(
+      await (await app.request(`/api/s/${token}`)).json(),
+    );
+    expect(view.said).toEqual([{ id: kept.id, words: kept.transcript }]);
+    expect(view.questions).toEqual(["bile leak kya hai?"]);
   });
 });
 

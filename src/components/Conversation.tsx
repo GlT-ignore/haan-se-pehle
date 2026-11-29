@@ -4,7 +4,8 @@ import { card } from "./styles.ts";
 
 const text = copy.patient;
 
-// A patient's own words are shown once, as heard, never translated.
+// A patient's own words are shown once, as heard, never translated. Words brought back after a reload have no time,
+// because the clock starts again with the page.
 export type Row =
   | { id: string; who: "saathi"; line: Tri; seconds: number }
   | {
@@ -13,7 +14,7 @@ export type Row =
       words: string;
       // Only the demo tour knows the English of what was said.
       english?: string;
-      seconds: number;
+      seconds: number | undefined;
     };
 
 function clock(seconds: number): string {
@@ -54,7 +55,9 @@ export function Conversation({
                   ? (patientName ?? pair(text.you, language))
                   : pair(text.saathi, language)}
               </span>
-              <span className="text-ink-3">{clock(row.seconds)}</span>
+              {row.seconds !== undefined && (
+                <span className="text-ink-3">{clock(row.seconds)}</span>
+              )}
             </p>
             {row.who === "you" ? (
               <>

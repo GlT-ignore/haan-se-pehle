@@ -6,6 +6,7 @@ import { copy } from "./copy.ts";
 import { Landing } from "./pages/Landing.tsx";
 import { Notice } from "./pages/Notice.tsx";
 import { Patient } from "./pages/Patient.tsx";
+import { usePageTitle } from "./usePageTitle.ts";
 
 // Staff, surgeon and tour screens load on first visit, so the patient link downloads only the patient flow.
 // React.lazy needs a default export (react.dev/reference/react/lazy), so each named page is mapped to one.
@@ -46,6 +47,19 @@ const Verify = lazy(async () => ({
   default: (await import("./pages/Verify.tsx")).Verify,
 }));
 
+const title = copy.titles;
+
+function Titled({
+  name,
+  children,
+}: {
+  name: string | undefined;
+  children: ReactNode;
+}) {
+  usePageTitle(name);
+  return children;
+}
+
 function Loading({ children }: { children: ReactNode }) {
   return (
     <Suspense
@@ -60,81 +74,121 @@ function Loading({ children }: { children: ReactNode }) {
   );
 }
 
-function staff(Page: ComponentType<{ me: StaffMe }>, role?: StaffRole) {
+function staff(
+  name: string,
+  Page: ComponentType<{ me: StaffMe }>,
+  role?: StaffRole,
+) {
   return (
-    <RequireStaff role={role}>
-      {(me) => (
-        <Loading>
-          <Page me={me} />
-        </Loading>
-      )}
-    </RequireStaff>
+    <Titled name={name}>
+      <RequireStaff role={role}>
+        {(me) => (
+          <Loading>
+            <Page me={me} />
+          </Loading>
+        )}
+      </RequireStaff>
+    </Titled>
   );
 }
 
 export const routes: RouteObject[] = [
-  { path: "/", element: <Landing /> },
+  {
+    path: "/",
+    element: (
+      <Titled name={undefined}>
+        <Landing />
+      </Titled>
+    ),
+  },
   // The counselor form moved under /staff; old links still land on it. Replace, so Back skips the old address.
   { path: "/new", loader: () => replace("/staff/new") },
-  { path: "/s/:token", element: <Patient /> },
+  {
+    path: "/s/:token",
+    element: (
+      <Titled name={title.patient}>
+        <Patient />
+      </Titled>
+    ),
+  },
   {
     path: "/demo",
     element: (
-      <Loading>
-        <Demo />
-      </Loading>
+      <Titled name={title.demo}>
+        <Loading>
+          <Demo />
+        </Loading>
+      </Titled>
     ),
   },
   {
     path: "/summary/:token",
     element: (
-      <Loading>
-        <Summary />
-      </Loading>
+      <Titled name={title.surgeon}>
+        <Loading>
+          <Summary />
+        </Loading>
+      </Titled>
     ),
   },
   {
     path: "/verify/:token",
     element: (
-      <Loading>
-        <Verify />
-      </Loading>
+      <Titled name={title.verify}>
+        <Loading>
+          <Verify />
+        </Loading>
+      </Titled>
     ),
   },
   {
     path: "/record/:token/print",
     element: (
-      <Loading>
-        <RecordPrint />
-      </Loading>
+      <Titled name={title.print}>
+        <Loading>
+          <RecordPrint />
+        </Loading>
+      </Titled>
     ),
   },
   {
     path: "/staff/sign-in",
     element: (
-      <Loading>
-        <SignIn />
-      </Loading>
+      <Titled name={title.signIn}>
+        <Loading>
+          <SignIn />
+        </Loading>
+      </Titled>
     ),
   },
-  { path: "/staff", element: staff(StaffHome) },
-  { path: "/staff/new", element: staff(CounselorNew, "counselor") },
+  { path: "/staff", element: staff(title.staff, StaffHome) },
+  {
+    path: "/staff/new",
+    element: staff(title.newSession, CounselorNew, "counselor"),
+  },
   {
     path: "/staff/sessions/:id",
-    element: staff(CounselorSession, "counselor"),
+    element: staff(title.session, CounselorSession, "counselor"),
   },
-  { path: "/staff/procedures", element: staff(ProceduresList, "counselor") },
+  {
+    path: "/staff/procedures",
+    element: staff(title.operations, ProceduresList, "counselor"),
+  },
   {
     path: "/staff/procedures/new",
-    element: staff(ProceduresNew, "counselor"),
+    element: staff(title.addOperation, ProceduresNew, "counselor"),
   },
   // Any staff: the surgeon opens it to clear a line sent to the doctor.
   {
     path: "/staff/procedures/:id/:language",
-    element: staff(ProceduresReview),
+    element: staff(title.review, ProceduresReview),
   },
   {
     path: "*",
-    element: <Notice title={copy.notFound} text={copy.notFoundText} />,
+    element: (
+      <Titled name={title.notFound}>
+        <Notice title={copy.notFound} text={copy.notFoundText} />
+      </Titled>
+    ),
   },
 ];

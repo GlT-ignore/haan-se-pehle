@@ -10,7 +10,8 @@ export type StepProps = {
   onError: (error: unknown) => void;
 };
 
-// Runs a step's script once per run; leaving the step stops it at its next wait.
+// Runs a step's script once per run; leaving the step stops it at its next wait. The step ends only once its last
+// caption was up long enough to read.
 export function useStep(
   step: StepProps,
   script: (d: Director) => Promise<void>,
@@ -23,7 +24,9 @@ export function useStep(
     const { step: props, script: play } = latest.current;
     const go = async () => {
       try {
-        await play(director(controller.signal, props.ring));
+        const d = director(controller.signal, props.ring, props.caption);
+        await play(d);
+        await d.hold();
         props.onDone();
       } catch (error) {
         if (!(error instanceof Stopped)) props.onError(error);

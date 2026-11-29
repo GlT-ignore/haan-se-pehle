@@ -35,6 +35,8 @@ import {
   saveAnswer,
   saveAudio,
   saveQuestion,
+  sessionAnswers,
+  sessionQuestions,
   setStartChoices,
   setRecordOk,
   spendSarvamCall,
@@ -366,6 +368,10 @@ export function apiRoutes(
       ],
       clips: versionClips(db, procedure),
       saathi,
+      said: sessionAnswers(db, row.id)
+        .filter((a) => a.heard_right === 1 && a.transcript !== "")
+        .map((a) => ({ id: a.id, words: a.transcript })),
+      questions: sessionQuestions(db, row.id).map((q) => q.text),
     });
   });
 

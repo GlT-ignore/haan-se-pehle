@@ -37,8 +37,24 @@ export const copy = {
   ],
   badLink: "This link does not open",
   opening: "Opening the page...",
+  // Tab titles, after the product name.
+  titles: {
+    patient: "Your conversation",
+    demo: "3-step demo",
+    surgeon: "Surgeon view",
+    verify: "Verify the record",
+    print: "Print the record",
+    signIn: "Staff sign in",
+    staff: "Staff",
+    newSession: "New conversation",
+    session: "Conversation",
+    operations: "Operations",
+    addOperation: "Add an operation",
+    review: "Review an operation",
+    notFound: "Page not found",
+  },
   notConsent:
-    "This prepares the consent conversation. It is not consent. Not for emergencies.",
+    "Saathi gets the patient ready for the consent talk. The surgeon takes consent in person. Not for emergencies.",
   languages: [
     { id: "hi", name: "हिंदी", other: "Hindi" },
     { id: "te", name: "తెలుగు", other: "Telugu" },
@@ -213,12 +229,6 @@ export const copy = {
     conversation: { hi: "बातचीत", te: "సంభాషణ", en: "Conversation" },
     you: { hi: "आप", te: "మీరు", en: "You" },
     youInitial: { hi: "आप", te: "మీ", en: "You" },
-    listeningTo: {
-      hi: "साथी सुन रही है",
-      hiMale: "साथी सुन रहा है",
-      te: "సాథీ వింటోంది",
-      en: "Saathi is listening",
-    },
     listening: {
       hi: "सुन रही है",
       hiMale: "सुन रहा है",
@@ -260,10 +270,11 @@ export const copy = {
       en: "Not what I said",
     },
     surgeonView: {
-      hi: "सर्जन का पेज",
-      te: "సర్జన్ పేజీ",
-      en: "Surgeon view",
+      hi: "देखें सर्जन क्या देखते हैं",
+      te: "సర్జన్ ఏం చూస్తారో చూడండి",
+      en: "See what the surgeon sees",
     },
+    home: { hi: "होम", te: "హోమ్", en: "Home" },
     misheard: {
       hi: "कई बार ठीक से नहीं सुन पाए, लिखकर बताइए",
       te: "చాలాసార్లు సరిగ్గా వినపడలేదు, రాసి చెప్పండి",
@@ -331,14 +342,14 @@ export const copy = {
       en: "Not recording",
     },
     notConsent: {
-      hi: "यह बातचीत सहमति नहीं है। सहमति आपके सर्जन लेंगे।",
-      te: "ఈ సంభాషణ సమ్మతి కాదు. సమ్మతిని మీ సర్జన్ తీసుకుంటారు.",
-      en: "This prepares the consent conversation. It is not consent.",
+      hi: "साथी की मदद से मरीज़ सहमति की बातचीत के लिए तैयार होते हैं। सहमति सर्जन आमने-सामने लेते हैं।",
+      te: "సాథీ రోగిని సమ్మతి సంభాషణకు సిద్ధం చేస్తుంది. సమ్మతిని సర్జన్ ముఖాముఖి తీసుకుంటారు.",
+      en: "Saathi gets the patient ready for the consent talk. The surgeon takes consent in person.",
     },
     notConsentShort: {
-      hi: "यह बातचीत सहमति नहीं है। सहमति आपके सर्जन लेंगे।",
-      te: "ఈ సంభాషణ సమ్మతి కాదు. సమ్మతిని మీ సర్జన్ తీసుకుంటారు.",
-      en: "This prepares the consent conversation. It is not consent.",
+      hi: "साथी की मदद से मरीज़ सहमति की बातचीत के लिए तैयार होते हैं। सहमति सर्जन आमने-सामने लेते हैं।",
+      te: "సాథీ రోగిని సమ్మతి సంభాషణకు సిద్ధం చేస్తుంది. సమ్మతిని సర్జన్ ముఖాముఖి తీసుకుంటారు.",
+      en: "Saathi gets the patient ready for the consent talk. The surgeon takes consent in person.",
     },
     codeTitle: { hi: "कोड डालें", te: "కోడ్ ఎంటర్ చేయండి", en: "Enter your code" },
     codeLead: {
@@ -463,6 +474,7 @@ export const copy = {
       te: "సారాంశం తెరవలేకపోయాం. పేజీని మళ్ళీ తెరవండి.",
       en: "Could not open the summary. Reload the page.",
     },
+    // The questions come in already ending with a full stop or a question mark.
     endMessage: (p: {
       hospital: string;
       procedure: string;
@@ -471,9 +483,9 @@ export const copy = {
       questions: string;
       link: string;
     }) => ({
-      hi: `हाँ से पहले, ${p.hospital}. ${p.procedure}. बात हो गई: ${p.goneOver}. सर्जन बात करेंगे: ${p.goOver}. मेरे सवाल: ${p.questions}. ${p.link} यह सहमति नहीं है। सहमति सर्जन लेंगे।`,
-      te: `హాన్ సే పెహలే, ${p.hospital}. ${p.procedure}. మాట్లాడాం: ${p.goneOver}. సర్జన్ మాట్లాడతారు: ${p.goOver}. నా ప్రశ్నలు: ${p.questions}. ${p.link} ఇది సమ్మతి కాదు. సమ్మతిని సర్జన్ తీసుకుంటారు.`,
-      en: `Haan Se Pehle, ${p.hospital}. ${p.procedure}. Gone over: ${p.goneOver}. My surgeon will go over: ${p.goOver}. My questions: ${p.questions}. ${p.link} This prepares the consent conversation. It is not consent.`,
+      hi: `हाँ से पहले, ${p.hospital}. ${p.procedure}. बात हो गई: ${p.goneOver}. सर्जन बात करेंगे: ${p.goOver}. मेरे सवाल: ${p.questions} ${p.link} साथी की मदद से मरीज़ सहमति की बातचीत के लिए तैयार होते हैं। सहमति सर्जन आमने-सामने लेते हैं।`,
+      te: `హాన్ సే పెహలే, ${p.hospital}. ${p.procedure}. మాట్లాడాం: ${p.goneOver}. సర్జన్ మాట్లాడతారు: ${p.goOver}. నా ప్రశ్నలు: ${p.questions} ${p.link} సాథీ రోగిని సమ్మతి సంభాషణకు సిద్ధం చేస్తుంది. సమ్మతిని సర్జన్ ముఖాముఖి తీసుకుంటారు.`,
+      en: `Haan Se Pehle, ${p.hospital}. ${p.procedure}. Gone over: ${p.goneOver}. My surgeon will go over: ${p.goOver}. My questions: ${p.questions} ${p.link} Saathi gets the patient ready for the consent talk. The surgeon takes consent in person.`,
     }),
     none: { hi: "कुछ नहीं", te: "ఏమీ లేదు", en: "none" },
     realCheck: {
@@ -521,7 +533,7 @@ export const copy = {
     lead: "Saathi, the hospital's AI voice, explains a planned operation in Hindi, Telugu or English. The patient says each part back in their own words. Saathi explains again only what was missed, saves every question for the surgeon, and the surgeon goes over the rest in person.",
     watch: "Watch the 3-step demo",
     watchNote:
-      "About 3 minutes, with sound. Scripted, so no microphone or key is needed.",
+      "About 2 to 3 minutes, with sound. Scripted, so no microphone or key is needed.",
     staff: "Staff sign in",
     staffNote:
       "Sign in as Sunita, the counselor, or Dr. Mehta, the surgeon. Demo PIN 2026.",
@@ -723,7 +735,8 @@ export const copy = {
     },
     print: { hi: "प्रिंट करें", te: "ప్రింట్", en: "Print" },
     verify: "Verify the record",
-    notConsent: "This prepares the consent conversation. It is not consent.",
+    notConsent:
+      "Saathi gets the patient ready for the consent talk. The surgeon takes consent in person.",
     homeTitle: "Your patients",
     homeLead: "Open a conversation before your consent talk.",
     homeEmpty: "No conversations yet. The counselor creates them.",
@@ -755,7 +768,7 @@ export const copy = {
       "Open a conversation that is ready. Go over each To discuss point with the patient in person.",
       "Covered comes only from the patient's own words, to Saathi or said back to you after your talk.",
       "When everything is gone over, the patient signs, then you sign and close. A closed record cannot change.",
-      "Use demo data only. This prepares the consent conversation. It is not consent.",
+      "Use demo data only. Saathi gets the patient ready for the consent talk. The surgeon takes consent in person.",
     ],
   },
   counselor: {
@@ -885,9 +898,9 @@ export const copy = {
       hospital: string;
       link: string;
     }): Record<"hi" | "te" | "en", string> => ({
-      hi: `नमस्ते ${p.name} जी। ${p.hospital} से आपके ऑपरेशन से पहले की बातचीत का लिंक: ${p.link} आपके काउंसलर आपको 6 अंकों का कोड बताएँगे। यह सहमति नहीं है, सहमति आपके सर्जन लेंगे।`,
-      te: `నమస్తే ${p.name} గారు. ${p.hospital} నుండి మీ ఆపరేషన్‌కు ముందు సంభాషణ లింక్: ${p.link} మీ కౌన్సెలర్ మీకు 6 అంకెల కోడ్ చెబుతారు. ఇది సమ్మతి కాదు, సమ్మతిని మీ సర్జన్ తీసుకుంటారు.`,
-      en: `Namaste ${p.name} ji. Your before-surgery conversation from ${p.hospital}: ${p.link} Your counselor will read you a 6-digit code. This prepares the consent conversation. It is not consent.`,
+      hi: `नमस्ते ${p.name} जी। ${p.hospital} से आपके ऑपरेशन से पहले की बातचीत का लिंक: ${p.link} आपके काउंसलर आपको 6 अंकों का कोड बताएँगे। साथी की मदद से मरीज़ सहमति की बातचीत के लिए तैयार होते हैं। सहमति सर्जन आमने-सामने लेते हैं।`,
+      te: `నమస్తే ${p.name} గారు. ${p.hospital} నుండి మీ ఆపరేషన్‌కు ముందు సంభాషణ లింక్: ${p.link} మీ కౌన్సెలర్ మీకు 6 అంకెల కోడ్ చెబుతారు. సాథీ రోగిని సమ్మతి సంభాషణకు సిద్ధం చేస్తుంది. సమ్మతిని సర్జన్ ముఖాముఖి తీసుకుంటారు.`,
+      en: `Namaste ${p.name} ji. Your before-surgery conversation from ${p.hospital}: ${p.link} Your counselor will read you a 6-digit code. Saathi gets the patient ready for the consent talk. The surgeon takes consent in person.`,
     }),
     confirmationMessage: (p: {
       name: string;
@@ -905,7 +918,7 @@ export const copy = {
       "Fill in the form, then read the 6-digit code to the patient and send the link on WhatsApp.",
       "A patient who cannot use the phone can start on this device with you. Their answers are marked as assisted.",
       "Five codes that do not match lock the link. Open the conversation and make a new code.",
-      "Use demo data only. This prepares the consent conversation. It is not consent.",
+      "Use demo data only. Saathi gets the patient ready for the consent talk. The surgeon takes consent in person.",
     ],
     operations: "Operations",
   },
@@ -937,7 +950,7 @@ export const copy = {
     home: "Staff home",
     help: [
       "Sign out when you leave this device.",
-      "Use demo data only. This prepares the consent conversation. It is not consent.",
+      "Use demo data only. Saathi gets the patient ready for the consent talk. The surgeon takes consent in person.",
     ],
   },
   record: {
@@ -1169,7 +1182,7 @@ export const copy = {
       "Upload the hospital's English consent sheet. The cost shows before anything is spent.",
       "Read every line against the master. A line marked changed stays blocked until it is edited or a doctor keeps it.",
       "A version goes live for new conversations only. Conversations that started keep the version they heard.",
-      "Use demo data only. This prepares the consent conversation. It is not consent.",
+      "Use demo data only. Saathi gets the patient ready for the consent talk. The surgeon takes consent in person.",
     ],
   },
   tour: {
@@ -1181,8 +1194,8 @@ export const copy = {
     error: "Could not start the demo. Reload to try again.",
     beginTitle: "The 3-step demo",
     beginLead:
-      "About 3 minutes, with sound. You see the real screens: the hospital, the patient and the surgeon. Ramesh's replies are scripted, so no microphone or key is used.",
-    begin: "Play the tour",
+      "About 2 to 3 minutes, with sound. You see the real screens: the hospital, the patient and the surgeon. Ramesh's replies are scripted, so no microphone or key is used.",
+    begin: (language: string) => `Play the tour in ${language}`,
     pause: "Pause",
     play: "Play",
     back: "Back",
@@ -1197,18 +1210,14 @@ export const copy = {
       `Shortened for the demo: ${n} explanation ${n === 1 ? "line" : "lines"} of this part ${n === 1 ? "is" : "are"} skipped.`,
     captions: {
       operations:
-        "City Hospital adds each operation once. Gallbladder removal is live in Hindi, Telugu and English.",
-      waiting:
-        "A new operation, inguinal hernia repair, waits for review before any patient hears it.",
+        "City Hospital adds each operation once. Gallbladder removal is live; hernia repair waits for review.",
       review:
-        "Each line shows the English master, the translation, and the translation turned back into English, so staff can check the meaning before it goes live.",
-      desk: "Sunita, the counselor, makes Ramesh's session: his phone, age, surgery date, surgeon, language and operation.",
+        "Each line is turned back into English, so staff check the meaning first.",
+      desk: "Sunita, the counselor, makes Ramesh's session.",
       session:
-        "Ramesh gets his link on WhatsApp. Sunita reads him the 6-digit code; a real link opens only with it.",
-      start:
-        "Ramesh opens the link on his phone. No app and no sign-in. He taps Start.",
-      record:
-        "First, Saathi asks if the conversation may be recorded. Ramesh answers in his own voice.",
+        "Ramesh gets his link on WhatsApp, with a 6-digit code Sunita reads him.",
+      start: "Ramesh opens his link. No app, no sign-in.",
+      record: "Saathi asks to record. Ramesh answers in his own voice.",
       about:
         "Saathi explains a part, then asks Ramesh to say it back in his own words. His words are checked against the key points.",
       risks:
@@ -1218,22 +1227,17 @@ export const copy = {
       discuss:
         "After three tries the bigger cut is still missing, so it is left for the surgeon to go over in person.",
       recovery:
-        "Speech to text mishears one word. Ramesh taps Not what I said, the answer is removed, and he says it again.",
+        "Speech to text mishears one word, so Ramesh taps Not what I said and says it again.",
       end: "At the end Ramesh sees what was covered, what the surgeon will go over, and his saved question.",
-      record3:
-        "Dr. Mehta opens the record. The bigger cut is To discuss, and Ramesh's question is waiting for him.",
+      record3: "Dr. Mehta opens the record: the bigger cut is To discuss.",
       recheck:
-        "He explains the bigger cut in person. Ramesh says it back on the surgeon's device, and it is saved as covered after the talk.",
-      answered:
-        "He answers the sugar medicine question in person and marks it answered.",
-      sign: "Ramesh signs, then Dr. Mehta: the talk took place and the summary is right. The hospital consent form is signed separately.",
-      closed:
-        "The record is closed and read only. Ramesh gets a WhatsApp confirmation that the talk took place.",
-      verify:
-        "Verify recomputes the hash of every saved step. Every step is unchanged.",
+        "He explains it in person. Ramesh says it back, and it is saved as covered after the talk.",
+      answered: "He answers the sugar medicine question in person.",
+      sign: "Both sign that the talk took place. The hospital consent form is signed separately.",
+      closed: "The record is closed. Ramesh gets a WhatsApp confirmation.",
+      verify: "Verify recomputes the hash of every saved step: all unchanged.",
       tamper:
-        "Simulate tamper changes one saved byte. Verify shows exactly which step changed.",
-      undo: "Undo puts the byte back, and every step is unchanged again.",
+        "Simulate tamper changes one byte, and Verify shows which step. Undo puts it back.",
     },
     endTitle: "That is the whole loop.",
     endLead:
@@ -1243,7 +1247,7 @@ export const copy = {
       "Saathi explains again only what was missed and saves every question for the surgeon.",
       "The surgeon re-checks in person, both sign, and Verify shows any change to the record.",
     ],
-    endReplay: "Replay the tour",
+    endReplay: (language: string) => `Replay the tour in ${language}`,
     endStaff: "Try it yourself as staff",
     endStaffNote:
       "Staff sign in: pick Sunita, the counselor, or Dr. Mehta, the surgeon. The demo PIN is 2026.",

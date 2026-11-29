@@ -80,40 +80,40 @@ export function HospitalStep({
     }
   };
 
+  // Nothing plays in this step, so each screen stays only as long as its caption takes to read.
   useStep(step, async (d: Director) => {
     await d.until(() => loaded.current.hospital && loaded.current.review);
-    step.caption(say.operations);
-    await d.wait(700);
-    await d.point(await d.element('[data-tour="operation-live"]'), 4200);
-    step.caption(say.waiting);
-    await d.point(await d.element('[data-tour="operation-review"]'), 3600);
+    await d.say(say.operations);
+    await d.wait(400);
+    await d.point(await d.element('[data-tour="operation-live"]'), 2200);
+    await d.point(await d.element('[data-tour="operation-review"]'), 2200);
 
+    await d.hold();
     show("review");
-    step.caption(say.review);
-    await d.wait(900);
-    await d.point(await d.element('[data-line-key="risks.risks-l2"]'), 7000);
+    await d.say(say.review);
+    await d.wait(500);
+    await d.point(await d.element('[data-line-key="risks.risks-l2"]'), 4000);
 
+    await d.hold();
     show("desk");
-    step.caption(say.desk);
-    await d.wait(900);
+    await d.say(say.desk);
+    await d.wait(400);
     const field = async (selector: string, text: string, ms: number) => {
       const element = await d.element<HTMLInputElement>(selector);
       await d.scrollTo(element, "center");
       await d.type(element, text, ms);
-      await d.wait(250);
     };
-    await field("#patient-name", "Ramesh Kumar", 900);
-    await field("#phone", "90000 12345", 1000);
-    await field("#mrn", "CH-2026-0412", 900);
+    await field("#patient-name", "Ramesh Kumar", 500);
+    await field("#phone", "90000 12345", 500);
+    await field("#mrn", "CH-2026-0412", 500);
     await d.tap(`label:has(> input[name="language"][value="${language}"])`);
-    await d.wait(500);
     await d.tap('[data-tour="create"]');
 
     await d.until(() => loaded.current.desk);
-    step.caption(say.session);
-    await d.wait(600);
-    await d.point(await d.element('[data-tour="code"]'), 3800);
-    await d.point(await d.element('[data-tour="whatsapp"]'), 3800);
+    await d.say(say.session);
+    await d.wait(300);
+    await d.point(await d.element('[data-tour="code"]'), 2200);
+    await d.point(await d.element('[data-tour="whatsapp"]'), 2200);
   });
 
   if (!hospital || !review) return <Waiting />;
