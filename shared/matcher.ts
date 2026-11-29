@@ -576,7 +576,8 @@ export type QuoteHint = { pointId: string; quote: string };
 // whole words in a statement: not in a question (or the topic just before one), and not in an answer with a negator.
 // Live, the model gave "मुझे बेहोश करेंगे" (put to sleep) for warning signs and "एक हफ्ते में काम पर लौट सकता हूँ" (back
 // to work) for pain, so a quote counts only with a cue word of its own point, and not when given for another point too.
-// A quote that passes all but the cue word is a hint for the surgeon, unless it states a point here or in another part.
+// A quote of two words or more that passes all but the cue word is a hint for the surgeon, unless it states a point
+// here or in another part; one word ("मुझे", "hai") says nothing on its own.
 export function confirmQuoted(
   points: Point[],
   text: string,
@@ -619,6 +620,7 @@ export function confirmQuoted(
     if (spans.some((span) => statesPoint(point, span))) covered.push(id);
     else if (
       spans.length > 0 &&
+      said.split(" ").length >= 2 &&
       !hints.some((h) => h.pointId === id) &&
       ![...points, ...elsewhere].some(
         (p) => p.id !== id && statesPoint(p, said),

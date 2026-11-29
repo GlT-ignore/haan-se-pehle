@@ -633,6 +633,15 @@ describe("confirmQuoted hints", () => {
     ).toEqual([]);
   });
 
+  it.each([
+    ["मुझे", "मुझे बेहोश करेंगे"],
+    ["hai", "Ghaav pak sakta hai."],
+  ])("gives no hint for the single word %s", (quote, said) => {
+    expect(
+      confirmQuoted(risks.points, said, [{ id: "infection", quote }]).hints,
+    ).toEqual([]);
+  });
+
   it("gives no hint for one quote given for two points", () => {
     const quote = "ghaav pak sakta hai";
     expect(
