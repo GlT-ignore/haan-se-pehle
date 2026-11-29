@@ -103,7 +103,7 @@ export function VoiceChoice({
             <button
               type="button"
               onClick={() => onListen(option.id)}
-              className={`${chip} shrink-0 cursor-pointer pr-4 pl-3 ${focus}`}
+              className={`${chip} min-h-11 shrink-0 cursor-pointer pr-4 pl-3 ${focus}`}
             >
               <Icon name={playing === option.id ? "pause" : "play"} />
               <span className="lg:hidden">{words[language]}</span>

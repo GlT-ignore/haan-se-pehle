@@ -35,6 +35,7 @@ import { Conversation, type Row } from "../components/Conversation.tsx";
 import { AnswerButton, Dock, DockButton } from "../components/Dock.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { LanguageChoice, VoiceChoice } from "../components/Choices.tsx";
+import { PairText } from "../components/PairText.tsx";
 import { PatientEnd } from "../components/PatientEnd.tsx";
 import {
   SpeakerCard,
@@ -66,7 +67,8 @@ import { partClip } from "../../shared/ramesh.ts";
 
 const text = copy.patient;
 
-// Points with their own Figma illustration; the rest show no tile rather than a placeholder sheet.
+// Points with their own Figma illustration. A list shows art only when every item in it has some, so no row is left
+// without a picture next to rows that have one; a placeholder sheet is never shown.
 const ART: Record<string, string> = {
   bleeding: "/illus/bleeding.svg",
   infection: "/illus/infection.svg",
@@ -89,6 +91,7 @@ const WHY_TYPE = {
 };
 
 const art = (id: string): string | undefined => ART[id];
+const allArt = (ids: string[]) => ids.every((id) => ART[id] !== undefined);
 
 type Stage =
   | { kind: "start" }
@@ -259,7 +262,15 @@ export function PatientSession({
     );
   // A stopped recording means the browser listens from then on, so no clip is made at all.
   const listening = view.session.recordingStopped ? "keyless" : mode;
-  return <Conversing token={token} view={view} mode={listening} demo={demo} />;
+  return (
+    <Conversing
+      token={token}
+      view={view}
+      mode={listening}
+      demo={demo}
+      onClosed={setView}
+    />
+  );
 }
 
 // "Try it as a patient" is a demo session, so its end screen can open what the surgeon sees.
@@ -283,11 +294,14 @@ function Conversing({
   view,
   mode: startMode,
   demo,
+  onClosed,
 }: {
   token: string;
   view: PatientView;
   mode: Mode;
   demo: DemoStart | undefined;
+  // The surgeon closed the conversation while the patient was on it: the page shows the closed screen.
+  onClosed: (view: PatientView) => void;
 }) {
   const { session, saathi } = view;
   // Each language of a generated operation is its own version, so a new language at the start brings its own script.
@@ -308,7 +322,14 @@ function Conversing({
   const [recordOk, setRecordOk] = useState(session.recordOk);
   const [stopped, setStopped] = useState(session.recordingStopped);
   const [identityDone, setIdentityDone] = useState(session.identityDone);
-  const [rows, setRows] = useState<Row[]>([]);
+  const [rows, setRows] = useState<Row[]>(() =>
+    view.said.map((said) => ({
+      id: `said-${said.id}`,
+      who: "you",
+      words: said.words,
+      seconds: undefined,
+    })),
+  );
   const [saving, setSaving] = useState(false);
   const [alert, setAlert] = useState<Tri | undefined>();
   // The latest answer, which "Not what I said" can take back until the next one.
@@ -316,7 +337,9 @@ function Conversing({
   const [covered, setCovered] = useState<string[]>([]);
   const [discuss, setDiscuss] = useState<string[]>([]);
   const [explained, setExplained] = useState(false);
-  const [questions, setQuestions] = useState<string[]>([]);
+  const [questions, setQuestions] = useState<string[]>(() =>
+    view.questions.toReversed(),
+  );
   const [typed, setTyped] = useState("");
   // S12: after a second unheard answer the part's points become tap buttons.
   const [tapping, setTapping] = useState(false);
@@ -349,6 +372,15 @@ function Conversing({
           ],
     );
   });
+  // On a phone the dock sits under the speaker card; each new line brings it into view, so Pause and Repeat stay in
+  // reach while the line itself stays above it. The tour scrolls its own way.
+  const speakingId = player.lines[player.index]?.id;
+  useEffect(() => {
+    if (demo || speakingId === undefined || window.innerWidth >= 1024) return;
+    document
+      .querySelector("[data-dock]")
+      ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [demo, speakingId]);
   const listener = useListener((heard) => void onHeard(heard));
   const ramesh = useScriptedListener((heard) => void onHeard(heard));
   const ears = demo ? ramesh : listener;
@@ -414,6 +446,24 @@ function Conversing({
       speech,
       after,
     );
+  };
+
+  // A 409 can also mean the surgeon closed the conversation meanwhile; then the closed screen replaces the turn.
+  const closedMeanwhile = async () => {
+    try {
+      const fresh = await getPatientView(
+        token,
+        AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      );
+      if (!fresh.session.closedAt) return false;
+      stopListening();
+      player.stop();
+      onClosed(fresh);
+      return true;
+    } catch (err) {
+      console.error("Could not check whether the conversation was closed", err);
+      return false;
+    }
   };
 
   // A callback made before a switch to keyless still holds the old mode, so the switch gives the new one.
@@ -618,8 +668,9 @@ function Conversing({
       consented(ok);
     } catch (err) {
       console.error("Could not save the recording choice", err);
-      if (err instanceof AlreadySavedError) await resumeSaved();
-      else setAlert(text.saveError);
+      if (err instanceof AlreadySavedError) {
+        if (!(await closedMeanwhile())) await resumeSaved();
+      } else setAlert(text.saveError);
     } finally {
       setSaving(false);
     }
@@ -808,13 +859,17 @@ function Conversing({
         setTapping(false);
         unheard.current = 0;
         setLatest(heard);
-        outcome(heard);
+        // The tour's mishearing stays on screen until Ramesh takes it back, so Saathi never explains past it.
+        if (demo && misheard(heard.transcript))
+          setPhase({ kind: "wait", turn: "answer", listening: false });
+        else outcome(heard);
       }
     } catch (err) {
       console.error(`Could not send the ${turn} reply`, err);
       // A 409 means the server already moved on: the choice was saved in another tab, the part was closed (a reload
       // after its last try), or who they are was already said. Each one carries on.
       if (err instanceof AlreadySavedError) {
+        if (await closedMeanwhile()) return;
         if (turn === "consent") await resumeSaved();
         else if (turn === "identity") {
           setIdentityDone(true);
@@ -875,11 +930,14 @@ function Conversing({
       setDiscuss([]);
       const dropped = new Set(answer.questions.map((q) => q.text));
       setQuestions((current) => current.filter((q) => !dropped.has(q)));
-      setAlert(text.answerRemoved);
       if (undone.typing) setPhase({ kind: "type", why: "misheard" });
-      else askAgain();
+      else {
+        setAlert(text.answerRemoved);
+        askAgain();
+      }
     } catch (err) {
       console.error("Could not take the answer back", err);
+      if (err instanceof AlreadySavedError && (await closedMeanwhile())) return;
       setAlert(text.saveError);
       askAgain();
     }
@@ -899,6 +957,7 @@ function Conversing({
     } catch (err) {
       console.error("Could not save the tapped points", err);
       if (err instanceof AlreadySavedError) {
+        if (await closedMeanwhile()) return;
         if (last) startFinal();
         else setPhase({ kind: "finished" });
         return;
@@ -924,10 +983,11 @@ function Conversing({
     return SpeakerState.speaking;
   })();
 
+  const partsArt = allArt(procedure.parts.map((p) => p.id));
   const partTopics: Topic[] = procedure.parts.map((p) => ({
     id: p.id,
     label: p.title,
-    art: art(p.id),
+    art: partsArt ? art(p.id) : undefined,
     state: TopicState.coming,
   }));
 
@@ -944,11 +1004,13 @@ function Conversing({
           ? ("on" as const)
           : undefined;
 
-  const alertLine = alert && (
-    <p role="alert" className="text-body text-ink-2">
-      {pair(alert, language)}
-    </p>
-  );
+  // "Please say it again" does not fit once the patient types instead.
+  const alertLine = alert &&
+    !(alert === text.answerRemoved && phase.kind === "type") && (
+      <p role="alert" className="text-body text-ink-2">
+        {pair(alert, language)}
+      </p>
+    );
   const top = (
     <TopBar
       language={language}
@@ -968,14 +1030,15 @@ function Conversing({
     </>
   );
 
-  const stopButton = keepsVoice && (
+  // Typing makes no clip, so there is nothing to stop while the patient types.
+  const stopButton = keepsVoice && phase.kind !== "type" && (
     <button
       type="button"
       onClick={() => void recordingStopped(currentTurn(), true)}
       className={`${pill.secondary} self-start py-2 text-base`}
     >
       <Icon name="stop" />
-      {pair(text.stopRecording, language)}
+      <PairText text={text.stopRecording} language={language} />
     </button>
   );
 
@@ -986,7 +1049,7 @@ function Conversing({
         name={firstName}
         language={language}
         voice={voice}
-        surgeonView={demo ? `/summary/${demo.summaryToken}` : undefined}
+        surgeonView={demo ? `/summary/${demo.summaryToken}` : surgeonLink(view)}
       />
     );
 
@@ -1400,10 +1463,11 @@ function Conversing({
   const againId = current?.id.startsWith(AGAIN_ID)
     ? current.id.slice(AGAIN_ID.length + 1).split("#")[0]
     : undefined;
+  const pointsArt = allArt(part.points.map((p) => p.id));
   const pointTopics: Topic[] = part.points.map((point, i) => ({
     id: point.id,
     label: point.label,
-    art: art(point.id),
+    art: pointsArt ? art(point.id) : undefined,
     state: covered.includes(point.id)
       ? TopicState.covered
       : discuss.includes(point.id)
@@ -1468,7 +1532,11 @@ function Conversing({
           note={phase.kind === "type" ? WHY_TYPE[phase.why] : undefined}
           patientName={demo && firstName}
         >
-          {speakerBody("answer", part.ask, art(shownPoint ?? part.id))}
+          {speakerBody(
+            "answer",
+            part.ask,
+            (pointsArt && shownPoint && art(shownPoint)) || art(part.id),
+          )}
         </SpeakerCard>
         {dock}
       </div>
@@ -1499,7 +1567,7 @@ function Conversing({
             className={`${pill.secondary} py-2 text-base`}
           >
             <Icon name="repeat" />
-            {pair(text.notWhatISaid, language)}
+            <PairText text={text.notWhatISaid} language={language} />
           </button>
         )}
         {stopButton}

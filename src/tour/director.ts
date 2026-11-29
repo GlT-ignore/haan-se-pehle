@@ -36,16 +36,25 @@ export class Stopped extends Error {
 
 const TICK_MS = 100;
 
+// A caption stays up long enough to read: about 3.3 words a second, plus a second to find it.
+export const readingMs = (text: string) =>
+  Math.round((text.split(/\s+/).length / 3.3 + 1) * 1000);
+
 export type Ring = { element: Element; kind: "tap" | "point" };
 
-// The scripted side of a tour step: waits that stop while paused, and taps that show where they land.
+// The scripted side of a tour step: waits that stop while paused, captions that stay up until read, and taps that show
+// where they land.
 export function director(
   signal: AbortSignal,
   show: (ring: Ring | undefined) => void,
+  caption: (text: string) => void,
 ) {
   const check = () => {
     if (signal.aborted) throw new Stopped();
   };
+
+  // Time the current caption has been readable, not counting a pause.
+  let read = { since: 0, held: 0, needs: 0 };
 
   const wait = async (ms: number) => {
     let left = ms;
@@ -53,9 +62,13 @@ export function director(
       check();
       await new Promise((done) => setTimeout(done, TICK_MS));
       if (!paused) left -= TICK_MS;
+      else read.held += TICK_MS;
     }
     check();
   };
+
+  const hold = () =>
+    wait(read.needs - (performance.now() - read.since - read.held));
 
   const until = async <T>(
     find: () => T | undefined | null | false,
@@ -69,6 +82,7 @@ export function director(
       if (waited > timeoutMs) throw new Error("A tour step did not appear");
       await new Promise((done) => setTimeout(done, TICK_MS));
       if (!paused) waited += TICK_MS;
+      else read.held += TICK_MS;
     }
   };
 
@@ -90,13 +104,20 @@ export function director(
         : box.top - top - (room - box.height) / 2;
     if (Math.abs(offset) > 8) {
       window.scrollTo({ top: window.scrollY + offset, behavior: "smooth" });
-      await wait(700);
+      await wait(500);
     }
   };
 
   return {
     wait,
     until,
+    hold,
+    // A new caption waits until the one before it was up long enough to read.
+    say: async (text: string) => {
+      await hold();
+      caption(text);
+      read = { since: performance.now(), held: 0, needs: readingMs(text) };
+    },
     find,
     scrollTo,
     element: <T extends HTMLElement = HTMLElement>(

@@ -9,10 +9,10 @@ The surgeon gets a short summary: what to discuss, the questions, and what was c
 - **Hospital (counselor, Sunita R.)**: the Operations list and Procedures (upload an English consent sheet, see the cost, generate each language, review every line against the master and its back-translation, then make it live), and the counselor desk (make a patient's session, read out the 6-digit code, send the link on WhatsApp, start it assisted on this device).
 - **Patient (Ramesh Kumar, 58)**: opens the link on a phone, enters the code, picks a language and a voice, answers the recording question, says who they are, then says each part back. Saathi explains again only what was missed, saves every question for the surgeon, and offers "Not what I said", "Stop recording" and tap buttons when it cannot hear. The end screen shows what was covered and what the surgeon will go over.
 - **Surgeon (Dr. Mehta)**: the record with what to discuss first, a timestamped transcript and the clips, the in-person re-check of each open point, "Answered in person" for each question, both signatures, Close, the closed record with print and PDF, and Verify, which recomputes every step's hash.
-- **The 3-step demo** at `/demo`: the real screens of all three roles, scripted, with Ramesh's own voice, in Hindi, Telugu or English, about 3 minutes. No microphone, no key and no Sarvam spend.
+- **The 3-step demo** at `/demo`: the real screens of all three roles, scripted, with Ramesh's own voice, in Hindi, Telugu or English, about 2 to 3 minutes. No microphone, no key and no Sarvam spend.
 - **Try it as a patient** on the home page makes a demo session you can talk to or type into.
 
-This prepares the consent conversation. It is not consent. The hospital consent form is signed separately.
+Saathi gets the patient ready for the consent talk. The surgeon takes consent in person. The hospital consent form is signed separately.
 
 ## Run it
 

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { forVoice, type Language, type Voice } from "../../shared/schema.ts";
 import { copy, pair, type Tri } from "../copy.ts";
+import { PairText } from "./PairText.tsx";
 
 const text = copy.patient;
 
@@ -126,20 +127,19 @@ function Who({ language, split }: { language: Language; split: boolean }) {
       <span
         className={`text-ink-2 ${split && language !== "en" ? "hidden lg:block" : "block"}`}
       >
-        {pair(text.role, language)}
+        <PairText text={text.role} language={language} />
       </span>
     </span>
   );
 }
 
+// The state word already says Saathi is listening, so under the name only a reason to type is shown.
 function YouListening({
   language,
-  voice,
   note,
   name,
 }: {
   language: Language;
-  voice: Voice;
   note: Tri | undefined;
   name: string | undefined;
 }) {
@@ -148,9 +148,7 @@ function YouListening({
       <span className="block font-semibold text-ramesh">
         {name ?? pair(text.you, language)}
       </span>
-      <span className="block text-ink-2">
-        {pair(note ?? forVoice(text.listeningTo, voice), language)}
-      </span>
+      {note && <span className="block text-ink-2">{pair(note, language)}</span>}
     </span>
   );
 }
@@ -169,7 +167,7 @@ function StateWord({
       role="status"
       className={`font-semibold ${patientTurn(state) ? "text-ramesh" : "text-saathi"}`}
     >
-      {pair(forVoice(STATE_TEXT[state], voice), language)}
+      <PairText text={forVoice(STATE_TEXT[state], voice)} language={language} />
     </p>
   );
 }
@@ -224,7 +222,6 @@ export function SpeakerCard({
             {patient ? (
               <YouListening
                 language={language}
-                voice={voice}
                 note={note}
                 name={patientName}
               />
@@ -248,7 +245,7 @@ export function SpeakerCard({
           ) : (
             <span className="hidden flex-1 lg:block" />
           )}
-          <div className="hidden lg:block">
+          <div className="hidden shrink-0 whitespace-nowrap lg:block">
             <StateWord language={language} voice={voice} state={state} />
           </div>
         </div>
@@ -291,14 +288,14 @@ export function SpokenLine({
         {words !== undefined ? (
           <p
             lang={language}
-            className="text-spoken-sm font-medium break-words lg:text-spoken"
+            className="text-spoken-sm font-medium text-pretty break-words lg:text-spoken"
           >
             {words}
           </p>
         ) : (
           <p
             lang={language}
-            className="text-spoken-sm font-medium break-words lg:text-spoken"
+            className="text-spoken-sm font-medium text-pretty break-words lg:text-spoken"
           >
             {line[language]}
           </p>

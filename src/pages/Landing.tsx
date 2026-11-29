@@ -33,7 +33,7 @@ export function Landing() {
 
   return (
     <div className="min-h-dvh">
-      <header className="mx-auto flex h-16 max-w-[1440px] items-center gap-4 px-4 lg:h-20 lg:px-16">
+      <header className="mx-auto flex h-16 max-w-[1440px] items-center gap-4 px-4 lg:h-20 lg:px-16 short:h-16">
         <Link
           to="/"
           aria-label={copy.productName}
@@ -52,20 +52,22 @@ export function Landing() {
         </Link>
         <Link
           to="/staff/sign-in"
-          className={`ml-auto hidden h-11 items-center rounded-full border border-hairline bg-surface px-5 font-semibold sm:flex ${focus}`}
+          className={`ml-auto hidden h-11 items-center rounded-full border border-hairline bg-surface px-5 font-semibold transition-colors hover:border-ink-3 hover:bg-canvas sm:flex ${focus}`}
         >
           {text.staff}
         </Link>
       </header>
 
-      <main className="mx-auto flex max-w-[1440px] flex-col gap-14 px-4 pt-6 pb-12 lg:gap-24 lg:px-16 lg:pt-14 lg:pb-20">
+      <main className="mx-auto flex max-w-[1440px] flex-col gap-14 px-4 pt-6 pb-12 lg:gap-24 lg:px-16 lg:pt-14 lg:pb-20 short:pt-4">
         <section className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,560px)] lg:gap-16">
-          <div className="flex flex-col gap-6 lg:gap-8 lg:pt-10">
+          <div className="flex flex-col gap-6 lg:gap-8 lg:pt-10 short:gap-5 short:pt-0">
             <p className="font-semibold text-saathi">{text.eyebrow}</p>
-            <h1 className="text-[40px] leading-[46px] font-semibold tracking-[-0.01em] text-balance lg:text-[60px] lg:leading-[66px]">
+            <h1 className="text-[40px] leading-[46px] font-semibold tracking-[-0.01em] text-balance lg:text-[60px] lg:leading-[66px] short:text-[48px] short:leading-[54px]">
               {text.title}
             </h1>
-            <p className="max-w-[640px] text-body text-ink-2">{text.lead}</p>
+            <p className="max-w-[640px] text-body text-pretty text-ink-2 short:text-lg">
+              {text.lead}
+            </p>
             <div className="flex flex-col gap-2">
               <Link
                 to="/demo"
@@ -74,9 +76,9 @@ export function Landing() {
                 <Icon name="play" />
                 {text.watch}
               </Link>
-              <p className="text-ink-3">{text.watchNote}</p>
+              <p className="text-pretty text-ink-3">{text.watchNote}</p>
             </div>
-            <div className="grid gap-5 border-t border-hairline pt-6 sm:grid-cols-2 lg:max-w-[640px]">
+            <div className="grid gap-5 border-t border-hairline pt-6 sm:grid-cols-2 lg:max-w-[640px] short:pt-5">
               <div className="flex flex-col gap-2">
                 <button
                   type="button"
@@ -87,7 +89,7 @@ export function Landing() {
                   <Icon name="mic" />
                   {trying ? text.patientStarting : text.patient}
                 </button>
-                <p className="text-ink-3">{text.patientNote}</p>
+                <p className="text-pretty text-ink-3">{text.patientNote}</p>
                 {error && (
                   <p role="alert" className="text-ramesh">
                     {error}
@@ -102,7 +104,7 @@ export function Landing() {
                   <Icon name="user" />
                   {text.staff}
                 </Link>
-                <p className="text-ink-3">{text.staffNote}</p>
+                <p className="text-pretty text-ink-3">{text.staffNote}</p>
               </div>
             </div>
           </div>
@@ -128,7 +130,7 @@ export function Landing() {
                   <span className="text-xl font-semibold">{role.title}</span>
                   <span className="text-ink-3">{role.who}</span>
                 </h3>
-                <p className="text-lg text-ink-2">{role.text}</p>
+                <p className="text-lg text-pretty text-ink-2">{role.text}</p>
               </li>
             ))}
           </ol>
@@ -136,8 +138,10 @@ export function Landing() {
       </main>
 
       <footer className="mx-auto flex max-w-[1440px] flex-col gap-1 border-t border-hairline px-4 py-6 lg:px-16">
-        <p className="font-semibold text-ink-2">{copy.notConsent}</p>
-        <p className="text-ink-3">{text.demoData}</p>
+        <p className="font-semibold text-pretty text-ink-2">
+          {copy.notConsent}
+        </p>
+        <p className="text-pretty text-ink-3">{text.demoData}</p>
       </footer>
     </div>
   );

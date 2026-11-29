@@ -5,11 +5,16 @@ import { getRecap } from "../api.ts";
 import { copy, pair, type Tri } from "../copy.ts";
 import { timeLabel, whatsAppLink } from "../whatsapp.ts";
 import { Icon } from "./Icon.tsx";
+import { PairText } from "./PairText.tsx";
 import { Shell } from "./Shell.tsx";
 import { card, pill } from "./styles.ts";
 import { TopBar } from "./TopBar.tsx";
 
 const text = copy.patient;
+
+// A question keeps its own question mark; anything else ends with a full stop, so the message never reads "?.".
+const sentence = (words: string) =>
+  /[.?!।]$/.test(words.trim()) ? words.trim() : `${words.trim()}.`;
 
 function Line({ line, language }: { line: Tri; language: Language }) {
   return (
@@ -105,10 +110,12 @@ export function PatientEnd({
     procedure: recap.procedure[language],
     goneOver: list(recap.parts.flatMap((p) => p.covered)),
     goOver: list(recap.parts.flatMap((p) => p.toDiscuss)),
-    questions:
-      recap.questions.length === 0
-        ? text.none[language]
-        : recap.questions.join(" "),
+    questions: (recap.questions.length === 0
+      ? [text.none[language]]
+      : recap.questions
+    )
+      .map(sentence)
+      .join(" "),
     link: window.location.href,
   })[language];
 
@@ -211,12 +218,18 @@ export function PatientEnd({
           className={`${pill.primary} font-semibold`}
         >
           <Icon name="arrow" />
-          {pair(text.sendWhatsApp, language)}
+          <PairText text={text.sendWhatsApp} language={language} />
         </a>
+        {/* Only a demo session has a surgeon view to show, and a way back to the demo's home page. */}
         {surgeonView && (
-          <Link to={surgeonView} className={`${pill.secondary} font-medium`}>
-            {pair(text.surgeonView, language)}
-          </Link>
+          <>
+            <Link to={surgeonView} className={`${pill.secondary} font-medium`}>
+              <PairText text={text.surgeonView} language={language} />
+            </Link>
+            <Link to="/" className={`${pill.secondary} font-medium`}>
+              <PairText text={text.home} language={language} />
+            </Link>
+          </>
         )}
       </div>
       {closed && (
