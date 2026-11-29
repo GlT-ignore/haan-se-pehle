@@ -21,6 +21,7 @@ export const EVENT_TYPES = [
   "signature.saved",
   "session.closed",
   "question.saved",
+  "real_check.on",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

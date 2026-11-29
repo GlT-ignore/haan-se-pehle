@@ -520,6 +520,11 @@ export const copy = {
         te: "అసలు చెక్ ఇప్పుడు అందుబాటులో లేదు. సాధారణ చెక్ పనిచేస్తూనే ఉంటుంది.",
         en: "The real check is not available right now. The basic check keeps working.",
       },
+      usedUp: {
+        hi: "इस डेमो के असली चेक की सीमा पूरी हो गई। सादा चेक चलता रहेगा।",
+        te: "ఈ డెమో అసలు చెక్ పరిమితి అయిపోయింది. సాధారణ చెక్ పనిచేస్తూనే ఉంటుంది.",
+        en: "The real check limit for this demo is used up. The basic check continues.",
+      },
       error: {
         hi: "असली चेक चालू नहीं हो पाया। फिर कोशिश कीजिए।",
         te: "అసలు చెక్ ఆన్ చేయలేకపోయాం. మళ్ళీ ప్రయత్నించండి.",
@@ -1003,6 +1008,7 @@ export const copy = {
       "signature.saved": "Signature saved",
       "session.closed": "Conversation closed",
       "question.saved": "Question saved",
+      "real_check.on": "Real check turned on",
     } as Record<string, string>,
     printNow: "Print or save as PDF",
     pdfHint: "In the print window, choose Save as PDF.",

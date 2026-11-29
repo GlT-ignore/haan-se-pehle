@@ -283,6 +283,14 @@ describe("the record view", () => {
     expect(record.questions[0].english).toBe(
       "Can I take my sugar medicine before the operation?",
     );
+    // Turning on the real check later never makes Ramesh's written English a machine translation.
+    db.prepare("UPDATE sessions SET real_check = 1").run();
+    const later = await view(summaryToken);
+    expect(pointOf(later, "risks", "bleeding").words?.machine).toBe(false);
+    expect(later.questions[0].machine).toBe(false);
+    expect(
+      later.transcript.filter((e) => e.kind === "patient" && e.machine),
+    ).toEqual([]);
   });
 
   it("stores the English from the translate model with the answer and shows it", async () => {
@@ -310,9 +318,15 @@ describe("the record view", () => {
     await say(session.patient_token, "risks", "खून बह सकता है");
     const record = await view(session.summary_token);
     expect(record.keyless).toBe(false);
-    expect(record.machineEnglish).toBe(true);
-    expect(pointOf(record, "risks", "bleeding").words?.english).toBe(
-      "Bleeding can happen.",
+    expect(pointOf(record, "risks", "bleeding").words).toMatchObject({
+      english: "Bleeding can happen.",
+      machine: true,
+    });
+    const body = await (
+      await get(`record/${session.summary_token}/export.json`)
+    ).json();
+    expect(body.englishNote).toBe(
+      "Machine translation. The patient's own words are above.",
     );
   });
 
@@ -465,7 +479,9 @@ describe("in-person re-check", () => {
       sessionEvents(db, session.id).at(-1)?.payload ?? "",
     );
     expect(payload.clipSha256).toBe(clip.sha256);
-    expect(payload.english).toBe("they may do open surgery");
+    // An English re-check is its own English, so no English line is stored.
+    expect(payload.english).toBeUndefined();
+    expect(payload.machineEnglish).toBe(false);
   });
 
   it("does not count a re-check quote that states another point of the part", async () => {
@@ -739,12 +755,33 @@ describe("Verify", () => {
     );
   });
 
-  it("marks no English as machine-made on a demo without the real check", async () => {
-    const demo = newSession("hi", true);
-    expect((await view(demo.summary_token)).machineEnglish).toBe(false);
-    db.prepare("UPDATE sessions SET real_check = 1 WHERE id = ?").run(demo.id);
-    expect((await view(demo.summary_token)).machineEnglish).toBe(true);
-  });
+  // Before the flag, an answer's English was a translation on every session but a plain demo.
+  it.each([
+    [false, false, true],
+    [true, false, false],
+    [true, true, true],
+  ])(
+    "labels an English line saved before the flag (demo %s, real check %s) as machine-made: %s",
+    async (isDemo, realCheck, machine) => {
+      const session = newSession("hi", isDemo);
+      db.prepare("UPDATE sessions SET real_check = ? WHERE id = ?").run(
+        realCheck ? 1 : 0,
+        session.id,
+      );
+      await post(`s/${session.patient_token}/consent`, { recordOk: false });
+      const { id } = await say(session.patient_token, "risks", "खून बह सकता है");
+      // The record takes an answer's last saved line, so this stands in for an event from before the flag.
+      appendEvent(db, session.id, "answer.saved", {
+        answerId: id,
+        english: "Bleeding.",
+      });
+      const record = await view(session.summary_token);
+      expect(pointOf(record, "risks", "bleeding").words).toMatchObject({
+        english: "Bleeding.",
+        machine,
+      });
+    },
+  );
 
   it("exports the events and the final hash as JSON", async () => {
     const token = await closedDemo();
@@ -765,9 +802,8 @@ describe("Verify", () => {
     const body = await (
       await get(`record/${session.summary_token}/export.json`)
     ).json();
-    expect(body.englishNote).toBe(
-      "Machine translation. The patient's own words are above.",
-    );
+    // English answers have no English line, so nothing in them is a machine translation.
+    expect(body.englishNote).toBeUndefined();
     expect(body.status).toBe(
       "Unsigned draft. The hospital consent form is signed separately.",
     );

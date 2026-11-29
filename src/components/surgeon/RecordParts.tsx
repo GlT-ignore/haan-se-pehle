@@ -119,14 +119,12 @@ function Quote({
   caption,
   language,
   keyless,
-  machine,
   clips,
 }: {
   words: Words;
   caption: string;
   language: Language;
   keyless: boolean;
-  machine: boolean;
   clips: Clips;
 }) {
   return (
@@ -140,7 +138,7 @@ function Quote({
           english={words.english}
           language={language}
           keyless={keyless}
-          machine={machine}
+          machine={words.machine}
         />
       </div>
       {words.clip && (
@@ -217,7 +215,6 @@ function PointRow({
             caption={caption}
             language={language}
             keyless={record.keyless}
-            machine={record.machineEnglish}
             clips={clips}
           />
         )}

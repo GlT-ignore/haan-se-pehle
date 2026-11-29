@@ -38,7 +38,7 @@ import {
   type ProcedureVersion,
   type TextSlot,
 } from "./procedures.ts";
-import { TRANSLATE_MAX_CHARS, sarvamMode, tts } from "./sarvam.ts";
+import { sarvamMode, tts } from "./sarvam.ts";
 import type { Sheet } from "./sheet.ts";
 
 const BASE_URL = "https://api.sarvam.ai";
@@ -141,7 +141,10 @@ async function inParallel<T, R>(
   return results;
 }
 
-export function chunks(text: string, max = TRANSLATE_MAX_CHARS): string[] {
+// mayura:v1 takes up to 1,000 characters per call (docs.sarvam.ai/api-reference-docs/text/translate).
+const MAYURA_MAX_CHARS = 1000;
+
+export function chunks(text: string, max = MAYURA_MAX_CHARS): string[] {
   const out: string[] = [];
   let current = "";
   const push = (piece: string) => {

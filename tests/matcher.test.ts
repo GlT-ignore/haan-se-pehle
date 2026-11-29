@@ -548,3 +548,46 @@ describe("confirmQuoted", () => {
     expect(confirmQuoted(points, said, [{ id, quote }])).toEqual([id]);
   });
 });
+
+// Live, the model gave three points of the about part as the recovery part's points, and quoted "hai" for infection.
+describe("confirmQuoted needs the point's own cue word in its quote", () => {
+  const about = "गॉलब्लैडर निकाल देंगे, छोटे छेद करके, और मुझे बेहोश करेंगे।";
+  const sugar = "Mujhe sugar ki dawai roz leni padti hai.";
+  it.each([
+    [
+      "about words claimed as recovery",
+      recovery.points,
+      about,
+      [
+        ["pain", "गॉलब्लैडर निकाल देंगे"],
+        ["back_to_work", "छोटे छेद करके"],
+        ["warning_signs", "मुझे बेहोश करेंगे"],
+      ],
+    ],
+    ["a lone pronoun", recovery.points, about, [["warning_signs", "मुझे"]]],
+    [
+      "a cue cut out of a blood test",
+      risks.points,
+      "Blood test hoga.",
+      [["bleeding", "Blood"]],
+    ],
+    [
+      "pain cut out of severe pain",
+      recovery.points,
+      "Tez dard ho sakta hai.",
+      [["pain", "dard"]],
+    ],
+    [
+      "a medicine sentence claimed as risks",
+      risks.points,
+      sugar,
+      [
+        ["bleeding", sugar],
+        ["infection", "hai"],
+      ],
+    ],
+  ])("refuses %s", (_label, points, said, claims) => {
+    const covered = claims.map(([id, quote]) => ({ id, quote }));
+    expect(confirmQuoted(points, said, covered)).toEqual([]);
+  });
+});

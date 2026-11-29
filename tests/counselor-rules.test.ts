@@ -228,6 +228,12 @@ describe("the new-conversation form's field messages", () => {
     expect(problems(change)).toEqual({ [field]: DESK_FIELD_MESSAGES[field] });
   });
 
+  it.each([[[]], ["x"], [undefined]])("names no field for %j", (sent) => {
+    const parsed = CounselorSessionBody.safeParse(sent);
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) expect(deskProblems(parsed.error)).toStrictEqual({});
+  });
+
   it("names each missing field of the guardian path", () => {
     expect(problems({ age: 15, consentPath: "guardian" })).toEqual({
       pathReason: DESK_FIELD_MESSAGES.pathReason,

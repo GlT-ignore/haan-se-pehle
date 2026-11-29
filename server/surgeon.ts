@@ -24,7 +24,7 @@ import {
   countSpeechCall,
   findBySummaryToken,
   saveAudio,
-  spendSarvamCall,
+  spendsPaidCalls,
   withoutNulls,
   type SessionRow,
 } from "./db.ts";
@@ -48,6 +48,7 @@ import {
   checkAnswer,
   isAudio,
   KEYLESS_TODAY,
+  paidCaller,
   requireJsonOrAudio,
   SPEECH_CALLS_PER_SESSION,
   speechLimit,
@@ -89,13 +90,13 @@ const SIGNED =
   "Closed and signed by both. The hospital consent form is signed separately.";
 const MACHINE_ENGLISH =
   "Machine translation. The patient's own words are above.";
-// A demo session that never turned on the real check has only Ramesh's written English, never a translation.
-const machineEnglish = (session: SessionRow) =>
-  session.is_demo === 0 || session.real_check === 1;
 // Two signatures of up to 200000 characters each, with room for the JSON around them.
 const closeLimit = limitBody(420 * 1024);
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const SESSIONS_LISTED = 100;
+
+type EnglishLine = { english: string | undefined; machine: boolean };
+const NO_ENGLISH: EnglishLine = { english: undefined, machine: false };
 
 type AnswerRecord = {
   id: number;
@@ -253,10 +254,7 @@ export function surgeonRoutes(
   const api = new Hono<StaffEnv>();
   api.use("/surgeon/*", requireStaff(db, "surgeon"));
 
-  const paidCall = (session: SessionRow) =>
-    (session.is_demo === 0 || session.real_check === 1) &&
-    sarvamMode() === "sarvam" &&
-    spendSarvamCall(db, settings.dailySarvamCalls);
+  const paidCall = paidCaller(db, settings.dailySarvamCalls);
 
   const nameOf = (id: number | undefined) =>
     id === undefined ? undefined : staffById(db, id)?.name;
@@ -310,34 +308,49 @@ export function surgeonRoutes(
     }
   }
 
+  // An English line saved before the machineEnglish flag was a translation on every session but a plain demo.
   function englishOf(session: SessionRow) {
-    const byAnswer = new Map<number, string>();
-    const byRecheck = new Map<number, string>();
+    const byAnswer = new Map<number, EnglishLine>();
+    const byRecheck = new Map<number, EnglishLine>();
     for (const event of sessionEvents(db, session.id)) {
       const data = payloadOf(event.payload);
-      if (typeof data?.english !== "string") continue;
+      if (typeof data?.english !== "string" || session.language === "en")
+        continue;
+      const line = {
+        english: data.english,
+        machine:
+          typeof data.machineEnglish === "boolean"
+            ? data.machineEnglish
+            : spendsPaidCalls(session),
+      };
       if (event.type === "answer.saved" && typeof data.answerId === "number")
-        byAnswer.set(data.answerId, data.english);
+        byAnswer.set(data.answerId, line);
       if (event.type === "recheck.saved" && typeof data.recheckId === "number")
-        byRecheck.set(data.recheckId, data.english);
+        byRecheck.set(data.recheckId, line);
     }
     // A demo answer with no translated line takes its English from Ramesh's script, line for line.
     const replies = demo.replies[session.language];
-    const scripted = (lines: DemoReply[], text: string) =>
-      session.is_demo === 1
-        ? lines.find((line) => (line.heard ?? line.said) === text)?.en
-        : undefined;
+    const scripted = (lines: DemoReply[], text: string): EnglishLine => {
+      const en =
+        session.is_demo === 1
+          ? lines.find((line) => (line.heard ?? line.said) === text)?.en
+          : undefined;
+      return { english: en, machine: false };
+    };
     return {
       answer: (a: AnswerRecord) =>
         session.language === "en"
-          ? undefined
+          ? NO_ENGLISH
           : (byAnswer.get(a.id) ??
             scripted(replies.parts[a.part_id] ?? [], a.transcript)),
       recheck: (r: RecheckRecord) =>
         session.language === "en"
-          ? undefined
+          ? NO_ENGLISH
           : (byRecheck.get(r.id) ??
             scripted([replies.recheck], r.transcript ?? "")),
+      machine: [...byAnswer.values(), ...byRecheck.values()].some(
+        (line) => line.machine,
+      ),
     };
   }
 
@@ -388,7 +401,7 @@ export function surgeonRoutes(
           if (first)
             words = {
               text: first.transcript,
-              english: english.answer(first),
+              ...english.answer(first),
               at: first.created_at,
               clip: clip(first.audio_id),
               inPerson: false,
@@ -397,7 +410,7 @@ export function surgeonRoutes(
           else if (resolved?.kind === "said_back")
             words = {
               text: resolved.transcript ?? "",
-              english: english.recheck(resolved),
+              ...english.recheck(resolved),
               at: resolved.at,
               clip: clip(resolved.audio_id),
               inPerson: true,
@@ -444,7 +457,7 @@ export function surgeonRoutes(
           at: answer.created_at,
           inPerson: false,
           text: answer.transcript,
-          english: english.answer(answer),
+          ...english.answer(answer),
           clip: clip(answer.audio_id),
           takenBack: answer.heard_right !== 1,
           assistedBy: answer.assisted_by,
@@ -502,7 +515,7 @@ export function surgeonRoutes(
         at: q.created_at,
         inPerson: false,
         text: q.text,
-        english: undefined,
+        ...NO_ENGLISH,
         clip: undefined,
         takenBack: false,
         assistedBy: undefined,
@@ -542,7 +555,7 @@ export function surgeonRoutes(
               at: r.at,
               inPerson: true,
               text: r.transcript ?? "",
-              english: english.recheck(r),
+              ...english.recheck(r),
               clip: clip(r.audio_id),
               takenBack: false,
               assistedBy: undefined,
@@ -563,14 +576,16 @@ export function surgeonRoutes(
     ].sort((a, b) => a.at.localeCompare(b.at));
 
     // The English line translates the whole answer, so a question's English is the matching question sentence in it.
-    const questionEnglish = (q: QuestionRecord) => {
+    const questionEnglish = (q: QuestionRecord): EnglishLine => {
       const answer = answers.find((a) => a.id === q.answer_id);
       const said = answer && english.answer(answer);
       const part = procedure.parts.find((p) => p.id === q.part_id);
-      if (!said || !part) return undefined;
+      if (!said?.english || !part) return NO_ENGLISH;
       const mine = questions.filter((other) => other.answer_id === q.answer_id);
-      const asked = match(part.points, said).questions;
-      return asked.length === mine.length ? asked[mine.indexOf(q)] : undefined;
+      const asked = match(part.points, said.english).questions;
+      return asked.length === mine.length
+        ? { english: asked[mine.indexOf(q)], machine: said.machine }
+        : NO_ENGLISH;
     };
 
     const actor = actorFor(c, session);
@@ -586,7 +601,6 @@ export function surgeonRoutes(
       canAct: !("error" in actor) && session.closed_at === undefined,
       actor: "error" in actor ? undefined : actor.name,
       keyless: sarvamMode() === "keyless",
-      machineEnglish: machineEnglish(session),
       session: {
         id: session.id,
         patientName: session.patient_name,
@@ -630,7 +644,7 @@ export function surgeonRoutes(
         id: q.id,
         partId: q.part_id,
         text: q.text,
-        english: language === "en" ? undefined : questionEnglish(q),
+        ...questionEnglish(q),
         at: q.created_at,
         answeredAt: q.answered_at,
         answeredBy: q.answered_name,
@@ -871,6 +885,7 @@ export function surgeonRoutes(
             transcript: words.text,
             checkKind: checked.kind,
             english: checked.english,
+            machineEnglish: checked.english !== undefined,
             clipSha256: clip?.sha256,
             byStaffId: staff.id,
           });
@@ -1027,6 +1042,10 @@ export function surgeonRoutes(
       return data.matched === true ? "Code matched" : "Code did not match";
     if (step.type === "recording.stopped")
       return data.source === "tap" ? "Tapped Stop recording" : "Asked by voice";
+    if (step.type === "real_check.on" && typeof data.answersBefore === "number")
+      return data.answersBefore === 0
+        ? "Before the first answer"
+        : `After answer ${data.answersBefore}`;
     return undefined;
   }
 
@@ -1096,7 +1115,7 @@ export function surgeonRoutes(
         closedAt: session.closed_at,
         status: session.closed_at ? SIGNED : UNSIGNED,
         note: HONEST_NOTE,
-        englishNote: machineEnglish(session) ? MACHINE_ENGLISH : undefined,
+        englishNote: englishOf(session).machine ? MACHINE_ENGLISH : undefined,
         unchanged:
           !steps.some((s) => s.changed) && !files.some((f) => f.changed),
         finalHash: steps.at(-1)?.hash,

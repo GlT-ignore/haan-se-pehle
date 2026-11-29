@@ -24,6 +24,7 @@ import {
   type Language,
   type Part,
   type Procedure,
+  type RealCheckState,
 } from "../shared/schema.ts";
 import {
   countSpeechCall,
@@ -36,6 +37,7 @@ import {
   saveAudio,
   saveQuestion,
   sessionAnswers,
+  sessionById,
   sessionQuestions,
   setStartChoices,
   setRecordOk,
@@ -67,7 +69,7 @@ import {
 import { appendEvent, closedRace, sealed } from "./record.ts";
 import { pinMatches } from "./staff.ts";
 import {
-  TRANSLATE_MAX_CHARS,
+  ANSWER_TRANSLATE_MAX_CHARS,
   check,
   sarvamMode,
   stt,
@@ -138,14 +140,14 @@ function yesOrNo(text: string): boolean | undefined {
   return reply === undefined ? undefined : reply === "yes";
 }
 
-// The English line costs its own paid call; when none is left, or the answer is too long for one call, there is none.
+// The English line costs its own paid call; an English answer, or one with no call left or too long for one, has none.
 async function englishOf(
   text: string,
   language: Language,
   paid: () => boolean,
 ): Promise<string | undefined> {
-  if (language === "en") return text;
-  if (text.length > TRANSLATE_MAX_CHARS || !paid()) return undefined;
+  if (language === "en" || text.length > ANSWER_TRANSLATE_MAX_CHARS || !paid())
+    return undefined;
   const translated = await translateToEnglish(text, language);
   return translated.kind === "ok" ? translated.english : undefined;
 }
@@ -179,6 +181,11 @@ export async function checkAnswer(
   };
 }
 
+// Only a keyed server spends from the day's budget; keyless calls cost nothing.
+export const paidCaller =
+  (db: Database.Database, dailySarvamCalls: number) => (session: SessionRow) =>
+    sarvamMode() === "sarvam" && spendSarvamCall(db, dailySarvamCalls, session);
+
 type Words = {
   text: string;
   source: AnswerSource;
@@ -196,12 +203,17 @@ export function apiRoutes(
   const api = new Hono();
   api.onError(closedRace);
 
-  // Only a keyed server spends from the day's budget; keyless calls cost nothing. A demo session spends only after
-  // "Use the real check", so anyone can run it as often as they like for free.
-  const paidCall = (session: SessionRow) =>
-    (session.is_demo === 0 || session.real_check === 1) &&
-    sarvamMode() === "sarvam" &&
-    spendSarvamCall(db, settings.dailySarvamCalls);
+  const paidCall = paidCaller(db, settings.dailySarvamCalls);
+
+  // A demo session's real check as the patient sees it: "used_up" once it was on and its calls ran out.
+  function realCheckOf(session: SessionRow): RealCheckState | undefined {
+    if (session.is_demo !== 1) return undefined;
+    const open =
+      sarvamMode() === "sarvam" &&
+      sarvamCallsLeft(db, settings.dailySarvamCalls, session);
+    if (session.real_check === 1) return open ? "on" : "used_up";
+    return open ? "off" : "unavailable";
+  }
 
   // Seeded on first start and kept while a session points at it, so a missing version is a broken database.
   function procedureOf(session: SessionRow): Procedure {
@@ -354,7 +366,7 @@ export function apiRoutes(
         ended: partStates(db, row, procedure).every((p) => p.finished),
         closedAt: row.closed_at,
         demoSummaryToken: row.is_demo === 1 ? row.summary_token : undefined,
-        realCheck: row.is_demo === 1 ? row.real_check === 1 : undefined,
+        realCheck: realCheckOf(row),
       },
       procedure,
       // The session's own language stays even when its version is no longer live; the start route has the last word.
@@ -422,17 +434,24 @@ export function apiRoutes(
       );
     const closed = sealed(c, session);
     if (closed) return closed;
-    if (
-      sarvamMode() === "keyless" ||
-      !sarvamCallsLeft(db, settings.dailySarvamCalls)
-    )
+    const state = realCheckOf(session);
+    if (state === "unavailable" || state === "used_up")
       return c.json(
         { error: "The real check is not available right now.", keyless: true },
         503,
       );
-    db.prepare("UPDATE sessions SET real_check = 1 WHERE id = ?").run(
-      session.id,
-    );
+    // The record shows from which answer on the model checked.
+    db.transaction(() => {
+      const turned = db
+        .prepare(
+          "UPDATE sessions SET real_check = 1 WHERE id = ? AND real_check = 0",
+        )
+        .run(session.id);
+      if (turned.changes === 1)
+        appendEvent(db, session.id, "real_check.on", {
+          answersBefore: sessionAnswers(db, session.id).length,
+        });
+    })();
     return c.body(null, 204);
   });
 
@@ -559,6 +578,8 @@ export function apiRoutes(
           ...answer,
           clipSha256: clip?.sha256,
           english: checked.english,
+          // Every English line saved is the translate model's; a line saved before this flag has no flag at all.
+          machineEnglish: checked.english !== undefined,
           assistedBy,
         });
         return answerId;
@@ -572,6 +593,8 @@ export function apiRoutes(
           text,
           topic: topicOf(part.points, text),
         })),
+        // Read again: "Use the real check" may have been tapped while the answer was checked.
+        realCheck: realCheckOf(sessionById(db, session.id) ?? session),
       });
     },
   );

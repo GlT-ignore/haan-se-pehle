@@ -223,9 +223,9 @@ export async function check(
   }
 }
 
-// mayura:v1 takes up to 1,000 characters per call (docs.sarvam.ai/api-reference-docs/text/translate); an answer's
-// English line keeps the same cap, so it stays one call.
-export const TRANSLATE_MAX_CHARS = 1000;
+// sarvam-translate:v1 takes up to 2,000 characters per call (docs.sarvam.ai/api-reference-docs/text/translate), so an
+// answer's English line is one call.
+export const ANSWER_TRANSLATE_MAX_CHARS = 2000;
 
 const TranslateResponse = z.object({ translated_text: z.string() });
 
