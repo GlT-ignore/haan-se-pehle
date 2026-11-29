@@ -6,6 +6,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { api } from "./api.ts";
 import { openDb, purgeExpired } from "./db.ts";
 import { DEMO_PIN, readEnv } from "./env.ts";
+import { procedureClips } from "./procedures-routes.ts";
 import { seedStaff } from "./staff.ts";
 
 const env = readEnv(process.env);
@@ -35,8 +36,11 @@ app.route(
     dailySarvamCalls: env.SARVAM_DAILY_CALLS,
     hospitalName: env.HOSPITAL_NAME,
     showDemoPin: env.STAFF_DEMO_PIN === DEMO_PIN ? DEMO_PIN : undefined,
+    procedureRunCapRupees: env.PROCEDURE_RUN_CAP_RUPEES,
   }),
 );
+// Before the static files: generated clips live in the data volume, not in dist.
+app.route("/audio", procedureClips(db));
 app.use("*", serveStatic({ root: DIST }));
 app.get("*", serveStatic({ root: DIST, path: "index.html" }));
 app.onError((error, c) => {

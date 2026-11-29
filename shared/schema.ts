@@ -221,6 +221,129 @@ export const ConfigSchema = z.object({
   check: ModeSchema,
 });
 
+const VersionStatusSchema = z.enum(["generating", "review", "live", "retired"]);
+const LineCheckSchema = z.enum(["match", "changed", "to_check"]);
+const RunStatusSchema = z.enum(["running", "done", "stopped", "error"]);
+
+export const OperationSchema = z.object({
+  id: z.number().int(),
+  nameEn: z.string().min(1),
+  titleHi: z.string().optional(),
+  liveAt: z.string().optional(),
+  liveBy: z.string().optional(),
+  masterVersion: z.number().int(),
+  sourceName: z.string().optional(),
+  masterAt: z.string().min(1),
+  languages: z.array(
+    z.object({
+      language: LanguageSchema,
+      versionId: z.number().int(),
+      version: z.number().int(),
+      status: VersionStatusSchema,
+      liveVersion: z.number().int().optional(),
+    }),
+  ),
+  run: z
+    .object({
+      id: z.number().int(),
+      status: RunStatusSchema,
+      error: z.string().optional(),
+      step: z.string().optional(),
+    })
+    .optional(),
+});
+
+export const SheetInfoSchema = z.object({
+  name: z.string().min(1),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  pages: z.number().int().optional(),
+  words: z.number().int(),
+  characters: z.number().int(),
+  existing: z
+    .object({
+      procedureId: z.number().int(),
+      nameEn: z.string().min(1),
+      masterVersion: z.number().int(),
+    })
+    .optional(),
+});
+
+const OperationName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(80)
+  .refine(
+    (name) => name.isWellFormed() && !/[\p{Cc}\p{Bidi_Control}]/u.test(name),
+  );
+
+export const GenerateBody = z.object({
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  name: OperationName,
+  languages: z
+    .array(LanguageSchema)
+    .min(1)
+    .refine((list) => new Set(list).size === list.length),
+  voices: z
+    .array(VoiceSchema)
+    .min(1)
+    .refine((list) => new Set(list).size === list.length),
+});
+
+export const RunSchema = z.object({
+  id: z.number().int(),
+  procedureId: z.number().int(),
+  status: RunStatusSchema,
+  estimatePaise: z.number().int(),
+  spentPaise: z.number().int(),
+  capPaise: z.number().int(),
+  error: z.string().optional(),
+  step: z.string().optional(),
+});
+
+const ReviewLineSchema = z.object({
+  id: z.number().int(),
+  key: z.string().min(1),
+  label: z.string().min(1),
+  masterText: z.string().min(1),
+  text: z.string().min(1),
+  backText: z.string().optional(),
+  check: LineCheckSchema,
+  note: z.string().optional(),
+  withDoctor: z.boolean(),
+  editedBy: z.string().optional(),
+  editedAt: z.string().optional(),
+  spoken: z.boolean(),
+  clip: z.string().optional(),
+});
+
+export const ReviewSchema = z.object({
+  procedure: z.object({ id: z.number().int(), nameEn: z.string().min(1) }),
+  version: z.object({
+    id: z.number().int(),
+    language: LanguageSchema,
+    version: z.number().int(),
+    masterVersion: z.number().int(),
+    status: VersionStatusSchema,
+    sourceName: z.string().optional(),
+    madeBy: z.enum(["generated", "hand"]),
+    createdAt: z.string().min(1),
+    approvedBy: z.string().optional(),
+    approvedAt: z.string().optional(),
+  }),
+  liveVersion: z.number().int().optional(),
+  lines: z.array(ReviewLineSchema),
+});
+
+export const EditLineBody = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(1)
+    .max(1000)
+    .refine((text) => text.isWellFormed() && !/\p{Cc}/u.test(text)),
+});
+
 export type Point = z.infer<typeof PointSchema>;
 export type Procedure = z.infer<typeof ProcedureSchema>;
 export type PatientView = z.infer<typeof PatientViewSchema>;
@@ -241,6 +364,13 @@ export type StaffRole = z.infer<typeof StaffRoleSchema>;
 export type StaffPeople = z.infer<typeof StaffPeopleSchema>;
 export type StaffMe = z.infer<typeof StaffMeSchema>;
 export type LiveProcedure = z.infer<typeof LiveProcedureSchema>;
+export type VersionStatus = z.infer<typeof VersionStatusSchema>;
+export type LineCheck = z.infer<typeof LineCheckSchema>;
+export type Operation = z.infer<typeof OperationSchema>;
+export type SheetInfo = z.infer<typeof SheetInfoSchema>;
+export type Run = z.infer<typeof RunSchema>;
+export type Review = z.infer<typeof ReviewSchema>;
+export type ReviewLine = z.infer<typeof ReviewLineSchema>;
 
 export function forVoice<T extends { hi: string; hiMale?: string }>(
   text: T,

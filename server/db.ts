@@ -8,6 +8,7 @@ import {
   DEFAULT_PROCEDURE,
   liveVersion,
   loadVersion,
+  seedExample,
   seedProcedures,
 } from "./procedures.ts";
 import { appendEvent, sha256Hex } from "./record.ts";
@@ -352,6 +353,7 @@ export function openDb(dataDir: string): Database.Database {
   }
   db.pragma("foreign_keys = ON");
   seedProcedures(db);
+  seedExample(db);
   return db;
 }
 

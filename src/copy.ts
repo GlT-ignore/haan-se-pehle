@@ -441,12 +441,165 @@ export const copy = {
     printTitle: "Conversation record",
   },
   procedures: {
-    context: "Procedures",
+    context: "Counselor desk · Operations",
     listTitle: "Operations",
+    listTitleHi: "ऑपरेशन",
+    add: "Add an operation",
+    loading: "Loading the operations...",
+    loadError: "Could not load the operations. Reload to try again.",
+    master: (version: number) => `English master v${version}`,
+    open: "Open",
+    review: "Review",
+    tryAgain: "Try again",
+    live: (version: number) => `Live v${version}`,
+    needsReview: (version: number) =>
+      version === 1 ? "Needs review" : `v${version} needs review`,
+    generating: "Generating",
+    generatingNow: "Making the script now",
+    howTitle: "How a script goes live",
+    howTitleHi: "स्क्रिप्ट कैसे लाइव होती है",
+    howSteps: [
+      "Upload the hospital's English consent sheet. It becomes the master, locked as v1.",
+      "See the cost, then Generate. Saathi's lines and voice clips are made in each language.",
+      "Check each language line by line, for meaning, and approve it with your name.",
+      "Patients hear only approved versions. A new consent sheet is checked and approved again.",
+    ],
     newTitle: "Add an operation",
-    reviewTitle: "Review the script",
-    approve: "Approve",
-    approvedBy: (name: string, at: string) => `Approved by ${name}, ${at}`,
+    newTitleHi: "नया ऑपरेशन",
+    nameLabel: "Operation name",
+    nameHelp: "As it appears on the consent sheet.",
+    sheetLabel: "Consent sheet (English)",
+    choose: "Choose a file",
+    chooseHelp: "PDF, .docx or .txt, up to 5 MB.",
+    example: "Download the example sheet (hernia)",
+    reading: "Reading the sheet...",
+    replace: "Replace",
+    pages: (pages: number) => `${pages} ${pages === 1 ? "page" : "pages"}`,
+    words: (words: number) => `${words.toLocaleString("en-IN")} words`,
+    justNow: "uploaded just now",
+    sameFile: (version: number) => `same file as version ${version}`,
+    sheetNote:
+      "This sheet becomes the English master. Saathi only says what is in it.",
+    languagesLabel: "Languages for patients",
+    languagesHelp: "From your hospital settings.",
+    voicesLabel: "Saathi's voices",
+    voicesHelp: "The patient picks one on the first screen.",
+    voiceNames: { ishita: "Ishita (female)", ashutosh: "Ashutosh (male)" },
+    generate: (rupees: number) => `Generate · ₹${rupees}`,
+    starting: "Starting...",
+    generateNote:
+      "Takes about 5 minutes. You can leave this page; the operation shows “Needs review” when it is ready.",
+    keyNotSet:
+      "Key not set. Generate needs a Sarvam key on the server. The hernia example shows the review without one.",
+    overCap: (cap: number) =>
+      `Over the ₹${cap} cap for one run. Pick fewer languages or voices.`,
+    needName: "Type the operation name.",
+    useVersion: (version: number) => `Use version ${version} · ₹0`,
+    useNote: "Nothing is made again and nothing is charged.",
+    costTitle: "Cost to generate",
+    costTitleHi: "खर्च",
+    scriptRow: (languages: string) => `Saathi's script in ${languages}`,
+    checkRow: "Meaning check (back to English)",
+    clipsRow: "Voice clips",
+    characters: (chars: number) =>
+      `${chars.toLocaleString("en-IN")} characters`,
+    clipsDetail: (voices: number, languages: number, chars: number) =>
+      `${voices} ${voices === 1 ? "voice" : "voices"} × ${languages} ${languages === 1 ? "language" : "languages"} · ${chars.toLocaleString("en-IN")} characters`,
+    englishOnly: "English master only, no translation",
+    total: "Total",
+    gst: "incl. 18% GST",
+    costNote:
+      "You pay only for lines that change. Uploading the same sheet again costs ₹0.",
+    capNote: (cap: number) =>
+      `An estimate before anything is spent. The run stops before it goes over the ₹${cap} cap.`,
+    waitSheet: "Upload the sheet to see the cost.",
+    alreadyScript: (version: number) => `Already made for version ${version}`,
+    alreadyCheck: "Already checked",
+    alreadyClips: "Clips already made",
+    sameTotal: (version: number) => `Nothing changed since version ${version}`,
+    alreadyNote: (name: string, version: number) =>
+      `Already generated. This sheet matches ${name} version ${version}, so nothing is charged.`,
+    reviewTitle: (language: string) => `Review ${language}`,
+    versionTitle: (language: string, version: number) =>
+      `${language} version ${version}`,
+    fromMaster: (language: string, version: number, master: number) =>
+      `${language} v${version} from English master v${master}`,
+    aiDraft: "AI wrote this draft",
+    aiDraftApproved: "AI draft, approved by a counselor",
+    handDraft: "Written by hand, needs hospital review",
+    masterColumn: "English master",
+    generatedColumn: (language: string) => `${language} · generated`,
+    backColumn: "Back to English · check",
+    listen: "Listen",
+    noClip: "No clip yet",
+    match: "Meaning matches",
+    edited: "edited",
+    changed: "Blocked: meaning changed",
+    toCheck: "To check",
+    withDoctor: "With the doctor",
+    editLine: "Edit line",
+    editLabel: (language: string) => `New ${language} words`,
+    saveCheck: "Save and check",
+    checking: "Checking the meaning...",
+    cancel: "Cancel",
+    sendDoctor: "Send to doctor",
+    doctorWaiting: "Waiting for the surgeon to read it.",
+    keepWords: "Keep these words",
+    approve: (language: string, version: number) =>
+      `Approve ${language} version ${version}`,
+    makingLive: "Making it live...",
+    counts: (c: {
+      match: number;
+      blocked: number;
+      check: number;
+      doctor: number;
+    }) =>
+      [
+        `${c.match} lines match`,
+        c.blocked > 0 && `${c.blocked} blocked`,
+        c.check > 0 && `${c.check} to check`,
+        c.doctor > 0 && `${c.doctor} with the doctor`,
+      ]
+        .filter(Boolean)
+        .join(" · ") + ".",
+    opensWhen: "Approve opens when nothing is blocked or with the doctor.",
+    approvedBy: (name: string, at: string) => `Approved by ${name} · ${at}`,
+    approvedDetail: (
+      from: string,
+      file: string,
+      lines: number,
+      edited: number,
+    ) =>
+      `${from} (${file}). ${lines} lines checked, ${edited} edited by hand. This version can no longer change.`,
+    checkingTitle: "What you are checking",
+    checkingTitleHi: "आप क्या जाँचते हैं",
+    checkingPoints: (language: string, sample: string) => [
+      `Meaning only: the ${language} says what the English master says, no more, no less.`,
+      `Medical words may stay English, in ${language} letters (${sample}).`,
+      "Anything new, like a number, a risk, a medicine or a promise, cannot be approved here. Send it to the doctor.",
+      "Play each line. AI wrote the first draft; you are the human check.",
+    ],
+    medicalSample: { hi: "बाइल, गॉलब्लैडर", te: "బైల్, గాల్‌బ్లాడర్", en: "bile" },
+    versionCard: "Version",
+    versionLine: (language: string, version: number, master: number) =>
+      `${language} v${version} · from English master v${master}`,
+    madeAt: (at: string) => `Generated ${at} · not approved yet`,
+    stillHear: (language: string, live: number, version: number) =>
+      `Patients still hear ${language} v${live} until v${version} is approved.`,
+    noneYet: (language: string) =>
+      `No patient hears ${language} until a version is approved.`,
+    liveAt: (at: string) => `Approved ${at} · live for new patients`,
+    liveSince: (at: string) => `Live since ${at}`,
+    noBack: "Not checked yet",
+    liveNote:
+      "Each conversation records the version the patient heard. The surgeon sees the same script.",
+    retired:
+      "A newer version replaced this one. Conversations that used it keep it.",
+    languagesNav: "Languages",
+    notFound: "This version was not found.",
+    allOperations: "All operations",
+    saveError:
+      "Could not save. Check that the server is running, then try again.",
   },
   tour: {
     title: "The 3-step demo",

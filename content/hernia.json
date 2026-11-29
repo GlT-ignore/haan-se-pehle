@@ -1,0 +1,491 @@
+{
+  "id": "hernia",
+  "title": {
+    "hi": "हर्निया का ऑपरेशन",
+    "te": "హెర్నియా ఆపరేషన్",
+    "en": "Inguinal hernia repair"
+  },
+  "parts": [
+    {
+      "id": "about",
+      "title": {
+        "hi": "ऑपरेशन क्या है",
+        "te": "ఆపరేషన్ అంటే ఏంటి",
+        "en": "What the operation is"
+      },
+      "lines": [
+        {
+          "id": "about-l1",
+          "hi": "इंगुइनल हर्निया ग्रोइन में, यानी जांघ के जोड़ के पास, एक उभार है। पेट के अंदर का हिस्सा मसल की कमज़ोर जगह से बाहर आ जाता है।",
+          "te": "ఇంగ్వైనల్ హెర్నియా అంటే గ్రోయిన్‌లో, అంటే గజ్జల్లో వచ్చే ఉబ్బు. కడుపు లోపలి భాగం కండరంలోని బలహీనమైన చోటు నుండి బయటికి వస్తుంది.",
+          "en": "An inguinal hernia is a bulge in the groin. Part of the inside of the belly pushes through a weak spot in the muscle.",
+          "audio": "hernia-about-l1"
+        },
+        {
+          "id": "about-l2",
+          "hi": "इस ऑपरेशन में सर्जन उभार को वापस अंदर करते हैं और कमज़ोर जगह को ठीक करते हैं।",
+          "te": "ఈ ఆపరేషన్‌లో సర్జన్ ఆ ఉబ్బును మళ్ళీ లోపలికి నెట్టి, బలహీనమైన చోటును రిపేర్ చేస్తారు.",
+          "en": "In this operation, the surgeon pushes the bulge back and repairs the weak spot.",
+          "audio": "hernia-about-l2"
+        },
+        {
+          "id": "about-l3",
+          "hi": "ज़्यादातर कमज़ोर जगह पर एक नरम मेश लगाई जाती है, ताकि दीवार मज़बूत हो।",
+          "te": "చాలాసార్లు, గోడ బలంగా ఉండటానికి బలహీనమైన చోటు మీద ఒక మెత్తని మెష్ పెడతారు.",
+          "en": "Most often, a soft mesh is placed over the weak spot to make the wall stronger.",
+          "audio": "hernia-about-l3"
+        },
+        {
+          "id": "about-l4",
+          "hi": "आपको सुलाने की दवा दी जाएगी, या उस जगह को सुन्न करने की दवा।",
+          "te": "మీకు నిద్రపోయే మందు గానీ, ఆ చోటు మొద్దుబారే మందు గానీ ఇస్తారు.",
+          "en": "You will get medicine to make you sleep, or medicine to numb the area.",
+          "audio": "hernia-about-l4"
+        }
+      ],
+      "ask": {
+        "hi": "अब अपने शब्दों में बताइए: इस ऑपरेशन में क्या होगा?",
+        "te": "ఇప్పుడు మీ మాటల్లో చెప్పండి: ఈ ఆపరేషన్‌లో ఏం జరుగుతుంది?",
+        "en": "Now tell me in your own words: what will happen in this operation?",
+        "audio": "about-ask"
+      },
+      "points": [
+        {
+          "id": "repair",
+          "label": { "hi": "कमज़ोर जगह ठीक", "te": "రిపేర్", "en": "Repair" },
+          "words": [
+            "repair*",
+            "fix*",
+            "weak*",
+            "bulge*",
+            "push* back",
+            "ठीक",
+            "मरम्मत",
+            "कमज़ोर",
+            "कमजोर",
+            "उभार",
+            "theek",
+            "thik",
+            "kamzor",
+            "రిపేర్*",
+            "బలహీన*",
+            "సరిచేస*",
+            "ఉబ్బు*",
+            "balaheena*"
+          ],
+          "exclude": [],
+          "reexplain": {
+            "hi": "सर्जन उभार को वापस उसकी जगह करते हैं और मसल की दीवार की कमज़ोर जगह को ठीक करते हैं।",
+            "te": "సర్జన్ ఉబ్బును మళ్ళీ దాని చోటుకి నెట్టి, కండరం గోడలోని బలహీనమైన చోటును రిపేర్ చేస్తారు.",
+            "en": "The surgeon pushes the bulge back into place and repairs the weak spot in the muscle wall.",
+            "audio": "hernia-repair-re"
+          }
+        },
+        {
+          "id": "mesh",
+          "label": { "hi": "मेश", "te": "మెష్", "en": "Mesh" },
+          "words": [
+            "mesh*",
+            "net",
+            "मेश",
+            "जाली",
+            "jaali",
+            "jali",
+            "మెష్*",
+            "వల",
+            "vala"
+          ],
+          "exclude": [],
+          "reexplain": {
+            "hi": "ज़्यादातर कमज़ोर जगह पर नरम मेश लगाई जाती है, जिससे दीवार मज़बूत होती है।",
+            "te": "చాలాసార్లు బలహీనమైన చోటు మీద మెత్తని మెష్ పెడతారు, దాంతో గోడ బలంగా అవుతుంది.",
+            "en": "Most often a soft mesh is placed over the weak spot to make the wall stronger.",
+            "audio": "hernia-mesh-re"
+          }
+        },
+        {
+          "id": "asleep",
+          "label": {
+            "hi": "नींद या सुन्न",
+            "te": "నిద్ర లేదా మొద్దుబారడం",
+            "en": "Asleep or numb"
+          },
+          "words": [
+            "sleep*",
+            "asleep",
+            "anesthe*",
+            "anaesthe*",
+            "numb*",
+            "बेहोश*",
+            "सुला*",
+            "सुन्न*",
+            "नींद",
+            "neend",
+            "behosh*",
+            "sunn",
+            "నిద్ర*",
+            "మత్తు*",
+            "మొద్దుబార*",
+            "nidra*",
+            "mathu*",
+            "mattu*"
+          ],
+          "exclude": [],
+          "reexplain": {
+            "hi": "आपको सुलाने की दवा या उस जगह को सुन्न करने की दवा दी जाएगी।",
+            "te": "మీకు నిద్రపోయే మందు గానీ, ఆ చోటు మొద్దుబారే మందు గానీ ఇస్తారు.",
+            "en": "You will get medicine to make you sleep, or medicine to numb the area.",
+            "audio": "hernia-asleep-re"
+          }
+        }
+      ],
+      "review": "needs hospital review"
+    },
+    {
+      "id": "risks",
+      "title": {
+        "hi": "मुख्य रिस्क",
+        "te": "ముఖ్యమైన రిస్క్‌లు",
+        "en": "Main risks"
+      },
+      "lines": [
+        {
+          "id": "risks-l1",
+          "hi": "हर ऑपरेशन में कुछ रिस्क होते हैं।",
+          "te": "ప్రతి ఆపరేషన్‌లో కొన్ని రిస్క్‌లు ఉంటాయి.",
+          "en": "Every operation has some risks.",
+          "audio": "hernia-risks-l1"
+        },
+        {
+          "id": "risks-l2",
+          "hi": "ग्रोइन में ब्लीडिंग हो सकती है या नील पड़ सकता है।",
+          "te": "గ్రోయిన్‌లో బ్లీడింగ్ గానీ, కమిలిన మచ్చ గానీ రావచ్చు.",
+          "en": "There may be bleeding or bruising in the groin.",
+          "audio": "hernia-risks-l2"
+        },
+        {
+          "id": "risks-l3",
+          "hi": "घाव में इन्फेक्शन हो सकता है।",
+          "te": "గాయానికి ఇన్ఫెక్షన్ రావచ్చు.",
+          "en": "The wound can get an infection.",
+          "audio": "hernia-risks-l3"
+        },
+        {
+          "id": "risks-l4",
+          "hi": "कुछ लोगों को थोड़े समय के लिए पेशाब करने में दिक्कत हो सकती है।",
+          "te": "కొంతమందికి కొంత సమయం మూత్రం పోయడం కష్టంగా ఉండొచ్చు.",
+          "en": "For a short time, some people find it hard to pass urine.",
+          "audio": "hernia-risks-l4"
+        },
+        {
+          "id": "risks-l5",
+          "hi": "कुछ लोगों को ग्रोइन में लंबे समय तक दर्द या सुन्नपन रह सकता है।",
+          "te": "కొంతమందికి గ్రోయిన్‌లో నొప్పి గానీ, మొద్దుబారడం గానీ చాలా కాలం ఉండొచ్చు.",
+          "en": "Some people have pain or numbness in the groin that lasts a long time.",
+          "audio": "hernia-risks-l5"
+        },
+        {
+          "id": "risks-l6",
+          "hi": "अच्छी तरह ठीक करने के बाद भी हर्निया वापस आ सकता है।",
+          "te": "బాగా రిపేర్ చేసిన తర్వాత కూడా హెర్నియా మళ్ళీ రావచ్చు.",
+          "en": "The hernia can come back, even after a good repair.",
+          "audio": "hernia-risks-l6"
+        }
+      ],
+      "ask": {
+        "hi": "अब अपने शब्दों में बताइए: इस ऑपरेशन के मुख्य रिस्क क्या हैं?",
+        "te": "ఇప్పుడు మీ మాటల్లో చెప్పండి: ఈ ఆపరేషన్‌లో ముఖ్యమైన రిస్క్‌లు ఏంటి?",
+        "en": "Now tell me in your own words: what are the main risks?",
+        "audio": "risks-ask"
+      },
+      "points": [
+        {
+          "id": "bleeding",
+          "label": { "hi": "ख़ून बहना", "te": "బ్లీడింగ్", "en": "Bleeding" },
+          "words": [
+            "bleed*",
+            "bled",
+            "blood",
+            "bruis*",
+            "खून",
+            "ख़ून",
+            "ब्लीडिंग",
+            "नील",
+            "khoon",
+            "khun",
+            "neel",
+            "బ్లీడింగ్*",
+            "రక్తం",
+            "రక్తస్రావం",
+            "కమిలి*",
+            "raktham",
+            "raktam"
+          ],
+          "exclude": [
+            "blood test*",
+            "blood pressure",
+            "blood sugar",
+            "खून की जांच",
+            "ब्लड प्रेशर",
+            "ब्लड शुगर",
+            "బ్లడ్ టెస్ట్*"
+          ],
+          "reexplain": {
+            "hi": "ऑपरेशन के बाद ग्रोइन में ब्लीडिंग हो सकती है या नील पड़ सकता है।",
+            "te": "ఆపరేషన్ తర్వాత గ్రోయిన్‌లో బ్లీడింగ్ గానీ, కమిలిన మచ్చ గానీ రావచ్చు.",
+            "en": "There may be bleeding or bruising in the groin after the operation.",
+            "audio": "hernia-bleeding-re"
+          }
+        },
+        {
+          "id": "infection",
+          "label": { "hi": "इन्फ़ेक्शन", "te": "ఇన్ఫెక్షన్", "en": "Infection" },
+          "words": [
+            "infect*",
+            "इन्फेक्शन",
+            "इंफेक्शन",
+            "संक्रमण",
+            "sankraman",
+            "pus",
+            "पस",
+            "मवाद",
+            "ఇన్ఫెక్షన్*",
+            "చీము*",
+            "cheemu"
+          ],
+          "exclude": [],
+          "reexplain": {
+            "hi": "जहाँ कट लगा है, उस घाव में इन्फेक्शन हो सकता है।",
+            "te": "కట్ చేసిన చోట గాయానికి ఇన్ఫెక్షన్ రావచ్చు.",
+            "en": "The wound where the cut was made can get an infection.",
+            "audio": "hernia-infection-re"
+          }
+        },
+        {
+          "id": "urine",
+          "label": {
+            "hi": "पेशाब में दिक्कत",
+            "te": "మూత్రం కష్టం",
+            "en": "Passing urine"
+          },
+          "words": [
+            "urine",
+            "urinat*",
+            "pee",
+            "peeing",
+            "पेशाब",
+            "मूत्र",
+            "peshab",
+            "pishab",
+            "మూత్ర*",
+            "mutram",
+            "moothram"
+          ],
+          "exclude": [],
+          "reexplain": {
+            "hi": "ऑपरेशन के बाद थोड़े समय तक कुछ लोगों को पेशाब करने में दिक्कत होती है।",
+            "te": "ఆపరేషన్ తర్వాత కొంత సమయం కొంతమందికి మూత్రం పోయడం కష్టంగా ఉంటుంది.",
+            "en": "For a short time after the operation, some people find it hard to pass urine.",
+            "audio": "hernia-urine-re"
+          }
+        },
+        {
+          "id": "lasting_pain",
+          "label": {
+            "hi": "लंबा दर्द",
+            "te": "చాలా కాలం నొప్పి",
+            "en": "Lasting pain"
+          },
+          "words": [
+            "numb*",
+            "long time",
+            "lasting",
+            "chronic",
+            "सुन्न*",
+            "लंबे समय",
+            "lambe samay",
+            "మొద్దుబార*",
+            "చాలా కాలం",
+            "chala kalam"
+          ],
+          "exclude": [],
+          "reexplain": {
+            "hi": "कुछ लोगों को ग्रोइन में लंबे समय तक दर्द या सुन्नपन रह सकता है।",
+            "te": "కొంతమందికి గ్రోయిన్‌లో నొప్పి గానీ, మొద్దుబారడం గానీ చాలా కాలం ఉండొచ్చు.",
+            "en": "Some people have pain or numbness in the groin that lasts a long time.",
+            "audio": "hernia-lasting-pain-re"
+          }
+        },
+        {
+          "id": "comes_back",
+          "label": {
+            "hi": "हर्निया वापस आना",
+            "te": "హెర్నియా మళ్ళీ రావడం",
+            "en": "Can come back"
+          },
+          "words": [
+            "come back",
+            "comes back",
+            "coming back",
+            "recur*",
+            "return*",
+            "वापस",
+            "फिर से",
+            "wapas",
+            "vapas",
+            "phir se",
+            "మళ్ళీ",
+            "తిరిగి",
+            "malli",
+            "thirigi"
+          ],
+          "exclude": [],
+          "reexplain": {
+            "hi": "अच्छी तरह ठीक होने के बाद भी हर्निया फिर से आ सकता है।",
+            "te": "బాగా రిపేర్ చేసినా కూడా హెర్నియా మళ్ళీ రావచ్చు.",
+            "en": "Even after a good repair, the hernia can come back.",
+            "audio": "hernia-comes-back-re"
+          }
+        }
+      ],
+      "review": "needs hospital review"
+    },
+    {
+      "id": "recovery",
+      "title": {
+        "hi": "ऑपरेशन के बाद",
+        "te": "ఆపరేషన్ తర్వాత",
+        "en": "After the operation"
+      },
+      "lines": [
+        {
+          "id": "recovery-l1",
+          "hi": "ज़्यादातर लोग उसी दिन या अगले दिन घर चले जाते हैं।",
+          "te": "చాలామంది అదే రోజు గానీ, మరుసటి రోజు గానీ ఇంటికి వెళ్ళిపోతారు.",
+          "en": "Most people go home the same day or the next day.",
+          "audio": "hernia-recovery-l1"
+        },
+        {
+          "id": "recovery-l2",
+          "hi": "कुछ दिन थोड़ा दर्द रहेगा, और दर्द की दवा से आराम मिलता है।",
+          "te": "కొన్ని రోజులు కొంత నొప్పి ఉంటుంది, నొప్పి మందులతో తగ్గుతుంది.",
+          "en": "There will be some pain for a few days, and pain medicine helps.",
+          "audio": "hernia-recovery-l2"
+        },
+        {
+          "id": "recovery-l3",
+          "hi": "कुछ हफ़्ते भारी सामान न उठाएँ, जब तक आपके सर्जन न कहें कि अब सेफ़ है।",
+          "te": "మీ సర్జన్ సేఫ్ అని చెప్పే వరకు, కొన్ని వారాలు బరువులు ఎత్తకండి.",
+          "en": "Avoid lifting heavy things for a few weeks, until your surgeon says it is safe.",
+          "audio": "hernia-recovery-l3"
+        },
+        {
+          "id": "recovery-l4",
+          "hi": "अगर बुखार आए, घाव लाल हो या उससे कुछ रिसे, सूजन बढ़े, या पेशाब न हो पाए, तो तुरंत हॉस्पिटल को फ़ोन करें।",
+          "te": "జ్వరం వచ్చినా, గాయం ఎర్రగా మారినా లేదా దాని నుండి ఏదైనా కారినా, వాపు పెరిగినా, లేదా మూత్రం రాకపోయినా, వెంటనే హాస్పిటల్‌కి ఫోన్ చేయండి.",
+          "en": "If you get a fever, the wound turns red or leaks, the swelling grows, or you cannot pass urine, call the hospital at once.",
+          "audio": "hernia-recovery-l4"
+        }
+      ],
+      "ask": {
+        "hi": "अब अपने शब्दों में बताइए: ऑपरेशन के बाद क्या ध्यान रखना है?",
+        "te": "ఇప్పుడు మీ మాటల్లో చెప్పండి: ఆపరేషన్ తర్వాత మీరు ఏం గుర్తుంచుకోవాలి?",
+        "en": "Now tell me in your own words: what should you keep in mind after the operation?",
+        "audio": "recovery-ask"
+      },
+      "points": [
+        {
+          "id": "pain",
+          "label": { "hi": "कुछ दर्द", "te": "కొంత నొప్పి", "en": "Some pain" },
+          "words": [
+            "pain*",
+            "ache*",
+            "aching",
+            "sore*",
+            "hurt*",
+            "दर्द",
+            "dard",
+            "నొప్పి*",
+            "noppi*"
+          ],
+          "exclude": [],
+          "reexplain": {
+            "hi": "कुछ दिन थोड़ा दर्द होना आम है, और दर्द की दवा से आराम मिलता है।",
+            "te": "కొన్ని రోజులు కొంత నొప్పి ఉండటం మామూలే, నొప్పి మందులతో తగ్గుతుంది.",
+            "en": "Some pain for a few days is common, and pain medicine helps.",
+            "audio": "hernia-pain-re"
+          }
+        },
+        {
+          "id": "no_lifting",
+          "label": {
+            "hi": "भारी वज़न नहीं",
+            "te": "బరువులు ఎత్తకూడదు",
+            "en": "No heavy lifting"
+          },
+          "words": [
+            "lift*",
+            "heavy",
+            "weight*",
+            "भारी",
+            "वज़न",
+            "वजन",
+            "उठा*",
+            "bhari",
+            "bhaari",
+            "wazan",
+            "vajan",
+            "బరువు*",
+            "ఎత్త*",
+            "baruvu*"
+          ],
+          "exclude": [],
+          "reexplain": {
+            "hi": "कुछ हफ़्ते भारी सामान मत उठाइए, जब तक आपके सर्जन न कहें कि अब सेफ़ है।",
+            "te": "మీ సర్జన్ సేఫ్ అని చెప్పే వరకు, కొన్ని వారాలు బరువులు ఎత్తకండి.",
+            "en": "Do not lift heavy things for a few weeks, until your surgeon says it is safe.",
+            "audio": "hernia-lifting-re"
+          }
+        },
+        {
+          "id": "warning_signs",
+          "label": {
+            "hi": "ख़तरे के संकेत",
+            "te": "వార్నింగ్ సైన్స్",
+            "en": "Warning signs"
+          },
+          "words": [
+            "fever*",
+            "red",
+            "redness",
+            "leak*",
+            "swell*",
+            "swollen",
+            "बुखार",
+            "लाल",
+            "सूजन",
+            "bukhar",
+            "bukhaar",
+            "laal",
+            "soojan",
+            "sujan",
+            "జ్వర*",
+            "ఎర్ర*",
+            "వాపు*",
+            "jwaram",
+            "jvaram",
+            "vaapu"
+          ],
+          "exclude": [],
+          "reexplain": {
+            "hi": "बुखार, लाल या रिसता घाव, बढ़ती सूजन, या पेशाब न हो पाना, ये ख़तरे के संकेत हैं। तुरंत हॉस्पिटल को फ़ोन करें।",
+            "te": "జ్వరం, ఎర్రగా మారిన లేదా కారుతున్న గాయం, పెరుగుతున్న వాపు, లేదా మూత్రం రాకపోవడం, ఇవి వార్నింగ్ సైన్స్. వెంటనే హాస్పిటల్‌కి ఫోన్ చేయండి.",
+            "en": "Fever, a red or leaking wound, swelling that grows, or not being able to pass urine are warning signs. Call the hospital at once.",
+            "audio": "hernia-warning-re"
+          }
+        }
+      ],
+      "review": "needs hospital review"
+    }
+  ]
+}
