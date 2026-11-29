@@ -1,23 +1,38 @@
 import { z } from "zod";
 import {
   ConfigSchema,
+  AssistedSchema,
   ConsentHeardSchema,
-  CreatedSessionSchema,
+  CounselorCreatedSchema,
+  CounselorSessionRowSchema,
+  CounselorSessionSchema,
   DemoStartSchema,
+  FinalHeardSchema,
   HeardSchema,
+  IdentityHeardSchema,
   LiveProcedureSchema,
+  NewCodeSchema,
+  OtpGateSchema,
+  PatientRecapSchema,
   PatientViewSchema,
   StaffMeSchema,
   StaffPeopleSchema,
   SummarySchema,
+  TappedSchema,
   UndoneSchema,
   type Config,
   type ConsentHeard,
-  type CreatedSession,
+  type CounselorCreated,
+  type CounselorSession,
+  type CounselorSessionInput,
+  type CounselorSessionRow,
   type DemoStart,
+  type FinalHeard,
   type Heard,
+  type IdentityHeard,
   type Language,
   type LiveProcedure,
+  type PatientRecap,
   type PatientView,
   type StaffMe,
   type StaffPeople,
@@ -69,28 +84,6 @@ export class AlreadySavedError extends Error {
 // The server can take up to 8 s for speech to text, then 8 s for the check and the voice (server/sarvam.ts TIMEOUT_MS).
 const SPEECH_TIMEOUT_MS = 30_000;
 
-export async function createSession(input: {
-  patientName: string;
-  language: Language;
-}): Promise<CreatedSession> {
-  try {
-    const res = await fetch("/api/sessions", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(input),
-    });
-    if (res.status >= 400 && res.status < 500) {
-      const body = ErrorBody.safeParse(await res.json());
-      if (body.success) throw new RefusedError(body.data.error);
-    }
-    if (!res.ok) throw new Error(`POST /api/sessions returned ${res.status}`);
-    return CreatedSessionSchema.parse(await res.json());
-  } catch (error) {
-    if (error instanceof RefusedError) throw error;
-    throw new ApiError("Could not create the session", { cause: error });
-  }
-}
-
 // The Play demo is a real session the server marks as a demo, so the same code runs and Sarvam is never called.
 export async function startDemo(): Promise<DemoStart> {
   try {
@@ -141,6 +134,8 @@ export async function getPatientView(
 ): Promise<PatientView> {
   try {
     const res = await fetch(`/api/s/${token}`, { signal });
+    if (res.status === 401)
+      throw new CodeNeededError(OtpGateSchema.parse(await res.json()).otp);
     if (res.status === 404) {
       const body = ErrorBody.safeParse(await res.json());
       if (body.success) throw new RefusedError(body.data.error);
@@ -148,7 +143,8 @@ export async function getPatientView(
     if (!res.ok) throw new Error(`GET /api/s/:token returned ${res.status}`);
     return PatientViewSchema.parse(await res.json());
   } catch (error) {
-    if (error instanceof RefusedError) throw error;
+    if (error instanceof RefusedError || error instanceof CodeNeededError)
+      throw error;
     throw new ApiError("Could not load the patient view", { cause: error });
   }
 }
@@ -365,4 +361,163 @@ export async function getLiveProcedures(
   } catch (error) {
     throw new ApiError("Could not load the procedures", { cause: error });
   }
+}
+
+// The patient link answers 401 until its code is entered on this device (S4).
+export class CodeNeededError extends Error {
+  name = "CodeNeededError";
+  readonly locked: boolean;
+  constructor(otp: "needed" | "locked") {
+    super(`The patient link needs its code (${otp})`);
+    this.locked = otp === "locked";
+  }
+}
+
+export type CodeResult =
+  | { kind: "open" }
+  | { kind: "mismatch"; triesLeft: number }
+  | { kind: "locked" };
+
+export async function enterCode(
+  token: string,
+  code: string,
+): Promise<CodeResult> {
+  try {
+    const res = await fetch(`/api/s/${token}/otp`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (res.ok) return { kind: "open" };
+    if (res.status === 423) return { kind: "locked" };
+    if (res.status === 401) {
+      const gate = OtpGateSchema.parse(await res.json());
+      return gate.otp === "locked"
+        ? { kind: "locked" }
+        : { kind: "mismatch", triesLeft: gate.triesLeft ?? 0 };
+    }
+    throw new Error(`POST /api/s/:token/otp returned ${res.status}`);
+  } catch (error) {
+    throw new ApiError("Could not check the code", { cause: error });
+  }
+}
+
+export async function sendIdentity(
+  token: string,
+  speech: Spoken,
+): Promise<IdentityHeard> {
+  return postSpeech(token, "identity", speech, IdentityHeardSchema);
+}
+
+export async function sendFinalQuestion(
+  token: string,
+  speech: Spoken,
+): Promise<FinalHeard> {
+  return postSpeech(token, "questions", speech, FinalHeardSchema);
+}
+
+export async function stopRecording(token: string): Promise<void> {
+  await postChoice(token, "stop-recording", {});
+}
+
+export async function sendTapped(
+  token: string,
+  partId: string,
+  pointIds: string[],
+): Promise<{ covered: string[]; missed: string[] }> {
+  try {
+    const res = await fetch(`/api/s/${token}/answers/${partId}/tapped`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ pointIds }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    const said = `POST /api/s/:token/answers/:partId/tapped returned ${res.status}`;
+    if (res.status === 409) throw new AlreadySavedError(said);
+    if (!res.ok) throw new Error(said);
+    return TappedSchema.parse(await res.json());
+  } catch (error) {
+    if (error instanceof AlreadySavedError) throw error;
+    throw new ApiError("Could not save the tapped points", { cause: error });
+  }
+}
+
+export async function getRecap(
+  token: string,
+  signal: AbortSignal,
+): Promise<PatientRecap> {
+  try {
+    const res = await fetch(`/api/s/${token}/recap`, { signal });
+    if (!res.ok)
+      throw new Error(`GET /api/s/:token/recap returned ${res.status}`);
+    return PatientRecapSchema.parse(await res.json());
+  } catch (error) {
+    throw new ApiError("Could not load the recap", { cause: error });
+  }
+}
+
+async function staffJson<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  init: RequestInit = {},
+): Promise<T> {
+  try {
+    const res = await fetch(`/api/staff/${path}`, {
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      ...init,
+    });
+    if (res.status >= 400 && res.status < 500) {
+      const body = ErrorBody.safeParse(await res.json());
+      if (body.success) throw new RefusedError(body.data.error);
+    }
+    if (!res.ok) throw new Error(`/api/staff/${path} returned ${res.status}`);
+    return schema.parse(await res.json());
+  } catch (error) {
+    if (error instanceof RefusedError) throw error;
+    throw new ApiError(`Could not reach /api/staff/${path}`, { cause: error });
+  }
+}
+
+const postJson = (body: object): RequestInit => ({
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+export async function createDeskSession(
+  input: CounselorSessionInput,
+): Promise<CounselorCreated> {
+  return staffJson("sessions", CounselorCreatedSchema, postJson(input));
+}
+
+export async function getDeskSessions(
+  signal: AbortSignal,
+): Promise<CounselorSessionRow[]> {
+  return staffJson("sessions", z.array(CounselorSessionRowSchema), { signal });
+}
+
+export async function getDeskSession(
+  id: string,
+  signal: AbortSignal,
+): Promise<CounselorSession> {
+  return staffJson(`sessions/${id}`, CounselorSessionSchema, { signal });
+}
+
+export async function makeNewCode(id: string): Promise<string> {
+  return (await staffJson(`sessions/${id}/code`, NewCodeSchema, postJson({})))
+    .otp;
+}
+
+export async function startAssisted(
+  id: string,
+  helperName: string,
+): Promise<string> {
+  return (
+    await staffJson(
+      `sessions/${id}/assist`,
+      AssistedSchema,
+      postJson({ helperName }),
+    )
+  ).patientToken;
 }

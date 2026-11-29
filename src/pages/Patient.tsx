@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useParams } from "react-router";
 import {
   forVoice,
   type DemoStart,
@@ -12,6 +12,7 @@ import {
 } from "../../shared/schema.ts";
 import {
   AlreadySavedError,
+  CodeNeededError,
   getConfig,
   getPatientView,
   hearConsent,
@@ -22,13 +23,19 @@ import {
   saveConsent,
   saveStartChoices,
   sendAnswer,
+  sendFinalQuestion,
+  sendIdentity,
+  sendTapped,
+  stopRecording,
   undoAnswer,
   type Spoken,
 } from "../api.ts";
+import { CodeGate } from "../components/CodeGate.tsx";
 import { Conversation, type Row } from "../components/Conversation.tsx";
 import { AnswerButton, Dock, DockButton } from "../components/Dock.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { LanguageChoice, VoiceChoice } from "../components/Choices.tsx";
+import { PatientEnd } from "../components/PatientEnd.tsx";
 import {
   SpeakerCard,
   SpeakerState,
@@ -57,7 +64,7 @@ import { useScriptedListener } from "../useScriptedListener.ts";
 
 const text = copy.patient;
 
-// Points with their own Figma illustration; every other point and part uses the plain sheet.
+// Points with their own Figma illustration; the rest show no tile rather than a placeholder sheet.
 const ART: Record<string, string> = {
   bleeding: "/illus/bleeding.svg",
   infection: "/illus/infection.svg",
@@ -67,7 +74,6 @@ const ART: Record<string, string> = {
   about: "/illus/small-cuts.svg",
   risks: "/illus/bleeding.svg",
 };
-const NO_ART = "/illus/none.svg";
 const SAMPLE_ID = "voice-sample";
 const AGAIN_ID = "again";
 const ANSWER_DELAY_MS = 600;
@@ -78,13 +84,18 @@ const WHY_TYPE = {
   misheard: text.misheard,
 };
 
-const art = (id: string) => ART[id] ?? NO_ART;
+const art = (id: string): string | undefined => ART[id];
 
 type Stage =
-  { kind: "start" } | { kind: "record" } | { kind: "part"; at: number };
+  | { kind: "start" }
+  | { kind: "record" }
+  | { kind: "identity" }
+  | { kind: "part"; at: number }
+  | { kind: "final" }
+  | { kind: "end" };
 
-// The patient's turn: the recording question, or a say-back of the part.
-type Turn = "consent" | "answer";
+// The patient's turn: the recording question, who they are, a say-back of the part, or the last question.
+type Turn = "consent" | "identity" | "answer" | "final";
 
 type Phase =
   | { kind: "play" }
@@ -128,6 +139,8 @@ export function Patient() {
   return <PatientSession token={token} />;
 }
 
+type Gate = { kind: "none" } | { kind: "code"; locked: boolean };
+
 // The Play demo runs this same page with Ramesh's scripted replies, keyless, so no microphone or key is needed.
 export function PatientSession({
   token,
@@ -141,14 +154,21 @@ export function PatientSession({
     demo ? "keyless" : undefined,
   );
   const [error, setError] = useState<Tri | undefined>();
+  const [gate, setGate] = useState<Gate>({ kind: "none" });
+  const [opened, setOpened] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
     const load = async () => {
       try {
         setView(await getPatientView(token, controller.signal));
+        setGate({ kind: "none" });
       } catch (err) {
         if (controller.signal.aborted) return;
+        if (err instanceof CodeNeededError) {
+          setGate({ kind: "code", locked: err.locked });
+          return;
+        }
         console.error("Could not load the patient view", err);
         setError(err instanceof RefusedError ? text.linkGone : text.loadError);
       }
@@ -166,8 +186,16 @@ export function PatientSession({
     void load();
     if (!demo) void loadMode();
     return () => controller.abort();
-  }, [token, demo]);
+  }, [token, demo, opened]);
 
+  if (gate.kind === "code")
+    return (
+      <CodeGate
+        token={token}
+        locked={gate.locked}
+        onOpen={() => setOpened((n) => n + 1)}
+      />
+    );
   if (!view || !mode)
     return (
       <main className="grid min-h-dvh place-items-center p-4 text-center">
@@ -189,7 +217,29 @@ export function PatientSession({
         )}
       </main>
     );
-  return <Conversing token={token} view={view} mode={mode} demo={demo} />;
+  if (view.session.closedAt)
+    return (
+      <PatientEnd
+        token={token}
+        name={speakerName(view)}
+        language={view.session.language}
+        voice={view.session.voice}
+        surgeonView={undefined}
+      />
+    );
+  // A stopped recording means the browser listens from then on, so no clip is made at all.
+  const listening = view.session.recordingStopped ? "keyless" : mode;
+  return <Conversing token={token} view={view} mode={listening} demo={demo} />;
+}
+
+// The guardian or legal representative is the one Saathi talks to (S13).
+function speakerName(view: PatientView): string {
+  const { session } = view;
+  const name =
+    session.consentPath === "self"
+      ? session.patientName
+      : (session.guardianName ?? session.patientName);
+  return name.split(/\s+/)[0] ?? name;
 }
 
 function Conversing({
@@ -204,13 +254,18 @@ function Conversing({
   demo: DemoStart | undefined;
 }) {
   const { session, procedure, saathi } = view;
-  const firstName = session.patientName.split(/\s+/)[0];
+  const firstName = speakerName(view);
+  const forOther = session.consentPath !== "self";
   const [mode, setMode] = useState(startMode);
   const [language, setLanguage] = useState<Language>(session.language);
   const [voice, setVoice] = useState<Voice>(session.voice);
-  const [stage, setStage] = useState<Stage>({ kind: "start" });
+  const [stage, setStage] = useState<Stage>(
+    session.ended ? { kind: "end" } : { kind: "start" },
+  );
   const [phase, setPhase] = useState<Phase>({ kind: "play" });
   const [recordOk, setRecordOk] = useState(session.recordOk);
+  const [stopped, setStopped] = useState(session.recordingStopped);
+  const [identityDone, setIdentityDone] = useState(session.identityDone);
   const [rows, setRows] = useState<Row[]>([]);
   const [saving, setSaving] = useState(false);
   const [alert, setAlert] = useState<Tri | undefined>();
@@ -221,6 +276,9 @@ function Conversing({
   const [explained, setExplained] = useState(false);
   const [questions, setQuestions] = useState<string[]>([]);
   const [typed, setTyped] = useState("");
+  // S12: after a second unheard answer the part's points become tap buttons.
+  const [tapping, setTapping] = useState(false);
+  const [tapped, setTapped] = useState<string[]>([]);
   const startedAt = useRef(0);
   const recordShownAt = useRef(0);
   const startSaved = useRef(false);
@@ -247,7 +305,6 @@ function Conversing({
   const listener = useListener((heard) => void onHeard(heard));
   const ramesh = useScriptedListener((heard) => void onHeard(heard));
   const ears = demo ? ramesh : listener;
-  const navigate = useNavigate();
   // The part a scripted reply belongs to, and how many of its replies Ramesh has said.
   const partAt = useRef(0);
   const said = useRef<Record<string, number>>({});
@@ -257,6 +314,12 @@ function Conversing({
     const replies = demo?.replies[language];
     if (!replies) return "";
     if (turn === "consent") return replies.consent;
+    if (turn === "identity")
+      return replies.identity.replace(
+        "{code}",
+        session.idCode.split("").join(" "),
+      );
+    if (turn === "final") return replies.final;
     const id = procedure.parts[partAt.current]?.id ?? "";
     const answers = replies.parts[id] ?? [];
     const next = said.current[id] ?? 0;
@@ -301,9 +364,14 @@ function Conversing({
 
   const recordScript: ScriptLine[] = [
     { ...saathi.intro, id: "intro" },
+    ...(forOther
+      ? [{ ...saathi.guardianGreeting, id: "guardian-greeting" }]
+      : []),
     { ...saathi.recordExplain, id: "record-explain" },
     { ...saathi.recordAsk, id: "record-ask" },
   ];
+  const identityAsk: ScriptLine = { ...saathi.identityAsk, id: "identity-ask" };
+  const finalAsk: ScriptLine = { ...saathi.finalQuestion, id: "final-ask" };
 
   // Start, Yes, No and Next part sit low on a phone, so each new screen opens at its top.
   const show = (next: Stage) => {
@@ -322,6 +390,8 @@ function Conversing({
     setDiscuss([]);
     setExplained(false);
     setAlert(undefined);
+    setTapping(false);
+    setTapped([]);
     unclear.current = 0;
     unheard.current = 0;
     show({ kind: "part", at });
@@ -329,6 +399,38 @@ function Conversing({
       setExplained(true);
       listen("answer");
     });
+  };
+
+  const startIdentity = () => {
+    stopListening();
+    unheard.current = 0;
+    setAlert(undefined);
+    show({ kind: "identity" });
+    play([identityAsk], () => listen("identity"));
+  };
+
+  // After the recording answer comes who they are (S7), then the first part.
+  const afterRecording = (at = 0) => {
+    if (identityDone) startPart(at);
+    else startIdentity();
+  };
+
+  const finish = () => {
+    stopListening();
+    show({ kind: "end" });
+  };
+
+  const endWith = (script: ScriptLine[]) => {
+    stopListening();
+    play([...script, { ...saathi.end, id: "end" }], finish);
+  };
+
+  const startFinal = () => {
+    stopListening();
+    unheard.current = 0;
+    setAlert(undefined);
+    show({ kind: "final" });
+    play([finalAsk], () => listen("final"));
   };
 
   const saveStart = async () => {
@@ -341,7 +443,7 @@ function Conversing({
     startedAt.current = Date.now();
     if (mode === "sarvam") listener.prime();
     if (recordOk !== undefined) {
-      startPart(Math.min(readPart(token), procedure.parts.length - 1));
+      afterRecording(Math.min(readPart(token), procedure.parts.length - 1));
       return;
     }
     show({ kind: "record" });
@@ -395,7 +497,7 @@ function Conversing({
         return;
       }
       setRecordOk(saved.session.recordOk);
-      startPart(0);
+      afterRecording();
     } catch (err) {
       console.error("Could not read the answer saved earlier", err);
       setAlert(text.saveError);
@@ -406,7 +508,7 @@ function Conversing({
   const consented = (ok: boolean) => {
     setRecordOk(ok);
     sayYou((ok ? text.yes : text.no)[language]);
-    startPart(0);
+    afterRecording();
   };
 
   // A reply that is neither yes nor no gets the question once more; after that only the buttons are left.
@@ -446,9 +548,18 @@ function Conversing({
     return point && { ...point.reexplain, id: `${AGAIN_ID}-${id}` };
   };
 
-  const askAgain = () => {
-    if (part)
+  // The current turn is asked again: after a stop, a sorry, or "Not what I said".
+  const askAgain = (turn: Turn = "answer") => {
+    if (turn === "identity") play([identityAsk], () => listen("identity"));
+    else if (turn === "final") play([finalAsk], () => listen("final"));
+    else if (part)
       play([{ ...part.ask, id: `${part.id}-ask` }], () => listen("answer"));
+  };
+
+  // A part ends with Next part, or on the last part with the last question for the surgeon.
+  const partEnded = (script: ScriptLine[]) => {
+    if (last) play(script, startFinal);
+    else play(script, () => setPhase({ kind: "finished" }));
   };
 
   // A question gets the short saved line first, then the point's own explanation from content/ if it is about one.
@@ -478,8 +589,7 @@ function Conversing({
           ? { ...saathi.toDiscuss, id: "to-discuss" }
           : { ...saathi.partDone, id: "part-done" },
       );
-      if (last) script.push({ ...saathi.end, id: "end" });
-      play(script, () => setPhase({ kind: "finished" }));
+      partEnded(script);
       return;
     }
     for (const id of result.missed) {
@@ -490,11 +600,71 @@ function Conversing({
     play(script, () => listen("answer"));
   };
 
-  // Mishearing once gets the sorry line; a second time in a row opens the typing box instead of listening forever.
-  const notHeard = () => {
+  // Mishearing once gets the sorry line; a second time in a row opens typing, and in a part the points to tap too.
+  const notHeard = (turn: Turn) => {
     unheard.current += 1;
-    if (unheard.current > 1) setPhase({ kind: "type", why: "silent" });
-    else play([{ ...saathi.sorry, id: "sorry" }], () => listen("answer"));
+    if (turn === "final") {
+      endWith([]);
+      return;
+    }
+    if (unheard.current <= 1) {
+      play([{ ...saathi.sorry, id: "sorry" }], () => listen(turn));
+      return;
+    }
+    if (turn === "answer") {
+      setTapping(true);
+      play([{ ...saathi.tapPrompt, id: "tap-prompt" }], () =>
+        setPhase({ kind: "type", why: "silent" }),
+      );
+    } else setPhase({ kind: "type", why: "silent" });
+  };
+
+  // S15: the stop holds for the rest of the conversation. Saathi says so, then asks the same turn again, and from then
+  // on the browser listens, so no clip is made.
+  const recordingStopped = async (turn: Turn | undefined, byTap: boolean) => {
+    stopListening();
+    player.stop();
+    if (byTap) {
+      try {
+        await stopRecording(token);
+      } catch (err) {
+        console.error("Could not stop the recording", err);
+        setAlert(text.saveError);
+        return;
+      }
+    }
+    setStopped(true);
+    setMode("keyless");
+    const confirm: ScriptLine = { ...saathi.stopConfirm, id: "stop-confirm" };
+    const next = () => {
+      if (turn === "identity") listen("identity", "keyless");
+      else if (turn === "final") listen("final", "keyless");
+      else if (turn === "answer" && explained) listen("answer", "keyless");
+      else setPhase({ kind: "finished" });
+    };
+    const again: ScriptLine[] =
+      turn === "identity"
+        ? [identityAsk]
+        : turn === "final"
+          ? [finalAsk]
+          : part && explained && turn === "answer"
+            ? [{ ...part.ask, id: `${part.id}-ask` }]
+            : [];
+    if (turn === undefined && stage.kind === "part" && !explained && part) {
+      play([confirm, ...partScript(part)], () => {
+        setExplained(true);
+        listen("answer", "keyless");
+      });
+      return;
+    }
+    play([confirm, ...again], next);
+  };
+
+  const currentTurn = (): Turn | undefined => {
+    if (stage.kind === "identity") return "identity";
+    if (stage.kind === "final") return "final";
+    if (stage.kind === "part" && phase.kind !== "finished") return "answer";
+    return undefined;
   };
 
   const reply = async (turn: Turn, spoken: Spoken) => {
@@ -506,24 +676,64 @@ function Conversing({
         const heard = await hearConsent(token, spoken);
         if (!heard.understood) unclearReply();
         else consented(heard.recordOk);
+      } else if (turn === "identity") {
+        const heard = await sendIdentity(token, spoken);
+        setTyped("");
+        if (!heard.heard) {
+          if (heard.stopped) await recordingStopped("identity", false);
+          else notHeard("identity");
+          return;
+        }
+        if (spoken.kind === "text") sayYou(spoken.text);
+        setTyped("");
+        if (heard.done) {
+          setIdentityDone(true);
+          startPart(0);
+        } else
+          play([{ ...saathi.identityAgain, id: "identity-again" }], () =>
+            listen("identity"),
+          );
+      } else if (turn === "final") {
+        const heard = await sendFinalQuestion(token, spoken);
+        setTyped("");
+        if (!heard.heard) {
+          if (heard.stopped) await recordingStopped("final", false);
+          else notHeard("final");
+          return;
+        }
+        if (spoken.kind === "text") sayYou(spoken.text);
+        setTyped("");
+        endWith(
+          heard.saved
+            ? [{ ...saathi.questionSaved, id: "question-saved" }]
+            : [],
+        );
       } else if (part) {
         const heard = await sendAnswer(token, part.id, spoken);
+        setTyped("");
         if (!heard.heard) {
-          notHeard();
+          if (heard.stopped) await recordingStopped("answer", false);
+          else notHeard("answer");
           return;
         }
         sayYou(heard.transcript);
         setTyped("");
+        setTapping(false);
         unheard.current = 0;
         setLatest(heard);
         outcome(heard);
       }
     } catch (err) {
       console.error(`Could not send the ${turn} reply`, err);
-      // A 409 means the server already moved on: the choice was saved in another tab, or the part was closed (a
-      // reload after its last try). Each one carries on.
+      // A 409 means the server already moved on: the choice was saved in another tab, the part was closed (a reload
+      // after its last try), or who they are was already said. Each one carries on.
       if (err instanceof AlreadySavedError) {
         if (turn === "consent") await resumeSaved();
+        else if (turn === "identity") {
+          setIdentityDone(true);
+          startPart(0);
+        } else if (turn === "final") endWith([]);
+        else if (last) startFinal();
         else setPhase({ kind: "finished" });
         return;
       }
@@ -536,13 +746,18 @@ function Conversing({
       // No turns left: taps still work for yes or no, and the part can be left with Next part.
       if (err instanceof NoTurnsError) {
         setAlert(text.turnsUsed);
-        if (turn === "answer") setPhase({ kind: "finished" });
+        if (turn === "final") endWith([]);
+        else if (turn === "identity") {
+          setIdentityDone(true);
+          startPart(0);
+        } else if (turn === "answer") setPhase({ kind: "finished" });
         else setPhase({ kind: "wait", turn, listening: false });
         return;
       }
       setAlert(text.saveError);
-      if (turn === "answer") setPhase({ kind: "type", why: "error" });
-      else setPhase({ kind: "wait", turn, listening: false });
+      if (turn === "consent")
+        setPhase({ kind: "wait", turn, listening: false });
+      else setPhase({ kind: "type", why: "error" });
     }
   };
 
@@ -554,8 +769,8 @@ function Conversing({
       await reply(turn, heard);
       return;
     }
-    if (turn !== "answer") setPhase({ kind: "wait", turn, listening: false });
-    else if (heard.kind === "silent" && mode === "sarvam") notHeard();
+    if (turn === "consent") setPhase({ kind: "wait", turn, listening: false });
+    else if (heard.kind === "silent" && mode === "sarvam") notHeard(turn);
     else setPhase({ kind: "type", why: heard.kind });
   }
 
@@ -573,6 +788,7 @@ function Conversing({
       setDiscuss([]);
       const dropped = new Set(answer.questions.map((q) => q.text));
       setQuestions((current) => current.filter((q) => !dropped.has(q)));
+      setAlert(text.answerRemoved);
       if (undone.typing) setPhase({ kind: "type", why: "misheard" });
       else askAgain();
     } catch (err) {
@@ -582,9 +798,32 @@ function Conversing({
     }
   };
 
-  const repeatQuestion = () => {
+  const saveTapped = async () => {
+    if (!part) return;
     stopListening();
-    askAgain();
+    setPhase({ kind: "check" });
+    try {
+      const result = await sendTapped(token, part.id, tapped);
+      setCovered(result.covered);
+      setDiscuss(result.missed);
+      setTapping(false);
+      setLatest(undefined);
+      partEnded([{ ...saathi.toDiscuss, id: "to-discuss" }]);
+    } catch (err) {
+      console.error("Could not save the tapped points", err);
+      if (err instanceof AlreadySavedError) {
+        if (last) startFinal();
+        else setPhase({ kind: "finished" });
+        return;
+      }
+      setAlert(text.saveError);
+      setPhase({ kind: "type", why: "error" });
+    }
+  };
+
+  const repeatQuestion = (turn: Turn) => {
+    stopListening();
+    askAgain(turn);
   };
 
   const speaker = (() => {
@@ -605,6 +844,19 @@ function Conversing({
     state: TopicState.coming,
   }));
 
+  // The chip tells the truth (sweep): Recording only while the mic makes a clip that is kept, Text only once none is.
+  const keepsVoice = recordOk === true && !stopped && !demo;
+  const capturing =
+    keepsVoice && mode === "sarvam" && phase.kind === "wait" && phase.listening;
+  const chip =
+    stage.kind === "start" || stage.kind === "record" || recordOk === undefined
+      ? undefined
+      : recordOk === false || stopped
+        ? ("text" as const)
+        : capturing
+          ? ("on" as const)
+          : undefined;
+
   const alertLine = alert && (
     <p role="alert" className="text-body text-ink-2">
       {pair(alert, language)}
@@ -615,7 +867,8 @@ function Conversing({
       language={language}
       context={pair(text.context, language)}
       person={firstName}
-      recording={stage.kind === "part" ? recordOk : undefined}
+      recording={chip}
+      voice={voice}
     />
   );
 
@@ -627,6 +880,28 @@ function Conversing({
       </Shell>
     </>
   );
+
+  const stopButton = keepsVoice && (
+    <button
+      type="button"
+      onClick={() => void recordingStopped(currentTurn(), true)}
+      className={`${pill.secondary} self-start py-2 text-base`}
+    >
+      <Icon name="stop" />
+      {pair(text.stopRecording, language)}
+    </button>
+  );
+
+  if (stage.kind === "end")
+    return (
+      <PatientEnd
+        token={token}
+        name={firstName}
+        language={language}
+        voice={voice}
+        surgeonView={demo ? `/summary/${demo.summaryToken}` : undefined}
+      />
+    );
 
   if (stage.kind === "start")
     return screen(
@@ -661,6 +936,11 @@ function Conversing({
                     className="text-xl leading-7 text-ink-2 lg:text-spoken-en"
                   >
                     {text.greeting(firstName).en}
+                  </p>
+                )}
+                {forOther && (
+                  <p className="mt-2 text-lg font-semibold text-saathi">
+                    {pair(text.guardianFor(session.patientName), language)}
                   </p>
                 )}
               </div>
@@ -701,29 +981,18 @@ function Conversing({
                   </ChoiceGroup>
                 </>
               )}
-              <div className="xl:hidden">
-                <Tips language={language} voice={voice} />
-              </div>
-              <div className="pt-1">
-                <button
-                  type="button"
-                  onClick={() => void begin()}
-                  className={`${pill.primary} w-full lg:w-fit`}
-                >
-                  <Icon name="play" />
-                  <span className="font-medium">{text.start[language]}</span>
-                  {language !== "en" && (
-                    <span className="text-base text-bezel">
-                      {text.start.en}
-                    </span>
-                  )}
-                </button>
+              <div className="hidden pt-1 lg:block">
+                <StartButton language={language} onStart={begin} />
               </div>
             </div>
           </div>
         </section>
         <div className="xl:hidden">
           <NotConsent language={language} />
+        </div>
+        {/* On a phone Start stays in reach at the bottom instead of below the choices. */}
+        <div className="sticky bottom-3 z-10 lg:hidden">
+          <StartButton language={language} onStart={begin} />
         </div>
       </>,
     );
@@ -789,6 +1058,11 @@ function Conversing({
           </Dock>
         </div>
         <div aria-hidden="true" className="hidden h-[18px] lg:block" />
+        {phase.kind === "wait" && !phase.listening && (
+          <p className="text-lg font-semibold text-saathi">
+            {pair(text.tapYesNo, language)}
+          </p>
+        )}
         {alertLine}
         <section className="rounded-2xl border border-hairline bg-surface px-4 py-3 xl:hidden">
           <RecordNote language={language} long={false} />
@@ -796,10 +1070,198 @@ function Conversing({
         <div className="hidden lg:block">
           <Conversation language={language} rows={rows} />
         </div>
-        <div aria-hidden="true" className="h-[150px] shrink-0 lg:hidden" />
       </>,
     );
   }
+
+  // The patient's turn for identity, the say-back and the last question share one dock.
+  const turnDock = (turn: Turn, extra?: ReactNode) => {
+    if (phase.kind === "type")
+      return (
+        <Dock wide={false}>
+          <DockButton
+            language={language}
+            icon="mic"
+            words={text.speakAgain}
+            onClick={() => listen(turn)}
+          />
+          <DockButton
+            language={language}
+            icon="arrow"
+            words={text.send}
+            primary
+            disabled={typed.trim() === ""}
+            onClick={() =>
+              void reply(turn, { kind: "text", text: typed, source: "typed" })
+            }
+          />
+          {extra}
+        </Dock>
+      );
+    if (phase.kind === "wait" || phase.kind === "check")
+      return (
+        <Dock wide={false}>
+          <DockButton
+            language={language}
+            icon="repeat"
+            words={text.repeatQuestion}
+            disabled={phase.kind === "check"}
+            onClick={() => repeatQuestion(turn)}
+          />
+          <DockButton
+            language={language}
+            icon="stop"
+            words={text.imDone}
+            primary
+            disabled={phase.kind === "check" || !ears.listening}
+            onClick={ears.finish}
+          />
+          {extra}
+        </Dock>
+      );
+    return (
+      <Dock wide={false}>
+        <DockButton
+          language={language}
+          icon="repeat"
+          words={text.repeat}
+          onClick={player.repeat}
+        />
+        {player.status === PlayerStatus.error ? (
+          <DockButton
+            language={language}
+            icon="play"
+            words={text.tryAgain}
+            primary
+            onClick={player.repeat}
+          />
+        ) : (
+          <DockButton
+            language={language}
+            icon={player.speaking ? "pause" : "play"}
+            words={player.speaking ? text.pause : text.play}
+            primary
+            onClick={player.togglePause}
+          />
+        )}
+        <DockButton
+          language={language}
+          icon="slower"
+          words={text.slower}
+          pressed={player.slow}
+          onClick={player.toggleSlow}
+        />
+        {extra}
+      </Dock>
+    );
+  };
+
+  const speakerBody = (turn: Turn, question: Tri, tile: string | undefined) =>
+    phase.kind === "type" ? (
+      <TypingBox
+        language={language}
+        question={question}
+        value={typed}
+        onChange={setTyped}
+      />
+    ) : phase.kind === "wait" && phase.turn === turn ? (
+      <SpokenLine
+        language={language}
+        voice={voice}
+        line={text.speakNow}
+        words={ears.words === "" ? undefined : ears.words}
+        state={speaker}
+        art={undefined}
+      />
+    ) : (
+      shownLine && (
+        <SpokenLine
+          language={language}
+          voice={voice}
+          line={shownLine}
+          state={speaker}
+          art={tile}
+        />
+      )
+    );
+
+  if (stage.kind === "identity")
+    return screen(
+      <>
+        <SideCard title={text.identityTitle} language={language}>
+          <p lang={language} className="text-lg">
+            {text.identityNote[language]}
+          </p>
+          {language !== "en" && (
+            <p lang="en" className="text-ink-2">
+              {text.identityNote.en}
+            </p>
+          )}
+        </SideCard>
+        <TopicCard
+          title={text.inConversation}
+          language={language}
+          voice={voice}
+          topics={partTopics}
+        />
+      </>,
+      <>
+        <PartLabel words={text.identityTitle} language={language} />
+        <CodeCard code={session.idCode} language={language} />
+        <div className="relative">
+          <SpeakerCard
+            language={language}
+            voice={voice}
+            state={speaker}
+            note={phase.kind === "type" ? WHY_TYPE[phase.why] : undefined}
+          >
+            {speakerBody("identity", saathi.identityAsk, undefined)}
+          </SpeakerCard>
+          {turnDock("identity")}
+        </div>
+        <div aria-hidden="true" className="hidden h-[18px] lg:block" />
+        {alertLine}
+        {stopButton}
+        <Conversation language={language} rows={rows} />
+      </>,
+    );
+
+  if (stage.kind === "final")
+    return screen(
+      <Questions language={language} questions={questions} />,
+      <>
+        <PartLabel words={text.yourQuestions} language={language} />
+        <div className="relative">
+          <SpeakerCard
+            language={language}
+            voice={voice}
+            state={speaker}
+            note={phase.kind === "type" ? WHY_TYPE[phase.why] : undefined}
+          >
+            {speakerBody("final", saathi.finalQuestion, undefined)}
+          </SpeakerCard>
+          {turnDock(
+            "final",
+            <DockButton
+              language={language}
+              icon="arrow"
+              words={text.finish}
+              disabled={phase.kind === "check"}
+              onClick={() => endWith([])}
+            />,
+          )}
+        </div>
+        <div aria-hidden="true" className="hidden h-[18px] lg:block" />
+        {alertLine}
+        {stopButton}
+        <div className="xl:hidden">
+          {questions.length > 0 && (
+            <Questions language={language} questions={questions} />
+          )}
+        </div>
+        <Conversation language={language} rows={rows} />
+      </>,
+    );
 
   if (!part) return null;
   const playing = phase.kind === "play";
@@ -825,118 +1287,29 @@ function Conversing({
               : TopicState.coming,
   }));
   const shownPoint = againId ?? part.points[explaining]?.id;
+  const open = part.points.filter((p) => !covered.includes(p.id));
 
-  const dock = (() => {
-    const repeat = (
+  const dock = done ? (
+    <Dock wide={false}>
       <DockButton
         language={language}
         icon="repeat"
         words={text.repeat}
         onClick={player.repeat}
       />
-    );
-    const slower = (
-      <DockButton
-        language={language}
-        icon="slower"
-        words={text.slower}
-        pressed={player.slow}
-        onClick={player.toggleSlow}
-      />
-    );
-    if (phase.kind === "type")
-      return (
-        <Dock wide={false}>
-          <DockButton
-            language={language}
-            icon="mic"
-            words={text.speakAgain}
-            onClick={() => listen("answer")}
-          />
-          <DockButton
-            language={language}
-            icon="arrow"
-            words={text.send}
-            primary
-            disabled={typed.trim() === ""}
-            onClick={() =>
-              void reply("answer", {
-                kind: "text",
-                text: typed,
-                source: "typed",
-              })
-            }
-          />
-        </Dock>
-      );
-    if (phase.kind === "wait" || phase.kind === "check")
-      return (
-        <Dock wide={false}>
-          <DockButton
-            language={language}
-            icon="repeat"
-            words={text.repeatQuestion}
-            disabled={phase.kind === "check"}
-            onClick={repeatQuestion}
-          />
-          <DockButton
-            language={language}
-            icon="stop"
-            words={text.imDone}
-            primary
-            disabled={phase.kind === "check" || !ears.listening}
-            onClick={ears.finish}
-          />
-        </Dock>
-      );
-    if (done)
-      return (
-        <Dock wide={false}>
-          {repeat}
-          {!last && (
-            <DockButton
-              language={language}
-              icon="arrow"
-              words={text.nextPart}
-              primary
-              onClick={() => startPart(stage.at + 1)}
-            />
-          )}
-          {last && demo && (
-            <DockButton
-              language={language}
-              icon="arrow"
-              words={text.surgeonView}
-              primary
-              onClick={() => void navigate(`/summary/${demo.summaryToken}`)}
-            />
-          )}
-        </Dock>
-      );
-    return (
-      <Dock wide={false}>
-        {repeat}
-        {player.status === PlayerStatus.error ? (
-          <DockButton
-            language={language}
-            icon="play"
-            words={text.tryAgain}
-            primary
-            onClick={player.repeat}
-          />
-        ) : (
-          <DockButton
-            language={language}
-            icon={player.speaking ? "pause" : "play"}
-            words={player.speaking ? text.pause : text.play}
-            primary
-            onClick={player.togglePause}
-          />
-        )}
-        {slower}
-      </Dock>
-    );
-  })();
+      {!last && (
+        <DockButton
+          language={language}
+          icon="arrow"
+          words={text.nextPart}
+          primary
+          onClick={() => startPart(stage.at + 1)}
+        />
+      )}
+    </Dock>
+  ) : (
+    turnDock("answer")
+  );
 
   return screen(
     <>
@@ -949,14 +1322,7 @@ function Conversing({
       <Questions language={language} questions={questions} />
     </>,
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <PartLabel words={part.title} language={language} />
-        {mode === "keyless" && (
-          <span className="rounded-full border border-hairline bg-surface px-3 py-1 text-ink-2">
-            {pair(text.basicCheck, language)}
-          </span>
-        )}
-      </div>
+      <PartLabel words={part.title} language={language} />
       <TopicSteps language={language} topics={pointTopics} />
       <div className="relative">
         <SpeakerCard
@@ -965,60 +1331,168 @@ function Conversing({
           state={speaker}
           note={phase.kind === "type" ? WHY_TYPE[phase.why] : undefined}
         >
-          {phase.kind === "type" ? (
-            <TypingBox language={language} value={typed} onChange={setTyped} />
-          ) : phase.kind === "wait" && phase.turn === "answer" ? (
-            <SpokenLine
-              language={language}
-              voice={voice}
-              line={text.speakNow}
-              words={ears.words === "" ? undefined : ears.words}
-              state={speaker}
-              art={undefined}
-            />
-          ) : (
-            shownLine && (
-              <SpokenLine
-                language={language}
-                voice={voice}
-                line={shownLine}
-                state={speaker}
-                art={art(shownPoint ?? part.id)}
-              />
-            )
-          )}
+          {speakerBody("answer", part.ask, art(shownPoint ?? part.id))}
         </SpeakerCard>
         {dock}
       </div>
       <div aria-hidden="true" className="hidden h-[18px] lg:block" />
+      {tapping && phase.kind === "type" && (
+        <TapPoints
+          language={language}
+          points={open.map((p) => ({ id: p.id, label: p.label }))}
+          chosen={tapped}
+          onToggle={(id) =>
+            setTapped((current) =>
+              current.includes(id)
+                ? current.filter((x) => x !== id)
+                : [...current, id],
+            )
+          }
+          onSave={() => void saveTapped()}
+        />
+      )}
       {alertLine}
-      {latest && phase.kind !== "check" && phase.kind !== "type" && (
-        <button
-          type="button"
-          onClick={() => void notWhatISaid()}
-          className={`${pill.secondary} self-start py-2 text-base`}
-        >
-          <Icon name="repeat" />
-          {pair(text.notWhatISaid, language)}
-        </button>
+      <div className="flex flex-wrap gap-3">
+        {latest && phase.kind !== "check" && (
+          <button
+            type="button"
+            onClick={() => void notWhatISaid()}
+            className={`${pill.secondary} py-2 text-base`}
+          >
+            <Icon name="repeat" />
+            {pair(text.notWhatISaid, language)}
+          </button>
+        )}
+        {stopButton}
+      </div>
+      {questions.length > 0 && (
+        <div className="xl:hidden">
+          <Questions language={language} questions={questions} />
+        </div>
       )}
       <Conversation language={language} rows={rows} />
-      <div aria-hidden="true" className="h-[150px] shrink-0 lg:hidden" />
     </>,
   );
 }
 
+function StartButton({
+  language,
+  onStart,
+}: {
+  language: Language;
+  onStart: () => Promise<void>;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => void onStart()}
+      className={`${pill.primary} w-full shadow-dock lg:w-fit lg:shadow-none`}
+    >
+      <Icon name="play" />
+      <span className="font-medium">{text.start[language]}</span>
+      {language !== "en" && (
+        <span className="text-base text-bezel">{text.start.en}</span>
+      )}
+    </button>
+  );
+}
+
+// The code is new for every session and shown only to the person on this screen (S7).
+function CodeCard({ code, language }: { code: string; language: Language }) {
+  return (
+    <section className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border-[1.5px] border-saathi bg-saathi-tint px-5 py-4 lg:px-8">
+      <p className="font-semibold text-saathi">
+        {pair(text.yourCode, language)}
+      </p>
+      <p
+        aria-label={code.split("").join(" ")}
+        className="font-mono text-[40px] leading-none font-semibold tracking-[0.3em] lg:text-[48px]"
+      >
+        {code}
+      </p>
+    </section>
+  );
+}
+
+function TapPoints({
+  language,
+  points,
+  chosen,
+  onToggle,
+  onSave,
+}: {
+  language: Language;
+  points: { id: string; label: Tri }[];
+  chosen: string[];
+  onToggle: (id: string) => void;
+  onSave: () => void;
+}) {
+  // On a phone the points sit below the typing box, so they scroll into sight when Saathi asks for a tap.
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, []);
+  return (
+    <section ref={box} className={`${card} gap-3 p-5 lg:p-6`}>
+      <h2 className="font-semibold">{pair(text.tapTitle, language)}</h2>
+      <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap">
+        {points.map((point) => {
+          const on = chosen.includes(point.id);
+          return (
+            <button
+              key={point.id}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onToggle(point.id)}
+              className={`flex min-h-16 cursor-pointer flex-col items-start justify-center rounded-2xl border-[1.5px] px-5 py-3 text-left lg:min-w-56 ${on ? "border-saathi bg-saathi-tint" : "border-hairline bg-surface"} ${focus}`}
+            >
+              <span lang={language} className="text-xl font-medium">
+                {point.label[language]}
+              </span>
+              {language !== "en" && (
+                <span lang="en" className="text-ink-2">
+                  {point.label.en}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-ink-2">{pair(text.tapNote, language)}</p>
+      <button
+        type="button"
+        onClick={onSave}
+        className={`${pill.primary} font-semibold lg:w-fit`}
+      >
+        <Icon name="arrow" />
+        {pair(text.tapSave, language)}
+      </button>
+    </section>
+  );
+}
+
+// Saathi's question stays above the box, so the patient knows what to type.
 function TypingBox({
   language,
+  question,
   value,
   onChange,
 }: {
   language: Language;
+  question: Tri;
   value: string;
   onChange: (next: string) => void;
 }) {
   return (
-    <div className="flex flex-col gap-2 px-[18px] pt-4 pb-[18px] lg:px-10 lg:pt-10 lg:pb-[52px]">
+    <div className="flex flex-col gap-2 px-[18px] pt-4 pb-[18px] lg:px-10 lg:pt-8 lg:pb-[52px]">
+      <p lang={language} className="text-xl leading-7 font-medium">
+        {question[language]}
+      </p>
+      {language !== "en" && (
+        <p lang="en" className="text-ink-2">
+          {question.en}
+        </p>
+      )}
       <textarea
         aria-label={pair(text.yourAnswer, language)}
         autoFocus
@@ -1026,7 +1500,7 @@ function TypingBox({
         maxLength={2000}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className={`w-full resize-none rounded-2xl border-[1.5px] border-ramesh bg-surface p-4 text-spoken-sm ${focus}`}
+        className={`mt-1 w-full resize-none rounded-2xl border-[1.5px] border-ramesh bg-surface p-4 text-spoken-sm ${focus}`}
       />
       <p className="text-ink-2">{pair(text.typeHint, language)}</p>
     </div>
@@ -1035,7 +1509,7 @@ function TypingBox({
 
 function PartLabel({ words, language }: { words: Tri; language: Language }) {
   return (
-    <h1 className="flex items-baseline gap-2.5 lg:gap-3">
+    <h1 className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-balance lg:gap-x-3">
       <span className="text-title-sm font-semibold lg:text-title">
         {words[language]}
       </span>
@@ -1175,10 +1649,18 @@ function RecordNote({ language, long }: { language: Language; long: boolean }) {
   );
 }
 
+// The patient's language in bold and English under it, not joined on one bold line.
 function NotConsent({ language }: { language: Language }) {
   return (
-    <p className="font-semibold text-ink-2">
-      {pair(text.notConsent, language)}
-    </p>
+    <div className="flex flex-col gap-0.5">
+      <p lang={language} className="font-semibold text-ink-2">
+        {text.notConsent[language]}
+      </p>
+      {language !== "en" && (
+        <p lang="en" className="text-ink-2">
+          {text.notConsent.en}
+        </p>
+      )}
+    </div>
   );
 }

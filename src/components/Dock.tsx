@@ -4,6 +4,7 @@ import { Icon, type IconName } from "./Icon.tsx";
 import type { Tri } from "../copy.ts";
 import { focus } from "./styles.ts";
 
+// On a phone the dock sits under the speaker card, not over the page, so it never hides the line being spoken.
 export function Dock({
   children,
   wide,
@@ -13,7 +14,7 @@ export function Dock({
 }) {
   return (
     <div
-      className={`fixed inset-x-3 bottom-3 z-10 flex justify-center rounded-[32px] border border-surface/90 bg-surface/74 px-4 py-3 shadow-dock backdrop-blur-[24px] lg:absolute lg:inset-x-auto lg:bottom-0 lg:left-1/2 lg:w-max lg:-translate-x-1/2 lg:translate-y-1/2 lg:items-center lg:gap-2 lg:rounded-full lg:bg-surface/72 lg:p-2 ${wide ? "items-start gap-3" : "items-end gap-10"}`}
+      className={`relative z-10 mt-3 flex justify-center rounded-[32px] border border-surface/90 bg-surface/74 px-4 py-3 shadow-dock backdrop-blur-[24px] lg:absolute lg:inset-x-auto lg:mt-0 lg:bottom-0 lg:left-1/2 lg:w-max lg:-translate-x-1/2 lg:translate-y-1/2 lg:items-center lg:gap-2 lg:rounded-full lg:bg-surface/72 lg:p-2 ${wide ? "items-start gap-3" : "items-end gap-10"}`}
     >
       {children}
     </div>

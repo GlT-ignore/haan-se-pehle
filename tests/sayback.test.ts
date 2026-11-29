@@ -7,10 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openDb } from "../server/db.ts";
 import { sha256Hex } from "../server/record.ts";
 import { apiRoutes } from "../server/routes.ts";
+import { newSession } from "./counselor-helpers.ts";
 import {
   ConsentHeardSchema,
   HeardSchema,
   UndoneSchema,
+  type Language,
 } from "../shared/schema.ts";
 
 let dir: string;
@@ -55,12 +57,10 @@ async function session(
   language = "hi",
   recordOk: boolean | "unanswered" = false,
 ): Promise<string> {
-  const res = await app.request("/api/sessions", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ patientName: "Ramesh", language }),
+  const { patientToken } = newSession(db, {
+    patientName: "Ramesh",
+    language: language as Language,
   });
-  const { patientToken } = await res.json();
   if (recordOk !== "unanswered")
     await post(`${patientToken}/consent`, { recordOk });
   return patientToken;

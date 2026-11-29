@@ -3,12 +3,21 @@ import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import type Database from "better-sqlite3";
 import { confirmCovered, match, topicOf } from "../shared/matcher.ts";
-import { isFinished, isUnheard, readYesNo } from "../shared/rules.ts";
+import {
+  asksToStopRecording,
+  digitsSaid,
+  finalQuestion,
+  isFinished,
+  isUnheard,
+  readYesNo,
+  saidCode,
+} from "../shared/rules.ts";
 import {
   ConsentBody,
-  CreateSessionBody,
   DemoSchema,
+  OtpBody,
   SpokenBody,
+  TappedBody,
   StartBody,
   SaathiSchema,
   type AnswerSource,
@@ -23,11 +32,14 @@ import {
   createSession,
   findByPatientToken,
   findBySummaryToken,
+  findPatientLink,
+  markAnswer,
   partProgress,
   readAnswerAudio,
   sarvamCallsLeft,
   saveAnswer,
   saveAudio,
+  saveQuestion,
   secondsUntilUsageReset,
   setStartChoices,
   setRecordOk,
@@ -46,7 +58,19 @@ import {
   requireJson,
 } from "./http.ts";
 import { liveVersion, loadVersion } from "./procedures.ts";
+import {
+  codeEntered,
+  gateOf,
+  identityTries,
+  partStates,
+  partTapped,
+  recapOf,
+  setPass,
+  stopRecording,
+  takeCodeTry,
+} from "./patient.ts";
 import { appendEvent } from "./record.ts";
+import { pinMatches } from "./staff.ts";
 import { check, sarvamMode, stt } from "./sarvam.ts";
 
 function readContent(name: string): unknown {
@@ -61,7 +85,6 @@ const demo = DemoSchema.parse(readContent("demo-ramesh.json"));
 const DEMO_TTL_DAYS = 1;
 
 const NOT_BUILT: Array<["POST" | "GET", string]> = [
-  ["POST", "/s/:token/stop-recording"],
   ["GET", "/verify/:token"],
   ["POST", "/verify/:token/tamper"],
 ];
@@ -99,6 +122,16 @@ const KEYLESS_TODAY = {
 };
 const SPOKEN_HELP =
   "Send text (up to 2000 characters) and source (typed or browser).";
+const RECORD_FIRST = { error: "Answer the recording question first." };
+const CODE_NEEDED = {
+  error: "Enter the code your counselor gave you.",
+  otp: "needed",
+};
+const CODE_LOCKED = {
+  error: "This link is locked. Ask your counselor for a new code.",
+  otp: "locked",
+};
+const STOPPED = { heard: false, stopped: true } as const;
 
 const spokenJsonLimit = limitBody(MAX_SPOKEN_JSON_BYTES);
 const audioLimit = limitBody(MAX_AUDIO_BYTES, "The recording is too large.");
@@ -164,13 +197,21 @@ export function apiRoutes(
       tryNo: progress.tries,
       covered: ids.filter((id) => progress.covered.has(id)),
       missed: ids.filter((id) => !progress.covered.has(id)),
-      done: isFinished(part, progress.covered, progress.tries),
+      done:
+        isFinished(part, progress.covered, progress.tries) ||
+        partTapped(db, session.id, part.id),
     };
   }
+
+  // S15: after a stop, no clip is kept again, though the earlier ones stay.
+  const keepsVoice = (session: SessionRow) =>
+    session.record_ok === 1 && session.recording_stopped_at === undefined;
 
   function summaryOf(session: SessionRow): Summary {
     const answers = sessionAnswers(db, session.id);
     const questions = sessionQuestions(db, session.id);
+    const procedure = procedureOf(session);
+    const states = partStates(db, session, procedure);
     const point = (p: Point) => ({ id: p.id, label: p.label });
     return {
       session: {
@@ -181,18 +222,26 @@ export function apiRoutes(
           session.record_ok === undefined ? undefined : session.record_ok === 1,
         demo: session.is_demo === 1,
         createdAt: session.created_at,
+        consentPath: session.consent_path,
+        pathReason: session.path_reason,
+        guardianName: session.guardian_name,
+        guardianRelation: session.guardian_relation,
       },
-      parts: procedureOf(session).parts.map((part) => {
-        const mine = answers.filter((a) => a.part_id === part.id);
-        const right = mine.filter((a) => a.heard_right === 1);
-        const covered = new Set(right.flatMap((a) => a.covered));
+      parts: procedure.parts.map((part, i) => {
+        // A tapped answer has no words to show; its points are listed as tapped instead.
+        const mine = answers.filter(
+          (a) => a.part_id === part.id && a.transcript !== "",
+        );
+        const state = states[i];
+        const covered = state?.covered ?? new Set<string>();
         return {
           id: part.id,
           title: part.title,
-          reached: mine.length > 0,
-          finished: isFinished(part, covered, right.length),
+          reached: state?.reached ?? false,
+          finished: state?.finished ?? false,
           covered: part.points.filter((p) => covered.has(p.id)).map(point),
           toDiscuss: part.points.filter((p) => !covered.has(p.id)).map(point),
+          tapped: state?.tapped ?? [],
           questions: questions
             .filter((q) => q.part_id === part.id)
             .map((q) => q.text),
@@ -269,37 +318,6 @@ export function apiRoutes(
     return c.json(config);
   });
 
-  api.post("/sessions", requireJson, jsonLimit, async (c) => {
-    const parsed = CreateSessionBody.safeParse(await readBody(c));
-    if (!parsed.success) {
-      return c.json(
-        {
-          error:
-            "Send patientName (plain text, up to 80 characters) and language (hi, te or en).",
-        },
-        400,
-      );
-    }
-    const row = createSession(db, {
-      ...parsed.data,
-      ttlDays: settings.ttlDays,
-      dailyCap: settings.dailySessionCap,
-    });
-    if (!row)
-      return c.json({ error: "Too many sessions today. Try tomorrow." }, 429, {
-        "Retry-After": String(secondsUntilUsageReset()),
-      });
-    return c.json(
-      {
-        id: row.id,
-        patientToken: row.patient_token,
-        summaryToken: row.summary_token,
-        expiresAt: row.expires_at,
-      },
-      201,
-    );
-  });
-
   api.post("/demo", requireJson, jsonLimit, (c) => {
     const row = createSession(db, {
       patientName: demo.patientName,
@@ -339,9 +357,52 @@ export function apiRoutes(
     });
   });
 
+  // S4: the code is checked before the gate below, which every other patient route sits behind.
+  api.post("/s/:token/otp", requireJson, jsonLimit, async (c) => {
+    const session = findPatientLink(db, c.req.param("token"));
+    if (!session) return c.json(GONE, 404);
+    const parsed = OtpBody.safeParse(await readBody(c));
+    if (!parsed.success)
+      return c.json({ error: "Send the 6-digit code." }, 400);
+    if (gateOf(c, session) !== "needed" && gateOf(c, session) !== "locked")
+      return c.body(null, 204);
+    const counted = takeCodeTry(db, session.id);
+    if (counted.kind === "locked") return c.json(CODE_LOCKED, 423);
+    if (
+      session.otp_hash &&
+      (await pinMatches(parsed.data.code, session.otp_hash))
+    ) {
+      codeEntered(db, session);
+      setPass(c, session, "patient");
+      return c.body(null, 204);
+    }
+    if (counted.left > 0)
+      return c.json(
+        {
+          error: "That code does not match.",
+          otp: "needed",
+          triesLeft: counted.left,
+        },
+        401,
+      );
+    appendEvent(db, session.id, "otp.locked", {});
+    return c.json(CODE_LOCKED, 423);
+  });
+
+  const gate = createMiddleware(async (c, next) => {
+    const session = findPatientLink(db, c.req.param("token") ?? "");
+    const pass = session && gateOf(c, session);
+    if (pass === "needed") return c.json(CODE_NEEDED, 401);
+    if (pass === "locked") return c.json(CODE_LOCKED, 401);
+    await next();
+  });
+  api.use("/s/:token", gate);
+  api.use("/s/:token/*", gate);
+
   api.get("/s/:token", (c) => {
-    const row = findByPatientToken(db, c.req.param("token"));
+    const row = findPatientLink(db, c.req.param("token"));
     if (!row) return c.json(GONE, 404);
+    const procedure = procedureOf(row);
     return c.json({
       session: {
         id: row.id,
@@ -350,10 +411,24 @@ export function apiRoutes(
         voice: row.voice,
         procedureId: row.procedure_id,
         recordOk: row.record_ok === undefined ? undefined : row.record_ok === 1,
+        consentPath: row.consent_path,
+        guardianName: row.guardian_name,
+        guardianRelation: row.guardian_relation,
+        recordingStopped: row.recording_stopped_at !== undefined,
+        idCode: row.id_code ?? "",
+        identityDone: !row.id_code || identityTries(db, row.id).done,
+        ended: partStates(db, row, procedure).every((p) => p.finished),
+        closedAt: row.closed_at,
       },
-      procedure: procedureOf(row),
+      procedure,
       saathi,
     });
+  });
+
+  api.get("/s/:token/recap", (c) => {
+    const row = findPatientLink(db, c.req.param("token"));
+    if (!row) return c.json(GONE, 404);
+    return c.json(recapOf(db, row, procedureOf(row)));
   });
 
   api.post("/s/:token/start", requireJson, jsonLimit, async (c) => {
@@ -443,10 +518,12 @@ export function apiRoutes(
         (p) => p.id === c.req.param("partId"),
       );
       if (!part) return c.json({ error: "No such part." }, 404);
-      if (session.record_ok === undefined)
-        return c.json({ error: "Answer the recording question first." }, 409);
+      if (session.record_ok === undefined) return c.json(RECORD_FIRST, 409);
       const progress = partProgress(db, session.id, part.id);
-      if (isFinished(part, progress.covered, progress.tries))
+      if (
+        isFinished(part, progress.covered, progress.tries) ||
+        partTapped(db, session.id, part.id)
+      )
         return c.json({ error: "This part is finished." }, 409);
 
       let spoken: { text: string; source: "typed" | "browser" } | undefined;
@@ -457,6 +534,10 @@ export function apiRoutes(
       }
       const words = await hearWords(c, session, spoken);
       if (words instanceof Response) return words;
+      if (asksToStopRecording(words.text)) {
+        stopRecording(db, session, { source: words.source, words: words.text });
+        return c.json(STOPPED);
+      }
       if (isUnheard(words.text, part.points)) return c.json({ heard: false });
 
       // The answer counts at once; "Not what I said" takes it back without using a try.
@@ -473,10 +554,13 @@ export function apiRoutes(
           .filter((p) => !checked.covered.includes(p)),
         questions: checked.questions,
       };
+      const assistedBy =
+        gateOf(c, session) === "assisted" ? session.assisted_by : undefined;
       const id = db.transaction(() => {
         const answerId = saveAnswer(db, { sessionId: session.id, ...answer });
+        if (assistedBy) markAnswer(db, answerId, { assistedBy });
         const clip =
-          session.record_ok === 1 && words.audio
+          keepsVoice(session) && words.audio
             ? saveAudio(db, {
                 sessionId: session.id,
                 answerId,
@@ -488,6 +572,7 @@ export function apiRoutes(
           answerId,
           ...answer,
           clipSha256: clip?.sha256,
+          assistedBy,
         });
         return answerId;
       })();
@@ -531,6 +616,156 @@ export function apiRoutes(
         takenBackAnswers(db, session.id, part.id) >= TAKEN_BACK_BEFORE_TYPING,
     });
   });
+
+  async function spokenOf(c: Context, session: SessionRow) {
+    let spoken: { text: string; source: "typed" | "browser" } | undefined;
+    if (!isAudio(c)) {
+      const parsed = SpokenBody.safeParse(await readBody(c));
+      if (!parsed.success) return c.json({ error: SPOKEN_HELP }, 400);
+      spoken = parsed.data;
+    }
+    return hearWords(c, session, spoken);
+  }
+
+  // S7: the patient says who they are and reads the code on the screen, so the record shows they were there, live.
+  api.post("/s/:token/identity", requireJsonOrAudio, speechLimit, async (c) => {
+    const session = findByPatientToken(db, c.req.param("token"));
+    if (!session) return c.json(GONE, 404);
+    if (session.record_ok === undefined) return c.json(RECORD_FIRST, 409);
+    if (!session.id_code || identityTries(db, session.id).done)
+      return c.json({ error: "This step is already done." }, 409);
+    const words = await spokenOf(c, session);
+    if (words instanceof Response) return words;
+    if (words.text === "") return c.json({ heard: false });
+    if (asksToStopRecording(words.text)) {
+      stopRecording(db, session, { source: words.source, words: words.text });
+      return c.json(STOPPED);
+    }
+    const matched = saidCode(words.text, session.id_code);
+    db.transaction(() => {
+      const clip =
+        keepsVoice(session) && words.audio
+          ? saveAudio(db, {
+              sessionId: session.id,
+              kind: "identity",
+              ...words.audio,
+            })
+          : undefined;
+      appendEvent(db, session.id, "identity.checked", {
+        words: words.text,
+        codeShown: session.id_code,
+        codeSaid: digitsSaid(words.text),
+        matched,
+        source: words.source,
+        clipSha256: clip?.sha256,
+      });
+    })();
+    return c.json({
+      heard: true,
+      matched,
+      done: identityTries(db, session.id).done,
+    });
+  });
+
+  api.post("/s/:token/stop-recording", requireJson, jsonLimit, (c) => {
+    const session = findByPatientToken(db, c.req.param("token"));
+    if (!session) return c.json(GONE, 404);
+    if (session.record_ok === undefined) return c.json(RECORD_FIRST, 409);
+    stopRecording(db, session, { source: "tap" });
+    return c.body(null, 204);
+  });
+
+  // S12: after two unheard answers the patient taps the points they remember. They are kept as tapped, never as
+  // Covered, and the part ends.
+  api.post(
+    "/s/:token/answers/:partId/tapped",
+    requireJson,
+    jsonLimit,
+    async (c) => {
+      const session = findByPatientToken(db, c.req.param("token"));
+      if (!session) return c.json(GONE, 404);
+      const part = procedureOf(session).parts.find(
+        (p) => p.id === c.req.param("partId"),
+      );
+      if (!part) return c.json({ error: "No such part." }, 404);
+      if (session.record_ok === undefined) return c.json(RECORD_FIRST, 409);
+      const parsed = TappedBody.safeParse(await readBody(c));
+      const progress = partProgress(db, session.id, part.id);
+      const open = part.points
+        .map((p) => p.id)
+        .filter((id) => !progress.covered.has(id));
+      if (
+        !parsed.success ||
+        parsed.data.pointIds.some((id) => !open.includes(id))
+      )
+        return c.json({ error: "Send pointIds from this part." }, 400);
+      if (
+        isFinished(part, progress.covered, progress.tries) ||
+        partTapped(db, session.id, part.id)
+      )
+        return c.json({ error: "This part is finished." }, 409);
+      const pointIds = open.filter((id) => parsed.data.pointIds.includes(id));
+      const assistedBy =
+        gateOf(c, session) === "assisted" ? session.assisted_by : undefined;
+      db.transaction(() => {
+        const answerId = saveAnswer(db, {
+          sessionId: session.id,
+          partId: part.id,
+          tryNo: progress.tries + 1,
+          source: "typed",
+          transcript: "",
+          checkKind: "keyword",
+          covered: [],
+          missed: open,
+          questions: [],
+        });
+        markAnswer(db, answerId, { tapped: pointIds, assistedBy });
+        appendEvent(db, session.id, "points.tapped", {
+          answerId,
+          partId: part.id,
+          pointIds,
+          assistedBy,
+        });
+      })();
+      const { covered, missed } = outcomeOf(part, session);
+      return c.json({ covered, missed });
+    },
+  );
+
+  // The last question before the end: whatever the patient asks is kept for the surgeon, never answered.
+  api.post(
+    "/s/:token/questions",
+    requireJsonOrAudio,
+    speechLimit,
+    async (c) => {
+      const session = findByPatientToken(db, c.req.param("token"));
+      if (!session) return c.json(GONE, 404);
+      if (session.record_ok === undefined) return c.json(RECORD_FIRST, 409);
+      const words = await spokenOf(c, session);
+      if (words instanceof Response) return words;
+      if (words.text === "") return c.json({ heard: false });
+      if (asksToStopRecording(words.text)) {
+        stopRecording(db, session, { source: words.source, words: words.text });
+        return c.json(STOPPED);
+      }
+      const text = finalQuestion(words.text);
+      const lastPart = procedureOf(session).parts.at(-1);
+      if (text && lastPart)
+        db.transaction(() => {
+          saveQuestion(db, {
+            sessionId: session.id,
+            partId: lastPart.id,
+            text,
+          });
+          appendEvent(db, session.id, "question.saved", {
+            partId: lastPart.id,
+            text,
+            source: words.source,
+          });
+        })();
+      return c.json({ heard: true, saved: text !== undefined });
+    },
+  );
 
   for (const [method, path] of NOT_BUILT) {
     api.on(method, path, (c) => c.json({ error: "Not built yet." }, 501));

@@ -11,6 +11,7 @@ import {
   purgeExpired,
   saveAudio,
 } from "../server/db.ts";
+import { newSession as deskSession } from "./counselor-helpers.ts";
 import {
   appendEvent,
   canonicalJson,
@@ -195,9 +196,10 @@ describe("closed sessions are kept", () => {
 
 describe("the patient routes write the record", () => {
   it("writes created, started, recording, answer and taken-back events in order", async () => {
-    const created = await (
-      await post("sessions", { patientName: "Ramesh Kumar", language: "hi" })
-    ).json();
+    const created = deskSession(db, {
+      patientName: "Ramesh Kumar",
+      language: "hi",
+    });
     const token = created.patientToken;
     expect(
       (await post(`s/${token}/start`, { language: "te", voice: "ashutosh" }))
@@ -242,9 +244,7 @@ describe("the patient routes write the record", () => {
   });
 
   it("writes the words heard for a spoken recording choice", async () => {
-    const created = await (
-      await post("sessions", { patientName: "Ramesh Kumar" })
-    ).json();
+    const created = deskSession(db, { patientName: "Ramesh Kumar" });
     await post(`s/${created.patientToken}/consent`, {
       text: "haan theek hai",
       source: "browser",
@@ -258,9 +258,7 @@ describe("the patient routes write the record", () => {
   });
 
   it("writes no event for an answer it refuses", async () => {
-    const created = await (
-      await post("sessions", { patientName: "Ramesh Kumar" })
-    ).json();
+    const created = deskSession(db, { patientName: "Ramesh Kumar" });
     await post(`s/${created.patientToken}/answers/risks`, {
       text: "bleeding",
       source: "typed",

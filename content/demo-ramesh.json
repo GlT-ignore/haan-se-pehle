@@ -3,6 +3,7 @@
   "replies": {
     "hi": {
       "consent": "हाँ",
+      "identity": "मेरा नाम रमेश कुमार है। जन्म बारह मार्च उन्नीस सौ अड़सठ। कोड है {code}",
       "parts": {
         "about": ["ऑपरेशन में गॉलब्लैडर निकाल देंगे और बेहोश करेंगे", "छोटे छेद करेंगे"],
         "risks": [
@@ -14,10 +15,12 @@
           "कुछ दिन दर्द होगा। कितने दिन की छुट्टी लेनी पड़ेगी?",
           "एक हफ्ते में काम पर लौट सकता हूँ, और बुखार आए या आँखें पीली हों तो तुरंत अस्पताल आना है"
         ]
-      }
+      },
+      "final": "नहीं, बस इतना ही।"
     },
     "te": {
       "consent": "అవును",
+      "identity": "నా పేరు రమేష్ కుమార్. పుట్టిన తేదీ మార్చి పన్నెండు, పందొమ్మిది వందల అరవై ఎనిమిది. కోడ్ {code}",
       "parts": {
         "about": ["గాల్‌బ్లాడర్ తీసేస్తారు, మత్తు ఇస్తారు", "చిన్న కట్స్ పెడతారు"],
         "risks": [
@@ -29,10 +32,12 @@
           "కొన్ని రోజులు నొప్పి ఉంటుంది. ఎన్ని రోజులు సెలవు తీసుకోవాలి?",
           "వారంలో మళ్ళీ పనికి వెళ్ళొచ్చు, జ్వరం వచ్చినా కళ్ళు పసుపుగా మారినా వెంటనే హాస్పిటల్‌కి రావాలి"
         ]
-      }
+      },
+      "final": "లేదు, అంతే."
     },
     "en": {
       "consent": "yes",
+      "identity": "My name is Ramesh Kumar. Born on the twelfth of March, nineteen sixty-eight. The code is {code}",
       "parts": {
         "about": [
           "they will take out my gallbladder and I will be asleep",
@@ -47,7 +52,8 @@
           "there will be some pain. how many days of leave will I need?",
           "I can go back to work in a week, and if I get a fever or turn yellow I must come to the hospital"
         ]
-      }
+      },
+      "final": "No, that is all."
     }
   }
 }

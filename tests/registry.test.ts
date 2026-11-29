@@ -5,6 +5,7 @@ import Database from "better-sqlite3";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSession, openDb, sessionById } from "../server/db.ts";
+import { newSession } from "./counselor-helpers.ts";
 import {
   liveVersion,
   liveVersions,
@@ -125,9 +126,10 @@ describe("procedure registry", () => {
   });
 
   it("serves the patient and the surgeon the session's own version", async () => {
-    const created = await (
-      await post("sessions", { patientName: "Ramesh Kumar", language: "hi" })
-    ).json();
+    const created = newSession(db, {
+      patientName: "Ramesh Kumar",
+      language: "hi",
+    });
     const view = await (
       await app.request(`/api/s/${created.patientToken}`)
     ).json();
@@ -154,9 +156,10 @@ describe("procedure registry", () => {
   });
 
   it("moves the session to the live version of the language the patient picks", async () => {
-    const created = await (
-      await post("sessions", { patientName: "Ramesh Kumar", language: "hi" })
-    ).json();
+    const created = newSession(db, {
+      patientName: "Ramesh Kumar",
+      language: "hi",
+    });
     await post(`s/${created.patientToken}/start`, {
       language: "en",
       voice: "ishita",
@@ -167,9 +170,10 @@ describe("procedure registry", () => {
   });
 
   it("refuses a language with no live version and keeps the session as it was", async () => {
-    const created = await (
-      await post("sessions", { patientName: "Ramesh Kumar", language: "hi" })
-    ).json();
+    const created = newSession(db, {
+      patientName: "Ramesh Kumar",
+      language: "hi",
+    });
     db.prepare(
       "UPDATE procedure_versions SET status = 'retired' WHERE language = 'te'",
     ).run();

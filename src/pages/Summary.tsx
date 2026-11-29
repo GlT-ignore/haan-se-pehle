@@ -109,7 +109,12 @@ export function Summary() {
             {open.map((part) => (
               <li key={part.id} className="flex flex-col gap-2">
                 <PartTitle title={part.title} language={language} />
-                <Points points={part.toDiscuss} language={language} strong />
+                <Points
+                  points={part.toDiscuss}
+                  language={language}
+                  strong
+                  tapped={part.tapped}
+                />
               </li>
             ))}
           </ul>
@@ -170,10 +175,12 @@ function Points({
   points,
   language,
   strong,
+  tapped = [],
 }: {
   points: Part["covered"];
   language: Language;
   strong: boolean;
+  tapped?: string[];
 }) {
   return (
     <ul className="flex flex-wrap gap-2">
@@ -186,6 +193,7 @@ function Points({
           {language !== "en" && (
             <span lang={language}> · {point.label[language]}</span>
           )}
+          {tapped.includes(point.id) && <span> · {text.tappedNotSaid}</span>}
         </li>
       ))}
     </ul>

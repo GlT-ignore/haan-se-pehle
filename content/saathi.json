@@ -61,5 +61,41 @@
     "te": "థాంక్యూ. మీ జవాబులు మీ సర్జన్‌కి చేరాయి.",
     "en": "Thank you. Your answers have reached your surgeon.",
     "audio": "saathi-end"
+  },
+  "identityAsk": {
+    "hi": "शुरू करने से पहले, अपना पूरा नाम, जन्म की तारीख, और स्क्रीन पर दिखा चार अंकों का कोड बोलिए।",
+    "te": "మొదలుపెట్టే ముందు, మీ పూర్తి పేరు, పుట్టిన తేదీ, స్క్రీన్ మీద ఉన్న నాలుగు అంకెల కోడ్ చెప్పండి.",
+    "en": "Before we begin, please say your full name, your date of birth, and the four-digit code on your screen.",
+    "audio": "saathi-identity-ask"
+  },
+  "identityAgain": {
+    "hi": "कोड मेल नहीं खाया। स्क्रीन पर दिखे चार अंक एक बार फिर बोलिए।",
+    "te": "కోడ్ సరిపోలలేదు. స్క్రీన్ మీద ఉన్న నాలుగు అంకెలు మళ్ళీ ఒకసారి చెప్పండి.",
+    "en": "The code did not match. Please read the four digits on your screen once more.",
+    "audio": "saathi-identity-again"
+  },
+  "guardianGreeting": {
+    "hi": "आज आप मरीज़ की ओर से जवाब देंगे। जब मैं 'आपका ऑपरेशन' कहूँ, तो मतलब मरीज़ का ऑपरेशन है।",
+    "te": "ఈరోజు మీరు రోగి తరఫున జవాబు చెబుతారు. నేను 'మీ ఆపరేషన్' అన్నప్పుడు, రోగి ఆపరేషన్ అని అర్థం.",
+    "en": "Today you answer for the patient. When I say 'your operation', I mean the patient's operation.",
+    "audio": "saathi-guardian-greeting"
+  },
+  "stopConfirm": {
+    "hi": "ठीक है, मैंने रिकॉर्डिंग बंद कर दी है। अब से आपके जवाब सिर्फ़ टेक्स्ट में रखे जाएँगे।",
+    "te": "సరే, రికార్డింగ్ ఆపేశాను. ఇకపై మీ జవాబులు టెక్స్ట్‌గా మాత్రమే ఉంటాయి.",
+    "en": "Okay, I have stopped the recording. From now on, your answers are kept as text only.",
+    "audio": "saathi-stop-confirm"
+  },
+  "tapPrompt": {
+    "hi": "कोई बात नहीं। जो बातें आपको याद हैं, उन पर टैप कीजिए, या जवाब लिखिए।",
+    "te": "పర్వాలేదు. మీకు గుర్తున్న విషయాలను నొక్కండి, లేదా జవాబు రాయండి.",
+    "en": "That is fine. Tap the points you remember, or type your answer.",
+    "audio": "saathi-tap-prompt"
+  },
+  "finalQuestion": {
+    "hi": "ख़त्म करने से पहले, क्या आप अपने सर्जन से कुछ और पूछना चाहते हैं? अभी बोलिए, या ख़त्म करें दबाइए।",
+    "te": "ముగించే ముందు, మీ సర్జన్‌ని ఇంకేమైనా అడగాలనుకుంటున్నారా? ఇప్పుడే చెప్పండి, లేదా ముగించు నొక్కండి.",
+    "en": "Before we finish, is there anything else you want to ask your surgeon? Say it now, or tap Finish.",
+    "audio": "saathi-final-question"
   }
 }

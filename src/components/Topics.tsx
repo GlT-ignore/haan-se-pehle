@@ -18,7 +18,7 @@ export type TopicState = (typeof TopicState)[keyof typeof TopicState];
 export type Topic = {
   id: string;
   label: Tri;
-  art: string;
+  art: string | undefined;
   state: TopicState;
 };
 
@@ -54,7 +54,7 @@ function Marker({ state, size }: { state: TopicState; size: string }) {
     );
   return (
     <span
-      className={`${size} rounded-full border-[1.5px] border-ink-3 ${state === TopicState.explained ? "bg-linear-to-r from-ink-3 from-50% to-transparent to-50%" : ""}`}
+      className={`size-2 rounded-full ${state === TopicState.explained ? "bg-ink-2" : "bg-ink-3/60"}`}
     />
   );
 }
@@ -106,17 +106,21 @@ export function TopicCard({
             <span className="grid size-6 shrink-0 place-items-center">
               <Marker state={topic.state} size="size-5" />
             </span>
-            <span
-              className={`grid h-11 w-[38px] shrink-0 place-items-center rounded-xl border border-hairline ${active(topic.state) ? "bg-saathi-tint" : "bg-canvas"}`}
-            >
-              <img src={topic.art} alt="" className="size-9" />
-            </span>
+            {topic.art && (
+              <span
+                className={`grid h-11 w-[38px] shrink-0 place-items-center rounded-xl border border-hairline ${active(topic.state) ? "bg-saathi-tint" : "bg-canvas"}`}
+              >
+                <img src={topic.art} alt="" className="size-9" />
+              </span>
+            )}
             <span className="min-w-0 flex-1">
               <span className="block text-xl leading-[30px] font-medium">
                 {topic.label[language]}
               </span>
               {language !== "en" && (
-                <span className="block text-ink-2">{topic.label.en}</span>
+                <span className="block text-balance text-ink-2">
+                  {topic.label.en}
+                </span>
               )}
             </span>
             <span className={`shrink-0 text-right ${STATE_COLOR[topic.state]}`}>
@@ -157,21 +161,21 @@ export function TopicSteps({
         <li
           key={topic.id}
           aria-current={active(topic.state) ? "step" : undefined}
-          className={`flex h-10 items-center gap-1.5 rounded-[14px] px-3 ${ROW_STYLE[topic.state] ?? ""}`}
+          className={`flex min-h-10 items-center gap-1.5 rounded-[14px] px-3 py-1.5 ${ROW_STYLE[topic.state] ?? ""}`}
         >
-          <span className="grid h-5 w-[26px] shrink-0 place-items-center">
+          <span className="grid h-5 w-[26px] shrink-0 place-items-center self-start pt-1">
             <Marker state={topic.state} size="size-[17px]" />
           </span>
-          <span
-            className={`text-lg font-medium ${language === "hi" ? "shrink-0" : "truncate"}`}
-          >
-            {topic.label[language]}
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5">
+            <span className="text-lg leading-7 font-medium">
+              {topic.label[language]}
+            </span>
+            {language === "hi" && (
+              <span className="leading-7 text-ink-2">{topic.label.en}</span>
+            )}
           </span>
-          {language === "hi" && (
-            <span className="truncate text-ink-2">{topic.label.en}</span>
-          )}
           <span
-            className={`ml-auto shrink-0 pl-1.5 font-semibold ${STEP_COLOR[topic.state]}`}
+            className={`shrink-0 self-start pl-1.5 leading-7 font-semibold ${STEP_COLOR[topic.state]}`}
           >
             {pair(text.statesShort[topic.state], language)}
           </span>

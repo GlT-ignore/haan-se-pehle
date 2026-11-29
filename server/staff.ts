@@ -9,6 +9,7 @@ import {
   type StaffPeople,
   type StaffRole,
 } from "../shared/schema.ts";
+import { counselorRoutes } from "./counselor.ts";
 import { jsonLimit, readBody, requireJson } from "./http.ts";
 import { sha256Hex } from "./record.ts";
 
@@ -173,7 +174,11 @@ function isHttps(c: Context): boolean {
 
 export function staffRoutes(
   db: Database.Database,
-  settings: { hospitalName: string; showDemoPin: string | undefined },
+  settings: {
+    hospitalName: string;
+    showDemoPin: string | undefined;
+    dailySessionCap: number;
+  },
 ): Hono<StaffEnv> {
   const api = new Hono<StaffEnv>();
 
@@ -247,6 +252,7 @@ export function staffRoutes(
   });
 
   api.get("/me", requireStaff(db), (c) => c.json(meOf(c.get("staff"))));
+  api.route("/", counselorRoutes(db, settings));
 
   return api;
 }
