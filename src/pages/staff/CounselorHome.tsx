@@ -49,7 +49,8 @@ export function CounselorHome({ me }: { me: StaffMe }) {
     >
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Heading title={text.deskTitle} hi={text.deskTitleHi} />
-        <div className="flex flex-wrap gap-3">
+        {/* On a phone both buttons take the full width, so neither sits alone on a half-empty line. */}
+        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
           <Link
             to="/staff/procedures"
             className={`${pill.secondary} font-semibold`}

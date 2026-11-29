@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import type { StaffPeople } from "../../../shared/schema.ts";
 import { getStaffPeople, signIn, SignInRefusedError } from "../../api.ts";
 import { Icon } from "../../components/Icon.tsx";
-import { card, focus, pill } from "../../components/styles.ts";
+import { useSignedIn } from "../../components/RequireStaff.tsx";
+import { backLink, card, focus, pill } from "../../components/styles.ts";
 import { TopBar } from "../../components/TopBar.tsx";
 import { copy } from "../../copy.ts";
 
@@ -25,6 +26,7 @@ export function SignIn() {
   const [error, setError] = useState<string | undefined>();
   const navigate = useNavigate();
   const [params] = useSearchParams();
+  const me = useSignedIn();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -73,12 +75,28 @@ export function SignIn() {
         language="en"
         context={text.signInTask}
         hospital={people?.hospital}
+        help={text.help}
+        home={me ? "/staff" : "/"}
       />
       <main className="mx-auto flex max-w-xl flex-col gap-4 px-4 pt-6 pb-8 lg:pt-12">
+        <Link to="/" className={backLink}>
+          {text.backHome}
+        </Link>
         <h1 className="text-title-sm font-semibold lg:text-title">
           {text.signInTitle}
         </h1>
         <p className="text-lg text-ink-2">{text.signInLead}</p>
+        {me && (
+          <p className="rounded-2xl bg-saathi-tint px-5 py-4 text-lg">
+            {text.signedInAs(me.chip)}{" "}
+            <Link
+              to="/staff"
+              className={`font-semibold text-saathi underline underline-offset-4 ${focus}`}
+            >
+              {text.home}
+            </Link>
+          </p>
+        )}
         {loadFailed && <p role="alert">{text.loadError}</p>}
         {!loadFailed && !people && <p role="status">{text.loading}</p>}
         {people && (

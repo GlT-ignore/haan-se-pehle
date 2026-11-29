@@ -11,5 +11,8 @@ export const pill = {
 export const chip =
   "flex h-[42px] items-center gap-2 rounded-full border border-hairline bg-surface font-semibold";
 
+// The text link back to the screen before ("All conversations"), with a 44 px tap target.
+export const backLink = `inline-flex min-h-11 items-center self-start font-semibold text-saathi underline-offset-4 hover:underline ${focus}`;
+
 export const card =
   "flex flex-col rounded-3xl border border-hairline bg-surface shadow-card";

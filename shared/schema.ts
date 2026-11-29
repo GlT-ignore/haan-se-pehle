@@ -232,14 +232,17 @@ export const ConfigSchema = z.object({
 
 const ConsentPathSchema = z.enum(["self", "guardian", "legal_rep"]);
 const SexSchema = z.enum(["female", "male", "other"]);
+// Hidden direction marks come along when a name is pasted from a chat or a right-to-left text; they are dropped, not
+// refused, as nobody can see them to remove them.
+export const stripBidi = (text: string) =>
+  text.replace(/\p{Bidi_Control}/gu, "");
 const plainText = (max: number) =>
   z
     .string()
+    .overwrite(stripBidi)
     .trim()
     .max(max)
-    .refine(
-      (text) => text.isWellFormed() && !/[\p{Cc}\p{Bidi_Control}]/u.test(text),
-    );
+    .refine((text) => text.isWellFormed() && !/\p{Cc}/u.test(text));
 export const ADULT_AGE = 18;
 
 // S2: a competent adult says it back for themselves; a minor needs a guardian, and an adult who lacks capacity a
@@ -268,20 +271,63 @@ export const CounselorSessionBody = z
   })
   .superRefine((body, ctx) => {
     const minor = body.age < ADULT_AGE;
-    const refuse = (message: string) =>
-      ctx.addIssue({ code: "custom", message });
+    const refuse = (field: DeskField, message = deskFieldMessage(field)) =>
+      ctx.addIssue({ code: "custom", message, path: [field] });
     if (body.consentPath === "self" && minor)
-      refuse("A patient under 18 needs a guardian.");
+      refuse("consentPath", "A patient under 18 needs a guardian.");
     if (body.consentPath === "guardian" && !minor)
-      refuse("The guardian path is for a patient under 18.");
+      refuse("consentPath", "The guardian path is for a patient under 18.");
     if (body.consentPath === "legal_rep" && minor)
-      refuse("A legal representative is for an adult patient.");
-    if (
-      body.consentPath !== "self" &&
-      (!body.pathReason || !body.guardianName || !body.guardianRelation)
-    )
-      refuse("Add the reason, the name and the relation.");
+      refuse("consentPath", "A legal representative is for an adult patient.");
+    if (body.consentPath !== "self")
+      for (const field of [
+        "pathReason",
+        "guardianName",
+        "guardianRelation",
+      ] as const)
+        if (!body[field]) refuse(field);
   });
+
+type DeskField = keyof z.input<typeof CounselorSessionBody>;
+
+// One message per field, so the form and the server both say which field to fix. The who-says-it-back rules carry
+// their own message on consentPath.
+export const DESK_FIELD_MESSAGES = {
+  patientName: "Enter the patient's name.",
+  phone: "Enter a 10-digit mobile number that starts with 6, 7, 8 or 9.",
+  age: "Enter the age in years, from 0 to 120.",
+  sex: "Pick the patient's sex.",
+  mrn: "Enter the MRN on one line, up to 40 characters.",
+  surgeryDate: "Pick a surgery date from today to a year from now.",
+  surgeonId: "Pick a surgeon from the list.",
+  language: "Pick a language.",
+  procedure: "Pick an operation.",
+  procedureVersionId: "Pick an operation.",
+  pathReason: "Add the reason.",
+  guardianName: "Add the name of the person who says it back.",
+  guardianRelation: "Add the relation.",
+} satisfies Record<Exclude<DeskField, "consentPath">, string>;
+
+function deskFieldMessage(field: DeskField): string {
+  return field === "consentPath"
+    ? "Pick who says it back."
+    : DESK_FIELD_MESSAGES[field];
+}
+
+// The first message for each field the body gets wrong, in form order.
+export function deskProblems(
+  error: z.ZodError,
+): Partial<Record<DeskField, string>> {
+  const problems: Partial<Record<DeskField, string>> = {};
+  for (const issue of error.issues) {
+    const field = issue.path[0] as DeskField;
+    problems[field] ??=
+      field === "consentPath" && issue.code === "custom"
+        ? issue.message
+        : deskFieldMessage(field);
+  }
+  return problems;
+}
 
 export const CounselorCreatedSchema = z.object({
   id: z.string().min(1),

@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import type { Verify as VerifyData } from "../../shared/schema.ts";
 import { getVerify, RefusedError, simulateTamper, undoTamper } from "../api.ts";
-import { card, focus, pill } from "../components/styles.ts";
+import { StaffTopBar, useSignedIn } from "../components/RequireStaff.tsx";
+import { backLink, card, focus, pill } from "../components/styles.ts";
 import { clock } from "../components/surgeon/format.tsx";
 import { TopBar } from "../components/TopBar.tsx";
 import { copy } from "../copy.ts";
+import { InTour } from "../tour/context.ts";
 import { Notice } from "./Notice.tsx";
 
 const text = copy.record;
@@ -41,6 +43,8 @@ export function VerifyRecord({ token }: { token: string }) {
   const [busy, setBusy] = useState(false);
   const [loads, setLoads] = useState(0);
   const reload = useCallback(() => setLoads((n) => n + 1), []);
+  const tour = useContext(InTour);
+  const me = useSignedIn(tour);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -75,7 +79,11 @@ export function VerifyRecord({ token }: { token: string }) {
     }
   };
 
-  const top = <TopBar language="en" context={text.verifyContext} />;
+  const top = me ? (
+    <StaffTopBar me={me} context={text.verifyContext} />
+  ) : (
+    <TopBar language="en" context={text.verifyContext} />
+  );
   if (!verify && error === copy.surgeon.gone)
     return (
       <Notice
@@ -114,6 +122,11 @@ export function VerifyRecord({ token }: { token: string }) {
     <div className="min-h-dvh">
       {top}
       <main className="mx-auto flex max-w-4xl flex-col gap-5 px-4 pt-4 pb-12 lg:gap-6 lg:px-8 lg:pt-8">
+        {!tour && (
+          <Link to={`/summary/${token}`} className={backLink}>
+            {text.backToRecord}
+          </Link>
+        )}
         <div className="flex flex-col gap-2">
           <h1 className="text-title-sm font-semibold lg:text-title">
             {text.verifyTitle}

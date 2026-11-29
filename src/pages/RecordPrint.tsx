@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import type { Verify } from "../../shared/schema.ts";
 import { getVerify, RefusedError } from "../api.ts";
-import { focus, pill } from "../components/styles.ts";
+import { backLink, focus, pill } from "../components/styles.ts";
 import {
   clock,
   firstName,
@@ -80,6 +80,9 @@ export function RecordPrint() {
 
   return (
     <main className="mx-auto flex max-w-[800px] flex-col gap-6 bg-surface p-6 text-[15px] leading-relaxed text-ink print:max-w-none print:p-0">
+      <a href={`/summary/${token}`} className={`${backLink} print:hidden`}>
+        {text.backToRecord}
+      </a>
       <div className="flex flex-wrap items-center gap-3 print:hidden">
         <button
           type="button"

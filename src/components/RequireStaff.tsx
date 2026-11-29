@@ -1,9 +1,10 @@
 import { useContext, useEffect, useState, type ReactNode } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import type { StaffMe, StaffRole } from "../../shared/schema.ts";
 import { getStaffMe, signOut } from "../api.ts";
 import { InTour } from "../tour/context.ts";
 import { copy } from "../copy.ts";
+import { backLink } from "./styles.ts";
 import { TopBar } from "./TopBar.tsx";
 
 const text = copy.staff;
@@ -26,8 +27,9 @@ export function useSignOut(): () => Promise<void> {
   };
 }
 
-// The staff top bar: hospital from the server, "Sunita · Counselor" and Sign out.
-// The help sheet is the staff one: the patient's lines are about talking to Saathi.
+// The staff top bar: hospital from the server, "Sunita · Counselor", Sign out and a logo that goes to the staff home.
+// The help sheet is the staff one: the patient's lines are about talking to Saathi. The tour's visitor is not
+// signed in, so there the logo stays on the landing page.
 export function StaffTopBar({
   me,
   context,
@@ -47,8 +49,29 @@ export function StaffTopBar({
       hospital={me.hospital}
       onSignOut={tour ? undefined : () => void leave()}
       help={help}
+      home={tour ? "/" : "/staff"}
     />
   );
+}
+
+// Who is signed in on this browser, for screens that anyone may open. Skipped while it is not needed yet.
+export function useSignedIn(skip = false): StaffMe | undefined {
+  const [me, setMe] = useState<StaffMe | undefined>();
+  useEffect(() => {
+    if (skip) return;
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        setMe(await getStaffMe(controller.signal));
+      } catch (err) {
+        if (!controller.signal.aborted)
+          console.error("Could not check the sign-in", err);
+      }
+    };
+    void load();
+    return () => controller.abort();
+  }, [skip]);
+  return me;
 }
 
 function Message({ children }: { children: ReactNode }) {
@@ -96,7 +119,12 @@ export function RequireStaff({
     return (
       <>
         <StaffTopBar me={me} context={text.context} />
-        <Message>{text.otherRole(role, me.chip)}</Message>
+        <Message>
+          <p>{text.otherRole(role, me.chip)}</p>
+          <Link to="/staff" className={backLink}>
+            {text.home}
+          </Link>
+        </Message>
       </>
     );
   return children(me);

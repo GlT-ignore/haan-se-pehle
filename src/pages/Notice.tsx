@@ -18,7 +18,7 @@ export function Notice({
 }) {
   return (
     <div className="min-h-dvh">
-      <TopBar language="en" context={context} />
+      <TopBar language="en" context={context} help={copy.noticeHelp} />
       <main className="mx-auto flex max-w-[1440px] justify-center px-4 py-10 lg:px-16 lg:py-24">
         <section className="flex w-full max-w-xl flex-col items-start gap-5 rounded-3xl border border-hairline bg-surface p-6 shadow-card lg:p-10">
           <span

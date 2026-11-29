@@ -161,11 +161,11 @@ describe("staff sign-in", () => {
   });
 
   it.each([[undefined], ["hsp_staff=not-a-real-token"]])(
-    "answers me with 401 for cookie %j",
+    "answers me with an empty 204, not an error, for cookie %j",
     async (cookie) => {
       const res = await me(cookie);
-      expect(res.status).toBe(401);
-      expect(await res.json()).toEqual({ error: "Sign in first." });
+      expect(res.status).toBe(204);
+      expect(await res.text()).toBe("");
     },
   );
 
@@ -178,14 +178,14 @@ describe("staff sign-in", () => {
     });
     expect(out.status).toBe(204);
     expect(out.headers.get("set-cookie")).toMatch(/hsp_staff=;/);
-    expect((await me(cookie)).status).toBe(401);
+    expect((await me(cookie)).status).toBe(204);
   });
 
   it("ends a sign-in after 12 hours and the purge drops it", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const cookie = await signedIn("Sunita R.");
     vi.setSystemTime(Date.now() + 12 * 60 * 60 * 1000 + 1000);
-    expect((await me(cookie)).status).toBe(401);
+    expect((await me(cookie)).status).toBe(204);
     purgeExpired(db);
     expect(
       db.prepare("SELECT COUNT(*) AS n FROM staff_sessions").get(),
@@ -252,6 +252,22 @@ describe("staff lockout", () => {
     expect(
       (await signIn({ staffId: idOf("Sunita R."), pin: "2026" })).status,
     ).toBe(200);
+  });
+
+  it("says how long the lock still lasts", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    await miss(5);
+    const after = async (ms: number) => {
+      vi.setSystemTime(Date.now() + ms);
+      const res = await signIn({ staffId: idOf("Sunita R."), pin: "2026" });
+      return (await res.json()).error;
+    };
+    expect(await after(2 * 60 * 1000)).toBe(
+      "Too many tries. Wait 3 minutes, then try again.",
+    );
+    expect(await after(2 * 60 * 1000 + 30 * 1000)).toBe(
+      "Too many tries. Wait 1 minute, then try again.",
+    );
   });
 
   it("starts a fresh count once a lock runs out", async () => {

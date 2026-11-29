@@ -138,9 +138,21 @@ export function ProceduresShell({
   sideOnPhone?: boolean;
   children: ReactNode;
 }) {
+  // The surgeon opens a version to clear a line sent to the doctor; the bar keeps the surgeon's own context there.
+  const surgeon = me.role === "surgeon";
   return (
     <Shell
-      top={<StaffTopBar me={me} context={text.context} help={text.help} />}
+      top={
+        <StaffTopBar
+          me={me}
+          context={
+            surgeon
+              ? `${copy.surgeon.context} · ${text.listTitle}`
+              : text.context
+          }
+          help={surgeon ? copy.surgeon.help : text.help}
+        />
+      }
       side={side}
     >
       {children}

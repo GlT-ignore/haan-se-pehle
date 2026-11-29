@@ -3,6 +3,8 @@ import { Hono } from "hono";
 import {
   AssistBody,
   CounselorSessionBody,
+  DESK_FIELD_MESSAGES,
+  deskProblems,
   type CounselorSession,
   type CounselorSessionRow,
 } from "../shared/schema.ts";
@@ -129,11 +131,11 @@ export function counselorRoutes(
   api.post("/sessions", counselor, requireJson, jsonLimit, async (c) => {
     const parsed = CounselorSessionBody.safeParse(await readBody(c));
     if (!parsed.success) {
-      const custom = parsed.error.issues.find((i) => i.code === "custom");
+      const [first] = Object.values(deskProblems(parsed.error));
       return c.json(
         {
           error:
-            custom?.message ??
+            first ??
             "Fill in the patient's name, a 10-digit phone, age, sex, surgery date, surgeon, language and operation.",
         },
         400,
@@ -142,7 +144,7 @@ export function counselorRoutes(
     const body = parsed.data;
     const surgeon = staffById(db, body.surgeonId);
     if (surgeon?.role !== "surgeon")
-      return c.json({ error: "Pick a surgeon from the list." }, 400);
+      return c.json({ error: DESK_FIELD_MESSAGES.surgeonId }, 400);
     const today = todayInIndia();
     const lastDay = todayInIndia(Date.now() + 365 * DAY_MS);
     if (
@@ -150,10 +152,7 @@ export function counselorRoutes(
       body.surgeryDate < today ||
       body.surgeryDate > lastDay
     )
-      return c.json(
-        { error: "Pick a surgery date from today to a year from now." },
-        400,
-      );
+      return c.json({ error: DESK_FIELD_MESSAGES.surgeryDate }, 400);
     // The form sends the live version it showed; one retired since then is refused rather than swapped silently.
     const version =
       body.procedureVersionId === undefined

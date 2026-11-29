@@ -1,7 +1,11 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import {
   ADULT_AGE,
+  CounselorSessionBody,
+  DESK_FIELD_MESSAGES,
+  deskProblems,
+  stripBidi,
   type ConsentPath,
   type Language,
   type LiveProcedure,
@@ -17,7 +21,7 @@ import {
 import { LanguageChoice } from "../../components/Choices.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { Shell } from "../../components/Shell.tsx";
-import { card, focus, pill } from "../../components/styles.ts";
+import { backLink, card, focus, pill } from "../../components/styles.ts";
 import { copy } from "../../copy.ts";
 import {
   CounselorTopBar,
@@ -80,6 +84,9 @@ export function CounselorNew({ me, tour }: { me: StaffMe; tour?: TourForm }) {
       top={<CounselorTopBar me={me} task={text.task} />}
       side={<HowItWorks />}
     >
+      <Link to="/staff" className={backLink}>
+        {text.back}
+      </Link>
       <Heading title={text.title} hi={text.titleHi} />
       <SessionForm
         surgeons={surgeons}
@@ -95,11 +102,13 @@ function Field({
   id,
   label,
   help,
+  problem,
   children,
 }: {
   id: string;
   label: string;
   help?: string;
+  problem?: string;
   children: ReactNode;
 }) {
   return (
@@ -108,6 +117,11 @@ function Field({
         {label}
       </label>
       {children}
+      {problem && (
+        <p id={`${id}-problem`} className="font-semibold text-ramesh">
+          {problem}
+        </p>
+      )}
       {help && (
         <p id={`${id}-help`} className="text-ink-3">
           {help}
@@ -116,6 +130,19 @@ function Field({
     </div>
   );
 }
+
+// The form's inputs by the body field they fill, so a problem shows under its input and the first one gets focus.
+const INPUTS = {
+  patientName: "patient-name",
+  phone: "phone",
+  age: "age",
+  surgeryDate: "surgery-date",
+  mrn: "mrn",
+  pathReason: "reason",
+  guardianName: "guardian-name",
+  guardianRelation: "relation",
+} as const;
+type Input = keyof typeof INPUTS;
 
 function Pick<T extends string>({
   name,
@@ -193,6 +220,9 @@ function SessionForm({
   const [relation, setRelation] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  // A field's problem shows once the counselor leaves it, and every problem shows after a Create attempt.
+  const [left, setLeft] = useState<ReadonlySet<Input>>(new Set());
+  const [tried, setTried] = useState(false);
 
   const surgeon = surgeonId ?? surgeons[0]?.id;
   const operations = [...new Map(procedures.map((p) => [p.slug, p])).values()];
@@ -208,9 +238,54 @@ function SessionForm({
     if (next === "guardian" && reason === "") setReason(text.reasonDefault);
   };
 
+  // The server's own rules, so the form refuses nothing the server takes and takes nothing it refuses.
+  const parsed = CounselorSessionBody.safeParse({
+    patientName: name,
+    phone,
+    age: age === "" ? undefined : Number(age),
+    sex,
+    mrn: mrn.trim() || undefined,
+    surgeryDate,
+    surgeonId: surgeon,
+    language,
+    procedure,
+    procedureVersionId: chosen?.versionId,
+    consentPath: path,
+    pathReason: other ? reason : undefined,
+    guardianName: other ? guardianName : undefined,
+    guardianRelation: other ? relation : undefined,
+  });
+  const problems = parsed.success ? {} : deskProblems(parsed.error);
+  if (
+    !problems.surgeryDate &&
+    (surgeryDate < indiaDay(0) || surgeryDate > indiaDay(365))
+  )
+    problems.surgeryDate = DESK_FIELD_MESSAGES.surgeryDate;
+  const problemOf = (input: Input) =>
+    tried || left.has(input) ? problems[input] : undefined;
+  const describe = (input: Input, help = false) => {
+    const id = INPUTS[input];
+    const ids = [
+      problemOf(input) && `${id}-problem`,
+      help && `${id}-help`,
+    ].filter(Boolean);
+    return {
+      onBlur: () => setLeft((was) => new Set(was).add(input)),
+      "aria-invalid": problemOf(input) ? true : undefined,
+      "aria-describedby": ids.length > 0 ? ids.join(" ") : undefined,
+    };
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (surgeon === undefined) return;
+    setTried(true);
+    const first = (Object.keys(INPUTS) as Input[]).find((i) => problems[i]);
+    if (first) {
+      document.getElementById(INPUTS[first])?.focus();
+      return;
+    }
+    if (!parsed.success) return;
     setBusy(true);
     setError(undefined);
     if (create) {
@@ -218,22 +293,7 @@ function SessionForm({
       return;
     }
     try {
-      const created = await createDeskSession({
-        patientName: name,
-        phone,
-        age: Number(age),
-        sex,
-        mrn: mrn.trim() || undefined,
-        surgeryDate,
-        surgeonId: surgeon,
-        language,
-        procedure,
-        procedureVersionId: chosen?.versionId,
-        consentPath: path,
-        pathReason: other ? reason : undefined,
-        guardianName: other ? guardianName : undefined,
-        guardianRelation: other ? relation : undefined,
-      });
+      const created = await createDeskSession(parsed.data);
       // The code is shown once, on the next screen; history state keeps it there through a reload of this tab.
       await navigate(`/staff/sessions/${created.id}`, {
         state: { otp: created.otp },
@@ -245,34 +305,35 @@ function SessionForm({
     }
   };
 
-  const incomplete =
-    name.trim() === "" ||
-    phone.replace(/\D/g, "").length < 10 ||
-    age === "" ||
-    !ready ||
-    surgeon === undefined ||
-    (other &&
-      [reason, guardianName, relation].some((value) => value.trim() === ""));
-
   return (
     <form
       onSubmit={(event) => void submit(event)}
       className={`${card} gap-5 p-5 lg:gap-6 lg:p-8`}
       noValidate
     >
-      <Field id="patient-name" label={text.nameLabel} help={text.nameHelp}>
+      <Field
+        id="patient-name"
+        label={text.nameLabel}
+        help={text.nameHelp}
+        problem={problemOf("patientName")}
+      >
         <input
           id="patient-name"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => setName(stripBidi(e.target.value))}
           maxLength={80}
           autoComplete="off"
-          aria-describedby="patient-name-help"
+          {...describe("patientName", true)}
           className={field}
         />
       </Field>
       <div className="flex flex-col gap-5 lg:flex-row lg:gap-4">
-        <Field id="phone" label={text.phoneLabel} help={text.phoneHelp}>
+        <Field
+          id="phone"
+          label={text.phoneLabel}
+          help={text.phoneHelp}
+          problem={problemOf("phone")}
+        >
           <input
             id="phone"
             type="tel"
@@ -282,12 +343,12 @@ function SessionForm({
             value={phone}
             onChange={(e) => setPhone(e.target.value.replace(/[^\d +-]/g, ""))}
             maxLength={16}
-            aria-describedby="phone-help"
+            {...describe("phone", true)}
             className={field}
           />
         </Field>
         <div className="flex lg:w-36 lg:flex-none">
-          <Field id="age" label={text.ageLabel}>
+          <Field id="age" label={text.ageLabel} problem={problemOf("age")}>
             <input
               id="age"
               type="number"
@@ -296,6 +357,7 @@ function SessionForm({
               max={120}
               value={age}
               onChange={(e) => setAge(e.target.value.slice(0, 3))}
+              {...describe("age")}
               className={field}
             />
           </Field>
@@ -309,7 +371,12 @@ function SessionForm({
         onChange={setSex}
       />
       <div className="flex flex-col gap-5 lg:flex-row lg:gap-4">
-        <Field id="surgery-date" label={text.dateLabel} help={text.dateHelp}>
+        <Field
+          id="surgery-date"
+          label={text.dateLabel}
+          help={text.dateHelp}
+          problem={problemOf("surgeryDate")}
+        >
           <input
             id="surgery-date"
             type="date"
@@ -317,10 +384,16 @@ function SessionForm({
             max={indiaDay(365)}
             value={surgeryDate}
             onChange={(e) => setSurgeryDate(e.target.value)}
+            {...describe("surgeryDate", true)}
             className={field}
           />
         </Field>
-        <Field id="mrn" label={text.mrnLabel} help={text.mrnHelp}>
+        <Field
+          id="mrn"
+          label={text.mrnLabel}
+          help={text.mrnHelp}
+          problem={problemOf("mrn")}
+        >
           <input
             id="mrn"
             value={mrn}
@@ -328,6 +401,7 @@ function SessionForm({
             maxLength={40}
             autoComplete="off"
             placeholder="CH-2026-0412"
+            {...describe("mrn", true)}
             className={field}
           />
         </Field>
@@ -380,40 +454,63 @@ function SessionForm({
           onChange={choosePath}
           column
         />
-        <p className={path === "self" && minor ? "text-ramesh" : "text-ink-3"}>
-          {path === "self" && minor ? text.minorNote : text.whoNote}
+        <p
+          className={
+            (tried && problems.consentPath) || (path === "self" && minor)
+              ? "text-ramesh"
+              : "text-ink-3"
+          }
+        >
+          {(tried && problems.consentPath) ||
+            (path === "self" && minor ? text.minorNote : text.whoNote)}
         </p>
       </div>
       {other && (
         <div className="flex flex-col gap-5 rounded-2xl bg-canvas p-4 lg:p-5">
-          <Field id="reason" label={text.reasonLabel} help={text.reasonHelp}>
+          <Field
+            id="reason"
+            label={text.reasonLabel}
+            help={text.reasonHelp}
+            problem={problemOf("pathReason")}
+          >
             <input
               id="reason"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               maxLength={200}
               autoComplete="off"
+              {...describe("pathReason", true)}
               className={field}
             />
           </Field>
           <div className="flex flex-col gap-5 lg:flex-row lg:gap-4">
-            <Field id="guardian-name" label={text.guardianNameLabel}>
+            <Field
+              id="guardian-name"
+              label={text.guardianNameLabel}
+              problem={problemOf("guardianName")}
+            >
               <input
                 id="guardian-name"
                 value={guardianName}
-                onChange={(e) => setGuardianName(e.target.value)}
+                onChange={(e) => setGuardianName(stripBidi(e.target.value))}
                 maxLength={80}
                 autoComplete="off"
+                {...describe("guardianName")}
                 className={field}
               />
             </Field>
-            <Field id="relation" label={text.relationLabel}>
+            <Field
+              id="relation"
+              label={text.relationLabel}
+              problem={problemOf("guardianRelation")}
+            >
               <input
                 id="relation"
                 value={relation}
                 onChange={(e) => setRelation(e.target.value)}
                 maxLength={40}
                 autoComplete="off"
+                {...describe("guardianRelation")}
                 className={field}
               />
             </Field>
@@ -424,7 +521,7 @@ function SessionForm({
         <button
           type="submit"
           data-tour="create"
-          disabled={busy || incomplete}
+          disabled={busy || !ready || surgeon === undefined}
           className={`${pill.primary} w-full font-semibold lg:w-fit`}
         >
           <Icon name="arrow" />
