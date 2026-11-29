@@ -496,9 +496,9 @@ export const copy = {
       },
       why: { hi: "क्यों?", te: "ఎందుకు?", en: "Why?" },
       whyText: {
-        hi: "असली चेक आपके शब्द Sarvam के AI मॉडल को भेजता है। हर जवाब पर थोड़ा खर्च आता है, इसलिए डेमो सादे चेक से शुरू होता है।",
-        te: "అసలు చెక్ మీ మాటలను Sarvam AI మోడల్‌కి పంపుతుంది. ప్రతి జవాబుకు కొంచెం ఖర్చవుతుంది, అందుకే డెమో సాధారణ చెక్‌తో మొదలవుతుంది.",
-        en: "The real check sends your words to Sarvam's AI model. It costs a little per answer, so the demo starts with the basic check.",
+        hi: "आपकी आवाज़ को Sarvam शब्दों में बदलता है। असली चेक उन शब्दों को Sarvam के AI मॉडल को भी भेजता है। हर जवाब पर थोड़ा खर्च आता है, इसलिए डेमो सादे चेक से शुरू होता है।",
+        te: "మీ గొంతును Sarvam మాటలుగా మారుస్తుంది. అసలు చెక్ ఆ మాటలను Sarvam AI మోడల్‌కి కూడా పంపుతుంది. ప్రతి జవాబుకు కొంచెం ఖర్చవుతుంది, అందుకే డెమో సాధారణ చెక్‌తో మొదలవుతుంది.",
+        en: "Sarvam turns your voice into words. The real check also sends those words to Sarvam's AI model. It costs a little per answer, so the demo starts with the basic check.",
       },
       use: {
         hi: "असली चेक चालू करें",

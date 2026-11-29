@@ -270,7 +270,29 @@ describe("the demo limits", () => {
     });
   });
 
-  it("spends nothing for a demo session that never turned the real check on", () => {
+  it("listens with Sarvam on a demo that never turned the real check on, inside the demo limits, and checks by key words", async () => {
+    fetchMock.mockImplementation(async (url) =>
+      new URL(String(url)).pathname === "/speech-to-text"
+        ? Response.json({ transcript: "khoon beh sakta hai" })
+        : Response.json({}),
+    );
+    const token = session();
+    await post(`${token}/consent`, { recordOk: false });
+    const res = await app.request(`/api/s/${token}/answers/risks`, {
+      method: "POST",
+      headers: { "content-type": "audio/webm" },
+      body: new Uint8Array([1, 2, 3]),
+    });
+    expect(res.status).toBe(200);
+    expect((await res.json()).covered).toEqual(["bleeding"]);
+    expect(
+      fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname),
+    ).toEqual(["/speech-to-text"]);
+    expect(sessionById(db, idOf(token))?.real_check_calls).toBe(1);
+    expect(usedToday()).toEqual({ sarvam_calls: 1, demo_calls: 1 });
+  });
+
+  it("spends nothing on the check for a demo session that never turned the real check on", () => {
     const row = sessionById(db, idOf(session()));
     if (!row) throw new Error("no session");
     expect(spendSarvamCall(db, 1000, row)).toBe(false);

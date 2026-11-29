@@ -826,7 +826,7 @@ export function surgeonRoutes(
     if (data.length === 0) return { text: "", source: "voice" };
     if (!countSpeechCall(db, session.id, SPEECH_CALLS_PER_SESSION))
       return c.json(NO_TURNS, 429);
-    if (!paidCall(session)) return c.json(KEYLESS_TODAY, 503);
+    if (!paidCall(session, "listen")) return c.json(KEYLESS_TODAY, 503);
     const heard = await stt(
       new Blob([data], { type: mime }),
       `recheck.${AUDIO_TYPES.get(mime)}`,

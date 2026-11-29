@@ -578,9 +578,12 @@ export function countSpeechCall(
 export const DEMO_SESSION_CALLS = 20;
 export const DEMO_DAILY_CALLS = 100;
 
-// A demo session spends only after "Use the real check", so anyone can run it as often as they like for free.
-export const spendsPaidCalls = (session: SessionRow) =>
-  session.is_demo === 0 || session.real_check === 1;
+// What a paid call is for. A demo always listens with Sarvam, since many phone browsers (Chrome on iPhone) have no
+// speech recognition of their own; its model check and English line wait for "Use the real check".
+export type PaidUse = "listen" | "check";
+
+export const spendsPaidCalls = (session: SessionRow, use: PaidUse = "check") =>
+  session.is_demo === 0 || session.real_check === 1 || use === "listen";
 
 // The day's paid Sarvam calls across every session, so a busy day cannot use up the credit; a demo session also
 // stays inside the demo limits.
@@ -610,10 +613,11 @@ export function spendSarvamCall(
   db: Database.Database,
   cap: number,
   session: SessionRow,
+  use: PaidUse = "check",
 ): boolean {
   return db
     .transaction(() => {
-      if (!spendsPaidCalls(session) || !sarvamCallsLeft(db, cap, session))
+      if (!spendsPaidCalls(session, use) || !sarvamCallsLeft(db, cap, session))
         return false;
       db.prepare(
         `INSERT INTO usage (day, sarvam_calls, demo_calls) VALUES (?, 1, ?)

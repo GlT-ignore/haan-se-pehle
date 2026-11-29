@@ -44,6 +44,7 @@ import {
   spendSarvamCall,
   takeBack,
   takenBackAnswers,
+  type PaidUse,
   type SessionRow,
 } from "./db.ts";
 import {
@@ -199,8 +200,10 @@ export async function checkAnswer(
 
 // Only a keyed server spends from the day's budget; keyless calls cost nothing.
 export const paidCaller =
-  (db: Database.Database, dailySarvamCalls: number) => (session: SessionRow) =>
-    sarvamMode() === "sarvam" && spendSarvamCall(db, dailySarvamCalls, session);
+  (db: Database.Database, dailySarvamCalls: number) =>
+  (session: SessionRow, use: PaidUse = "check") =>
+    sarvamMode() === "sarvam" &&
+    spendSarvamCall(db, dailySarvamCalls, session, use);
 
 type Words = {
   text: string;
@@ -278,7 +281,7 @@ export function apiRoutes(
     if (data.length === 0) return { text: "", source: "voice" };
     const refused = spendTurn(c, session);
     if (refused) return refused;
-    if (!paidCall(session)) return c.json(KEYLESS_TODAY, 503);
+    if (!paidCall(session, "listen")) return c.json(KEYLESS_TODAY, 503);
     const heard = await stt(
       new Blob([data], { type: mime }),
       `answer.${AUDIO_TYPES.get(mime)}`,

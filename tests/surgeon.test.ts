@@ -615,9 +615,11 @@ describe("in-person re-check", () => {
     expect(await res.json()).toMatchObject({ kind: "ask_again" });
   });
 
-  it("never spends Sarvam on a demo session", async () => {
+  it("listens with Sarvam on a demo session, but checks by key words only", async () => {
     vi.stubEnv("SARVAM_API_KEY", "test-key");
-    const fetchMock = vi.fn();
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      Response.json({ transcript: "they may do open surgery" }),
+    );
     vi.stubGlobal("fetch", fetchMock);
     const demo = newSession("en", true);
     const res = await app.request(
@@ -628,10 +630,10 @@ describe("in-person re-check", () => {
         body: new Uint8Array([1, 2, 3]),
       },
     );
-    expect(res.status).toBe(503);
-    const typed = await sayBack(demo.summary_token, "open_cut", "open surgery");
-    expect((await typed.json()).kind).toBe("said_back");
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect((await res.json()).kind).toBe("said_back");
+    expect(
+      fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname),
+    ).toEqual(["/speech-to-text"]);
   });
 });
 
