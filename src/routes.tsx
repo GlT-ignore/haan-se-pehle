@@ -43,9 +43,10 @@ export const routes: RouteObject[] = [
     path: "/staff/procedures/new",
     element: staff(ProceduresNew, "counselor"),
   },
+  // Any staff: the surgeon opens it to clear a line sent to the doctor.
   {
     path: "/staff/procedures/:id/:language",
-    element: staff(ProceduresReview, "counselor"),
+    element: staff(ProceduresReview),
   },
   {
     path: "*",

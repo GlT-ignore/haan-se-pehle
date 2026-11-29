@@ -11,13 +11,14 @@ export type ApiSettings = {
   dailySarvamCalls: number;
   hospitalName: string;
   showDemoPin: string | undefined;
+  procedureRunCapRupees?: number;
 };
 
 // The patient routes go last: they end with the JSON 404 for every /api path nothing else matched.
 export function api(db: Database.Database, settings: ApiSettings): Hono {
   const app = new Hono();
   app.route("/staff", staffRoutes(db, settings));
-  app.route("/procedures", procedureRoutes(db));
+  app.route("/procedures", procedureRoutes(db, settings));
   app.route("/", surgeonRoutes(db, settings));
   app.route("/", apiRoutes(db, settings));
   return app;

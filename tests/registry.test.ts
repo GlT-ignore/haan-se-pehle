@@ -94,7 +94,11 @@ describe("procedure registry", () => {
       expect(v.content).toEqual(gallbladder);
     }
     expect(
-      db.prepare("SELECT DISTINCT source_sha256 FROM procedure_versions").all(),
+      db
+        .prepare(
+          "SELECT DISTINCT source_sha256 FROM procedure_versions WHERE procedure_id = (SELECT id FROM procedures WHERE slug = 'gallbladder')",
+        )
+        .all(),
     ).toEqual([{ source_sha256: sha256Hex(readFileSync(FILE, "utf8")) }]);
   });
 

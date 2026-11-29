@@ -138,3 +138,374 @@ export function seedProcedures(db: Database.Database): void {
     ).run();
   })();
 }
+
+type Text = Procedure["title"];
+type LineCheck = "match" | "changed" | "to_check";
+
+// One reviewable piece of a script. It points at the text object inside the content, so an edit writes through.
+export type TextSlot = {
+  key: string;
+  label: string;
+  text: Text & { audio?: string };
+  spoken: boolean;
+};
+
+export function textSlots(content: Procedure): TextSlot[] {
+  const slots: TextSlot[] = [
+    {
+      key: "title",
+      label: "Operation name",
+      text: content.title,
+      spoken: false,
+    },
+  ];
+  for (const part of content.parts) {
+    const name = part.title.en;
+    slots.push({
+      key: `${part.id}.title`,
+      label: `${name} · title`,
+      text: part.title,
+      spoken: false,
+    });
+    part.lines.forEach((line, index) =>
+      slots.push({
+        key: `${part.id}.${line.id}`,
+        label: `${name} · line ${index + 1}`,
+        text: line,
+        spoken: true,
+      }),
+    );
+    slots.push({
+      key: `${part.id}.ask`,
+      label: `${name} · question`,
+      text: part.ask,
+      spoken: true,
+    });
+    for (const point of part.points) {
+      slots.push({
+        key: `${part.id}.${point.id}.label`,
+        label: `${point.label.en} · label`,
+        text: point.label,
+        spoken: false,
+      });
+      slots.push({
+        key: `${part.id}.${point.id}.reexplain`,
+        label: `${point.label.en} · re-explanation`,
+        text: point.reexplain,
+        spoken: true,
+      });
+    }
+  }
+  return slots;
+}
+
+export type NewLine = {
+  key: string;
+  masterText: string;
+  text: string;
+  backText: string | undefined;
+  check: LineCheck;
+  note: string | undefined;
+};
+
+export function insertLines(
+  db: Database.Database,
+  versionId: number,
+  lines: NewLine[],
+): void {
+  const add = db.prepare(
+    `INSERT INTO procedure_lines (version_id, line_key, master_text, text, back_text, meaning_check, note)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  );
+  for (const line of lines)
+    add.run(
+      versionId,
+      line.key,
+      line.masterText,
+      line.text,
+      line.backText ?? null,
+      line.check,
+      line.note ?? null,
+    );
+}
+
+export type LineRow = {
+  id: number;
+  versionId: number;
+  key: string;
+  masterText: string;
+  text: string;
+  backText: string | undefined;
+  check: LineCheck;
+  note: string | undefined;
+  editedBy: string | undefined;
+  editedAt: string | undefined;
+  withDoctor: boolean;
+};
+
+type RawLine = {
+  id: number;
+  version_id: number;
+  line_key: string;
+  master_text: string;
+  text: string;
+  back_text: string | null;
+  meaning_check: LineCheck;
+  note: string | null;
+  edited_by: string | null;
+  edited_at: string | null;
+  with_doctor: number;
+};
+
+const SELECT_LINE = `SELECT l.id, l.version_id, l.line_key, l.master_text, l.text, l.back_text, l.meaning_check, l.note,
+    s.name AS edited_by, l.edited_at, l.with_doctor
+  FROM procedure_lines l LEFT JOIN staff s ON s.id = l.edited_by`;
+
+function toLine(row: RawLine): LineRow {
+  return {
+    id: row.id,
+    versionId: row.version_id,
+    key: row.line_key,
+    masterText: row.master_text,
+    text: row.text,
+    backText: row.back_text ?? undefined,
+    check: row.meaning_check,
+    note: row.note ?? undefined,
+    editedBy: row.edited_by ?? undefined,
+    editedAt: row.edited_at ?? undefined,
+    withDoctor: row.with_doctor === 1,
+  };
+}
+
+export function versionLines(
+  db: Database.Database,
+  versionId: number,
+): LineRow[] {
+  return (
+    db
+      .prepare(`${SELECT_LINE} WHERE l.version_id = ? ORDER BY l.id`)
+      .all(versionId) as RawLine[]
+  ).map(toLine);
+}
+
+export function lineById(
+  db: Database.Database,
+  lineId: number,
+): LineRow | undefined {
+  const row = db.prepare(`${SELECT_LINE} WHERE l.id = ?`).get(lineId) as
+    RawLine | undefined;
+  return row && toLine(row);
+}
+
+export function procedureByName(
+  db: Database.Database,
+  name: string,
+): { id: number; nameEn: string } | undefined {
+  const row = db
+    .prepare(
+      "SELECT id, name_en FROM procedures WHERE lower(name_en) = lower(?)",
+    )
+    .get(name.trim()) as { id: number; name_en: string } | undefined;
+  return row && { id: row.id, nameEn: row.name_en };
+}
+
+export function createProcedure(db: Database.Database, name: string): number {
+  const base =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "operation";
+  const taken = db.prepare("SELECT 1 FROM procedures WHERE slug = ?");
+  let slug = base;
+  for (let n = 2; taken.get(slug); n++) slug = `${base}-${n}`;
+  return Number(
+    db
+      .prepare(
+        "INSERT INTO procedures (slug, name_en, created_at) VALUES (?, ?, ?)",
+      )
+      .run(slug, name.trim(), new Date().toISOString()).lastInsertRowid,
+  );
+}
+
+export function nextMasterVersion(
+  db: Database.Database,
+  procedureId: number,
+): number {
+  const row = db
+    .prepare(
+      "SELECT COALESCE(MAX(master_version), 0) + 1 AS next FROM procedure_versions WHERE procedure_id = ?",
+    )
+    .get(procedureId) as { next: number };
+  return row.next;
+}
+
+export function insertVersion(
+  db: Database.Database,
+  input: {
+    procedureId: number;
+    language: Language;
+    masterVersion: number;
+    sourceName: string;
+    sourceSha256: string;
+    status: "generating" | "review";
+    content?: Procedure;
+  },
+): number {
+  const { next } = db
+    .prepare(
+      "SELECT COALESCE(MAX(version), 0) + 1 AS next FROM procedure_versions WHERE procedure_id = ? AND language = ?",
+    )
+    .get(input.procedureId, input.language) as { next: number };
+  return Number(
+    db
+      .prepare(
+        `INSERT INTO procedure_versions (procedure_id, language, version, master_version, source_name, source_sha256,
+           content, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.procedureId,
+        input.language,
+        next,
+        input.masterVersion,
+        input.sourceName,
+        input.sourceSha256,
+        input.content ? JSON.stringify(input.content) : null,
+        input.status,
+        new Date().toISOString(),
+      ).lastInsertRowid,
+  );
+}
+
+export function saveContent(
+  db: Database.Database,
+  versionId: number,
+  content: Procedure,
+): void {
+  db.prepare("UPDATE procedure_versions SET content = ? WHERE id = ?").run(
+    JSON.stringify(ProcedureSchema.parse(content)),
+    versionId,
+  );
+}
+
+// A finished version goes to review, and an older version of that language still in review steps aside for it.
+export function finishVersion(db: Database.Database, versionId: number): void {
+  db.prepare(
+    `UPDATE procedure_versions SET status = 'retired'
+     WHERE status = 'review' AND id <> @id
+       AND procedure_id = (SELECT procedure_id FROM procedure_versions WHERE id = @id)
+       AND language = (SELECT language FROM procedure_versions WHERE id = @id)`,
+  ).run({ id: versionId });
+  db.prepare(
+    "UPDATE procedure_versions SET status = 'review' WHERE id = ? AND status = 'generating'",
+  ).run(versionId);
+}
+
+export type Master = {
+  procedureId: number;
+  nameEn: string;
+  masterVersion: number;
+};
+
+export function masterBySha(
+  db: Database.Database,
+  sha256: string,
+): Master | undefined {
+  const row = db
+    .prepare(
+      `SELECT v.procedure_id, p.name_en, v.master_version
+       FROM procedure_versions v JOIN procedures p ON p.id = v.procedure_id
+       WHERE v.source_sha256 = ? AND v.status <> 'generating'
+       ORDER BY v.master_version DESC LIMIT 1`,
+    )
+    .get(sha256) as
+    | { procedure_id: number; name_en: string; master_version: number }
+    | undefined;
+  return (
+    row && {
+      procedureId: row.procedure_id,
+      nameEn: row.name_en,
+      masterVersion: row.master_version,
+    }
+  );
+}
+
+export const EXAMPLE_NAME = "Inguinal hernia repair";
+export const EXAMPLE_SOURCE = "hernia-consent-sheet.txt";
+export const EXAMPLE_NOTE =
+  "Example written by hand from public patient information. Needs hospital review.";
+// Asks with the same words as the reviewed gallbladder script keep its clips; every other line is this version's own.
+const SHARED_CLIPS = new Set(["about-ask", "risks-ask", "recovery-ask"]);
+
+const HAND_NOTE =
+  "Written by hand before Procedures existed. Not checked line by line here.";
+
+// The hernia example is seeded in review with no clips, so the review screens work without a key and the player falls
+// back to captions. Versions from before Procedures (gallbladder v1) get their lines once, so every version opens.
+export function seedExample(db: Database.Database): void {
+  db.transaction(() => {
+    const bare = db
+      .prepare(
+        `SELECT id, language FROM procedure_versions v WHERE content IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM procedure_lines l WHERE l.version_id = v.id)`,
+      )
+      .all() as { id: number; language: Language }[];
+    for (const { id, language } of bare) {
+      const content = loadVersion(db, id)?.content;
+      if (!content) continue;
+      insertLines(
+        db,
+        id,
+        textSlots(content).map((slot) => ({
+          key: slot.key,
+          masterText: slot.text.en,
+          text: slot.text[language],
+          backText: undefined,
+          check: "to_check",
+          note: HAND_NOTE,
+        })),
+      );
+    }
+    if (procedureByName(db, EXAMPLE_NAME)) return;
+    const sheet = readFileSync(
+      new URL("../content/hernia-sheet.txt", import.meta.url),
+    );
+    const base = ProcedureSchema.parse(
+      JSON.parse(
+        readFileSync(
+          new URL("../content/hernia.json", import.meta.url),
+          "utf8",
+        ),
+      ),
+    );
+    const procedureId = createProcedure(db, EXAMPLE_NAME);
+    for (const language of SEED_LANGUAGES) {
+      const content = structuredClone(base);
+      const versionId = insertVersion(db, {
+        procedureId,
+        language,
+        masterVersion: 1,
+        sourceName: EXAMPLE_SOURCE,
+        sourceSha256: sha256Hex(sheet),
+        status: "review",
+      });
+      const slots = textSlots(content);
+      for (const { text } of slots)
+        if (text.audio !== undefined && !SHARED_CLIPS.has(text.audio))
+          text.audio = [`v${versionId}`, text.audio].join("/");
+      saveContent(db, versionId, content);
+      insertLines(
+        db,
+        versionId,
+        slots.map((slot) => ({
+          key: slot.key,
+          masterText: slot.text.en,
+          text: slot.text[language],
+          backText: undefined,
+          check: "to_check",
+          note: EXAMPLE_NOTE,
+        })),
+      );
+    }
+  })();
+}

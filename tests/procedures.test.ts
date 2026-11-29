@@ -1,0 +1,1000 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type Database from "better-sqlite3";
+import { Hono } from "hono";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type Mock,
+} from "vitest";
+import { checkFile } from "../scripts/guard.ts";
+import { api } from "../server/api.ts";
+import { createSession, openDb } from "../server/db.ts";
+import {
+  buildScript,
+  chunks,
+  clipFile,
+  numberCheck,
+  sheetCheck,
+} from "../server/generate.ts";
+import { procedureClips } from "../server/procedures-routes.ts";
+import {
+  EXAMPLE_NAME,
+  insertVersion,
+  loadVersion,
+  procedureByName,
+} from "../server/procedures.ts";
+import { readSheet } from "../server/sheet.ts";
+import { seedStaff, staffList } from "../server/staff.ts";
+import {
+  chatPaise,
+  estimateRun,
+  rupees,
+  speechPaise,
+  translatePaise,
+} from "../shared/costs.ts";
+import {
+  OperationSchema,
+  ProcedureSchema,
+  ReviewSchema,
+  RunSchema,
+  SheetInfoSchema,
+  type Review,
+} from "../shared/schema.ts";
+
+const SHEET = readFileSync(
+  new URL("../content/hernia-sheet.txt", import.meta.url),
+);
+// A different sheet from the seeded example, so it is not "already generated".
+const NEW_SHEET = Buffer.from(
+  `${SHEET.toString("utf8")}\nYou may shower after two days.\n`,
+);
+
+let dir: string;
+let db: Database.Database;
+let app: Hono;
+let fetchMock: Mock<typeof fetch>;
+
+function mount(cap = 150): Hono {
+  return api(db, {
+    ttlDays: 7,
+    dailySessionCap: 100,
+    dailySarvamCalls: 1000,
+    hospitalName: "City Hospital",
+    showDemoPin: "2026",
+    procedureRunCapRupees: cap,
+  });
+}
+
+beforeEach(async () => {
+  vi.stubEnv("SARVAM_API_KEY", "test-key-not-real");
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  fetchMock = vi.fn<typeof fetch>(sarvamStub);
+  vi.stubGlobal("fetch", fetchMock);
+  dir = mkdtempSync(join(tmpdir(), "hsp-procedures-"));
+  db = openDb(dir);
+  await seedStaff(db, "2026");
+  app = mount();
+});
+
+afterEach(() => {
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+const STAFF_IDS = () =>
+  Object.fromEntries(staffList(db).map((s) => [s.role, s.id]));
+
+async function cookie(role: "counselor" | "surgeon"): Promise<string> {
+  const res = await app.request("/staff/sign-in", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ staffId: STAFF_IDS()[role], pin: "2026" }),
+  });
+  expect(res.status).toBe(200);
+  return (res.headers.get("set-cookie") ?? "").split(";")[0];
+}
+
+function call(
+  who: string,
+  method: "GET" | "POST",
+  path: string,
+  body?: unknown,
+) {
+  return app.request(`/procedures${path}`, {
+    method,
+    headers: {
+      cookie: who,
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+function upload(who: string, name: string, data: Uint8Array<ArrayBuffer>) {
+  return app.request("/procedures/sheets", {
+    method: "POST",
+    headers: {
+      cookie: who,
+      "content-type": "text/plain",
+      "x-file-name": encodeURIComponent(name),
+    },
+    body: data,
+  });
+}
+
+const reply = (body: unknown) =>
+  new Response(JSON.stringify(body), { status: 200 });
+
+const chatReply = (content: object) =>
+  reply({
+    choices: [
+      { message: { content: JSON.stringify(content) }, finish_reason: "stop" },
+    ],
+    usage: { prompt_tokens: 1000, completion_tokens: 2000 },
+  });
+
+// Lines and sources come from the hernia sheet, plus one with a number the sheet never gives.
+const STRUCTURE = {
+  about: {
+    lines: [
+      {
+        text: "In this operation the surgeon repairs the weak spot in your groin.",
+        source:
+          "In this operation the surgeon pushes the bulge back into place and repairs the weak spot.",
+      },
+    ],
+    points: [
+      {
+        label: "Repair",
+        meaning: "The surgeon repairs the weak spot.",
+        words: ["repair*", "ठीक"],
+        source:
+          "In this operation the surgeon pushes the bulge back into place and repairs the weak spot.",
+      },
+    ],
+  },
+  risks: {
+    lines: [
+      {
+        text: "Rarely, the hernia can come back.",
+        source: "The hernia can come back, even after a good repair.",
+      },
+    ],
+    points: [
+      {
+        label: "Comes back",
+        meaning: "The hernia can come back, even after a good repair.",
+        words: ["come back"],
+        source: "The hernia can come back, even after a good repair.",
+      },
+    ],
+  },
+  recovery: {
+    lines: [
+      {
+        text: "Most people go home after 3 days.",
+        source: "Most people go home the same day or the next day.",
+      },
+    ],
+    points: [
+      {
+        label: "No heavy lifting",
+        meaning: "Avoid lifting heavy things for a few weeks.",
+        words: ["lift*"],
+        source:
+          "Avoid lifting heavy things for a few weeks, until your surgeon says it is safe.",
+      },
+    ],
+  },
+};
+
+// Translation tags the text with its language; the way back to English turns "can come back" into "will come back".
+async function sarvamStub(
+  input: string | URL | Request,
+  init?: RequestInit,
+): Promise<Response> {
+  const url = String(input);
+  const body = JSON.parse(String(init?.body ?? "{}"));
+  if (url.endsWith("/translate")) {
+    const text: string = body.input;
+    if (body.target_language_code !== "en-IN")
+      return reply({
+        translated_text: `[${body.target_language_code}] ${text}`,
+      });
+    return reply({
+      translated_text: text
+        .replace(/^\[[a-z]{2}-IN\] /, "")
+        .replace("can come back", "will come back"),
+    });
+  }
+  if (url.endsWith("/text-to-speech"))
+    return reply({ audios: [Buffer.from("mp3 bytes").toString("base64")] });
+  if (url.endsWith("/v1/chat/completions")) {
+    if (body.messages[0].content.includes("consent sheet into a short script"))
+      return chatReply(STRUCTURE);
+    const pairs: {
+      key: string;
+      master: string;
+      translation: string;
+      back: string;
+    }[] = JSON.parse(body.messages[1].content);
+    return chatReply({
+      lines: pairs.map((p) =>
+        p.back.includes("will come back")
+          ? {
+              key: p.key,
+              verdict: "changed",
+              reason: 'The master says "can come back"; this says "will".',
+            }
+          : { key: p.key, verdict: "match", reason: "" },
+      ),
+    });
+  }
+  return new Response("{}", { status: 404 });
+}
+
+async function waitForRun(who: string, runId: number) {
+  let run = RunSchema.parse(
+    await (await call(who, "GET", `/runs/${runId}`)).json(),
+  );
+  await vi.waitFor(
+    async () => {
+      run = RunSchema.parse(
+        await (await call(who, "GET", `/runs/${runId}`)).json(),
+      );
+      expect(run.status).not.toBe("running");
+    },
+    { timeout: 10_000, interval: 20 },
+  );
+  return run;
+}
+
+async function generated(who: string, languages = ["te", "en"]) {
+  const info = SheetInfoSchema.parse(
+    await (await upload(who, "hernia-new.txt", NEW_SHEET)).json(),
+  );
+  const res = await call(who, "POST", "/generate", {
+    sha256: info.sha256,
+    name: "Hernia repair (new sheet)",
+    languages,
+    voices: ["ishita", "ashutosh"],
+  });
+  expect(res.status).toBe(202);
+  const { runId, procedureId } = await res.json();
+  return { run: await waitForRun(who, runId), procedureId };
+}
+
+async function reviewOf(who: string, procedureId: number, language: string) {
+  return ReviewSchema.parse(
+    await (await call(who, "GET", `/${procedureId}/${language}`)).json(),
+  );
+}
+
+const lineOf = (review: Review, key: string) => {
+  const line = review.lines.find((l) => l.key === key);
+  if (!line) throw new Error(`No line ${key}`);
+  return line;
+};
+
+describe("estimate", () => {
+  it("prices characters at the list prices with 18 percent GST", () => {
+    expect(translatePaise(1000)).toBeCloseTo(236);
+    expect(speechPaise(1000)).toBeCloseTo(354);
+    expect(chatPaise(1_000_000, 0)).toBeCloseTo(1180);
+    expect(chatPaise(0, 1_000_000)).toBeCloseTo(2950);
+  });
+
+  it("adds translation, the check and clips per language and voice", () => {
+    const both = estimateRun({
+      sheetChars: 4000,
+      languages: ["hi", "te", "en"],
+      voices: ["ishita", "ashutosh"],
+    });
+    // Script 2,000 characters: 4,000 translated each way; 1,700 spoken in 3 languages by 2 voices.
+    expect(both.script.chars).toBe(4000);
+    expect(both.check.chars).toBe(4000);
+    expect(both.clips.chars).toBe(1700 * 3 * 2);
+    expect(both.totalPaise).toBe(
+      Math.ceil(both.script.paise + both.check.paise + both.clips.paise),
+    );
+    const one = estimateRun({
+      sheetChars: 4000,
+      languages: ["en"],
+      voices: ["ishita"],
+    });
+    expect(one.script.chars).toBe(0);
+    expect(one.totalPaise).toBeLessThan(both.totalPaise / 5);
+    expect(rupees(10_001)).toBe(101);
+    expect(both.totalRupees).toBe(
+      rupees(both.script.paise) +
+        rupees(both.check.paise) +
+        rupees(both.clips.paise),
+    );
+  });
+});
+
+describe("keyless", () => {
+  it("shows key not set on Generate and still estimates", async () => {
+    vi.stubEnv("SARVAM_API_KEY", undefined);
+    const who = await cookie("counselor");
+    const setup = await (await call(who, "GET", "/setup")).json();
+    expect(setup).toEqual({ capPaise: 15000, mode: "keyless" });
+    const info = SheetInfoSchema.parse(
+      await (await upload(who, "new.txt", NEW_SHEET)).json(),
+    );
+    const res = await call(who, "POST", "/generate", {
+      sha256: info.sha256,
+      name: "Hernia",
+      languages: ["hi"],
+      voices: ["ishita"],
+    });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({
+      error: expect.stringContaining("key not set"),
+      keyless: true,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("seeds the hernia example in review in every language, with no clips", async () => {
+    const who = await cookie("counselor");
+    const operations = OperationSchema.array().parse(
+      await (await call(who, "GET", "")).json(),
+    );
+    const hernia = operations.find((o) => o.nameEn === EXAMPLE_NAME);
+    expect(hernia?.languages.map((l) => [l.language, l.status])).toEqual([
+      ["hi", "review"],
+      ["te", "review"],
+      ["en", "review"],
+    ]);
+    const review = await reviewOf(who, hernia?.id ?? 0, "te");
+    expect(review.version.madeBy).toBe("hand");
+    expect(review.lines.every((l) => l.check === "to_check")).toBe(true);
+    const line = lineOf(review, "about.about-l1");
+    expect(line.clip).toBeUndefined();
+    const content = loadVersion(db, review.version.id)?.content;
+    expect(content?.parts[0].lines[0].audio).toBe(
+      `v${review.version.id}/hernia-about-l1`,
+    );
+    expect(
+      content?.parts.every((p) => p.review === "needs hospital review"),
+    ).toBe(true);
+    // The ask keeps the reviewed gallbladder clip.
+    expect(lineOf(review, "about.ask").clip).toBe(
+      "/audio/ishita/te/about-ask.mp3",
+    );
+  });
+
+  it("keeps the hernia content in the shape of gallbladder.json", () => {
+    const hernia = ProcedureSchema.parse(
+      JSON.parse(
+        readFileSync(
+          new URL("../content/hernia.json", import.meta.url),
+          "utf8",
+        ),
+      ),
+    );
+    expect(hernia.parts.map((p) => p.id)).toEqual([
+      "about",
+      "risks",
+      "recovery",
+    ]);
+    const audio = hernia.parts.flatMap((p) => [
+      ...p.lines.map((l) => l.audio),
+      ...p.points.map((pt) => pt.reexplain.audio),
+    ]);
+    expect(new Set(audio).size).toBe(audio.length);
+  });
+
+  it("saves an edit without a key as to check, by hand", async () => {
+    vi.stubEnv("SARVAM_API_KEY", undefined);
+    const who = await cookie("counselor");
+    const hernia = procedureByName(db, EXAMPLE_NAME)?.id ?? 0;
+    const line = lineOf(await reviewOf(who, hernia, "hi"), "risks.risks-l3");
+    const res = await call(who, "POST", `/lines/${line.id}/edit`, {
+      text: "घाव में इन्फेक्शन हो सकता है।",
+    });
+    expect(res.status).toBe(200);
+    const after = lineOf(await reviewOf(who, hernia, "hi"), "risks.risks-l3");
+    expect(after).toMatchObject({
+      check: "to_check",
+      editedBy: "Sunita R.",
+      note: expect.stringContaining("Key not set"),
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("same sheet again", () => {
+  it("finds the master and makes it available for Rs 0, with no paid call", async () => {
+    const who = await cookie("counselor");
+    const info = SheetInfoSchema.parse(
+      await (await upload(who, "hernia-consent-sheet.txt", SHEET)).json(),
+    );
+    expect(info.existing).toMatchObject({
+      nameEn: EXAMPLE_NAME,
+      masterVersion: 1,
+    });
+    const again = await call(who, "POST", "/generate", {
+      sha256: info.sha256,
+      name: EXAMPLE_NAME,
+      languages: ["hi"],
+      voices: ["ishita"],
+    });
+    expect(again.status).toBe(409);
+    const reused = await call(who, "POST", "/reuse", { sha256: info.sha256 });
+    expect(reused.status).toBe(200);
+    expect((await reused.json()).procedureId).toBe(info.existing?.procedureId);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("brings a replaced master back for review as a copy", async () => {
+    const who = await cookie("counselor");
+    const hernia = procedureByName(db, EXAMPLE_NAME)?.id ?? 0;
+    db.prepare(
+      "UPDATE procedure_versions SET status = 'retired' WHERE procedure_id = ? AND language = 'hi'",
+    ).run(hernia);
+    const info = SheetInfoSchema.parse(
+      await (await upload(who, "again.txt", SHEET)).json(),
+    );
+    await call(who, "POST", "/reuse", { sha256: info.sha256 });
+    const review = await reviewOf(who, hernia, "hi");
+    expect(review.version).toMatchObject({ version: 2, status: "review" });
+    expect(review.lines.length).toBeGreaterThan(10);
+  });
+});
+
+describe("generate", () => {
+  it("writes the script, translates, checks each line, makes clips and starts in review", async () => {
+    const who = await cookie("counselor");
+    const { run, procedureId } = await generated(who);
+    expect(run.status).toBe("done");
+    expect(run.spentPaise).toBeGreaterThan(0);
+    expect(run.spentPaise).toBeLessThanOrEqual(run.capPaise);
+
+    const te = await reviewOf(who, procedureId, "te");
+    expect(te.version).toMatchObject({ status: "review", madeBy: "generated" });
+    // The model kept "can"; the way back said "will", so the check blocks it.
+    expect(lineOf(te, "risks.risks-l1")).toMatchObject({
+      check: "changed",
+      backText: "Rarely, the hernia will come back.",
+    });
+    // A number the sheet never gives is caught even though the model said match.
+    expect(lineOf(te, "recovery.recovery-l1")).toMatchObject({
+      check: "changed",
+      note: expect.stringContaining("Not in the master: 3"),
+    });
+    expect(lineOf(te, "about.about-l1")).toMatchObject({
+      check: "match",
+      text: "[te-IN] In this operation the surgeon repairs the weak spot in your groin.",
+    });
+    expect(lineOf(te, "about.ask").check).toBe("match");
+    const chatBodies = fetchMock.mock.calls
+      .filter(([url]) => String(url).endsWith("/v1/chat/completions"))
+      .map(([, init]) => JSON.parse(String(init?.body)));
+    for (const body of chatBodies)
+      expect(body).toMatchObject({
+        model: "sarvam-105b",
+        reasoning_effort: null,
+        response_format: { type: "json_object" },
+      });
+    const translateBodies = fetchMock.mock.calls
+      .filter(([url]) => String(url).endsWith("/translate"))
+      .map(([, init]) => JSON.parse(String(init?.body)));
+    expect(translateBodies[0]).toMatchObject({
+      model: "mayura:v1",
+      mode: "code-mixed",
+      source_language_code: "en-IN",
+      target_language_code: "te-IN",
+    });
+    expect(translateBodies.every((b) => b.input.length <= 1000)).toBe(true);
+
+    const content = loadVersion(db, te.version.id)?.content;
+    const audio = content?.parts[0].lines[0].audio ?? "";
+    for (const voice of ["ishita", "ashutosh"] as const)
+      expect(existsSync(clipFile(db, audio, voice) ?? "")).toBe(true);
+    expect(lineOf(te, "about.about-l1").clip).toBe(
+      `/audio/ishita/te/${audio}.mp3`,
+    );
+
+    const en = await reviewOf(who, procedureId, "en");
+    expect(lineOf(en, "recovery.recovery-l1").check).toBe("changed");
+    expect(lineOf(en, "about.about-l1").check).toBe("match");
+
+    const goLive = await call(
+      who,
+      "POST",
+      `/versions/${te.version.id}/go-live`,
+    );
+    expect(goLive.status).toBe(409);
+    expect((await goLive.json()).error).not.toMatch(/approv/i);
+  });
+
+  it("stops before passing the run cap and keeps nothing", async () => {
+    app = mount(1);
+    const who = await cookie("counselor");
+    const info = SheetInfoSchema.parse(
+      await (await upload(who, "hernia-new.txt", NEW_SHEET)).json(),
+    );
+    // Over the cap on the estimate: refused before anything is spent.
+    const refused = await call(who, "POST", "/generate", {
+      sha256: info.sha256,
+      name: "Hernia",
+      languages: ["hi", "te", "en"],
+      voices: ["ishita", "ashutosh"],
+    });
+    expect(refused.status).toBe(409);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("stops in the middle when real spend would pass the cap, and keeps nothing", async () => {
+    // The estimate fits a Rs 6 cap, but the model writes a far longer script than the sheet suggests.
+    app = mount(6);
+    const who = await cookie("counselor");
+    const info = SheetInfoSchema.parse(
+      await (await upload(who, "hernia-new.txt", NEW_SHEET)).json(),
+    );
+    const long = "Most people go home the same day or the next day. ".repeat(6);
+    const part = {
+      lines: Array.from({ length: 8 }, () => ({ text: long, source: "" })),
+      points: STRUCTURE.about.points,
+    };
+    fetchMock.mockImplementation(async (input, init) => {
+      if (String(input).endsWith("/v1/chat/completions"))
+        return chatReply({ about: part, risks: part, recovery: part });
+      return sarvamStub(input, init);
+    });
+    const res = await call(who, "POST", "/generate", {
+      sha256: info.sha256,
+      name: "Hernia small",
+      languages: ["en"],
+      voices: ["ishita"],
+    });
+    expect(res.status).toBe(202);
+    const { runId, procedureId } = await res.json();
+    const run = await waitForRun(who, runId);
+    expect(run.status).toBe("stopped");
+    expect(run.error).toMatch(/cap/);
+    expect(run.spentPaise).toBeLessThanOrEqual(run.capPaise);
+    expect(run.capPaise).toBe(600);
+    expect(
+      db
+        .prepare(
+          "SELECT COUNT(*) AS n FROM procedure_versions WHERE procedure_id = ?",
+        )
+        .get(procedureId),
+    ).toEqual({ n: 0 });
+  });
+
+  it("asks again once when the model's reply is cut off, inside the cap", async () => {
+    const who = await cookie("counselor");
+    let structureCalls = 0;
+    fetchMock.mockImplementation(async (input, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      if (
+        String(input).endsWith("/v1/chat/completions") &&
+        body.messages[0].content.includes(
+          "consent sheet into a short script",
+        ) &&
+        ++structureCalls === 1
+      )
+        return reply({
+          choices: [
+            {
+              message: { content: '{"about": {"lines": [   ' },
+              finish_reason: "length",
+            },
+          ],
+          usage: { prompt_tokens: 1000, completion_tokens: 8000 },
+        });
+      return sarvamStub(input, init);
+    });
+    const { run } = await generated(who, ["en"]);
+    expect(structureCalls).toBe(2);
+    expect(run.status).toBe("done");
+  });
+
+  it("logs no sheet text when Sarvam refuses", async () => {
+    const who = await cookie("counselor");
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ error: { message: SHEET.toString() } }), {
+          status: 400,
+        }),
+    );
+    const { run } = await generated(who, ["hi"]);
+    expect(run.status).toBe("error");
+    expect(run.error).toContain("returned 400");
+    for (const [message] of vi.mocked(console.error).mock.calls)
+      expect(String(message)).not.toContain("inguinal");
+  });
+});
+
+describe("review", () => {
+  it("blocks a changed meaning until the edited line checks as a match", async () => {
+    const counselor = await cookie("counselor");
+    const surgeon = await cookie("surgeon");
+    const { procedureId } = await generated(counselor);
+    let te = await reviewOf(counselor, procedureId, "te");
+    const changed = te.lines.filter(
+      (l) => l.check === "changed" && l.key !== "recovery.recovery-l1",
+    );
+    expect(changed.map((l) => l.key)).toEqual([
+      "risks.risks-l1",
+      "risks.comes_back.reexplain",
+    ]);
+    for (const line of changed) {
+      const res = await call(counselor, "POST", `/lines/${line.id}/edit`, {
+        text: `[te-IN] ${line.masterText.replace("can come back", "may return")}`,
+      });
+      expect(res.status).toBe(200);
+    }
+    te = await reviewOf(counselor, procedureId, "te");
+    expect(lineOf(te, "risks.risks-l1")).toMatchObject({
+      check: "match",
+      editedBy: "Sunita R.",
+      backText: "Rarely, the hernia may return.",
+      editedAt: expect.any(String),
+    });
+    // The master itself says "3 days", which the sheet does not: only the doctor can clear it.
+    const invented = lineOf(te, "recovery.recovery-l1");
+    expect(
+      (await call(counselor, "POST", `/versions/${te.version.id}/go-live`))
+        .status,
+    ).toBe(409);
+    await call(counselor, "POST", `/lines/${invented.id}/doctor`);
+    await call(surgeon, "POST", `/lines/${invented.id}/keep`);
+    expect(
+      (await call(counselor, "POST", `/versions/${te.version.id}/go-live`))
+        .status,
+    ).toBe(204);
+  });
+
+  it("holds the version while a line is with the doctor, and only a surgeon clears it", async () => {
+    const counselor = await cookie("counselor");
+    const surgeon = await cookie("surgeon");
+    const hernia = procedureByName(db, EXAMPLE_NAME)?.id ?? 0;
+    const review = await reviewOf(counselor, hernia, "te");
+    const line = lineOf(review, "risks.risks-l6");
+    expect(
+      (await call(counselor, "POST", `/lines/${line.id}/doctor`)).status,
+    ).toBe(204);
+    const held = await call(
+      counselor,
+      "POST",
+      `/versions/${review.version.id}/go-live`,
+    );
+    expect(held.status).toBe(409);
+    expect((await held.json()).error).toContain("with the doctor");
+    expect(
+      (await call(counselor, "POST", `/lines/${line.id}/keep`)).status,
+    ).toBe(403);
+    expect((await call(surgeon, "POST", `/lines/${line.id}/keep`)).status).toBe(
+      204,
+    );
+    expect(
+      (await call(surgeon, "POST", `/versions/${review.version.id}/go-live`))
+        .status,
+    ).toBe(403);
+    const after = lineOf(
+      await reviewOf(counselor, hernia, "te"),
+      "risks.risks-l6",
+    );
+    expect(after.withDoctor).toBe(false);
+    expect(after.note).toContain(
+      "Dr. Mehta read this line and kept the words.",
+    );
+    expect(
+      (await call(counselor, "POST", `/versions/${review.version.id}/go-live`))
+        .status,
+    ).toBe(204);
+  });
+
+  it("locks a version once it is live and retires the old live version", async () => {
+    const who = await cookie("counselor");
+    const hernia = procedureByName(db, EXAMPLE_NAME)?.id ?? 0;
+    const review = await reviewOf(who, hernia, "hi");
+    expect(
+      (await call(who, "POST", `/versions/${review.version.id}/go-live`))
+        .status,
+    ).toBe(204);
+    const live = await reviewOf(who, hernia, "hi");
+    expect(live.version).toMatchObject({
+      status: "live",
+      approvedBy: "Sunita R.",
+    });
+    const line = live.lines[1];
+    expect(
+      (await call(who, "POST", `/lines/${line.id}/edit`, { text: "नया" }))
+        .status,
+    ).toBe(409);
+    expect((await call(who, "POST", `/lines/${line.id}/doctor`)).status).toBe(
+      409,
+    );
+    expect(
+      (await call(who, "POST", `/versions/${review.version.id}/go-live`))
+        .status,
+    ).toBe(409);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps a started session on its version after a newer one goes live", async () => {
+    const who = await cookie("counselor");
+    const hernia = procedureByName(db, EXAMPLE_NAME)?.id ?? 0;
+    const v1 = (await reviewOf(who, hernia, "te")).version.id;
+    await call(who, "POST", `/versions/${v1}/go-live`);
+    const session = createSession(db, {
+      patientName: "Ramesh Kumar",
+      language: "te",
+      ttlDays: 7,
+      dailyCap: 100,
+      procedureVersionId: v1,
+    });
+    const token = session?.patient_token ?? "";
+    expect(
+      (
+        await app.request(`/s/${token}/start`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ language: "te", voice: "ishita" }),
+        })
+      ).status,
+    ).toBe(204);
+
+    const content = loadVersion(db, v1)?.content;
+    if (!content) throw new Error("No content");
+    const v2 = insertVersion(db, {
+      procedureId: hernia,
+      language: "te",
+      masterVersion: 2,
+      sourceName: "hernia-v2.txt",
+      sourceSha256: "0".repeat(64),
+      status: "review",
+      content: { ...content, title: { ...content.title, en: "Hernia v2" } },
+    });
+    expect((await call(who, "POST", `/versions/${v2}/go-live`)).status).toBe(
+      204,
+    );
+    expect(loadVersion(db, v1)?.status).toBe("retired");
+
+    const view = await (await app.request(`/s/${token}`)).json();
+    expect(view.procedure.title.en).toBe(EXAMPLE_NAME);
+    const fresh = createSession(db, {
+      patientName: "Ramesh Kumar",
+      language: "te",
+      ttlDays: 7,
+      dailyCap: 100,
+      procedureVersionId: v2,
+    });
+    expect(fresh?.procedure_version_id).toBe(v2);
+  });
+
+  it("is for signed-in staff, and only a counselor uploads or generates", async () => {
+    expect((await app.request("/procedures")).status).toBe(401);
+    const surgeon = await cookie("surgeon");
+    expect((await upload(surgeon, "a.txt", NEW_SHEET)).status).toBe(403);
+    expect(
+      (await call(surgeon, "POST", "/generate", { sha256: "0".repeat(64) }))
+        .status,
+    ).toBe(403);
+    expect((await call(surgeon, "GET", "")).status).toBe(200);
+  });
+});
+
+describe("sheets", () => {
+  // The smallest PDF with one line of text, with its byte offsets worked out.
+  function pdf(text: string): Uint8Array {
+    const stream = `BT /F1 10 Tf 20 700 Td (${text}) Tj ET`;
+    const objects = [
+      "<< /Type /Catalog /Pages 2 0 R >>",
+      "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 2000 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+      `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ];
+    let out = "%PDF-1.4\n";
+    const offsets: number[] = [];
+    objects.forEach((body, index) => {
+      offsets.push(out.length);
+      out += `${index + 1} 0 obj\n${body}\nendobj\n`;
+    });
+    const xref = out.length;
+    out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+    out += offsets
+      .map((o) => `${String(o).padStart(10, "0")} 00000 n \n`)
+      .join("");
+    out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+    return new TextEncoder().encode(out);
+  }
+
+  it("reads the text of a PDF and counts its pages", async () => {
+    const line =
+      "An inguinal hernia is a bulge in the groin. The surgeon repairs the weak spot. Most people go home the same day or the next day. There may be bleeding. The wound can get an infection. ";
+    const sheet = await readSheet("sheet.pdf", pdf(line + line));
+    expect(sheet.pages).toBe(1);
+    expect(sheet.text).toContain("inguinal hernia is a bulge");
+    expect(sheet.words).toBeGreaterThan(40);
+  });
+
+  it("refuses a file that is not a PDF, .docx or .txt, and a sheet with almost no text", async () => {
+    await expect(
+      readSheet("sheet.png", new Uint8Array([1, 2, 3])),
+    ).rejects.toThrow(/PDF, a .docx or a .txt/);
+    await expect(
+      readSheet("short.txt", new TextEncoder().encode("Too short.")),
+    ).rejects.toThrow(/almost no text/);
+    await expect(readSheet("x.pdf", pdf("hi"))).rejects.toThrow(
+      /almost no text/,
+    );
+    const who = await cookie("counselor");
+    const res = await upload(
+      who,
+      "bad.txt",
+      new Uint8Array([0xff, 0xfe, 0x00]),
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("serves the example sheet with the hash the seed uses", async () => {
+    const who = await cookie("counselor");
+    const res = await call(who, "GET", "/example-sheet");
+    const info = SheetInfoSchema.parse(
+      await (
+        await upload(who, "x.txt", new Uint8Array(await res.arrayBuffer()))
+      ).json(),
+    );
+    expect(info.existing?.nameEn).toBe(EXAMPLE_NAME);
+  });
+});
+
+describe("checks without the model", () => {
+  const sheet = SHEET.toString("utf8");
+
+  it("flags a number or a medicine the sheet does not have, and a source it does not quote", () => {
+    expect(
+      sheetCheck("Most people go home in 3 days.", undefined, sheet),
+    ).toEqual({
+      check: "changed",
+      note: expect.stringContaining("Not in the master: 3"),
+    });
+    expect(
+      sheetCheck("You will take paracetamol.", undefined, sheet)?.note,
+    ).toContain("paracetamol");
+    expect(
+      sheetCheck(
+        "Back to work in one to two weeks.",
+        "Most people go back to light work in one to two weeks.",
+        sheet,
+      ),
+    ).toBeUndefined();
+    expect(
+      sheetCheck("Pain medicine helps.", "Take two tablets.", sheet),
+    ).toMatchObject({
+      check: "to_check",
+    });
+  });
+
+  it("flags a number a translation adds, and leaves a dropped one to the model", () => {
+    expect(
+      numberCheck("Back in one to two weeks.", "Back in 1 to 2 weeks."),
+    ).toBeUndefined();
+    expect(numberCheck("Back in two weeks.", "Back in 3 weeks.")?.check).toBe(
+      "changed",
+    );
+    expect(
+      numberCheck("Home one or two days after.", "Home in a day or two."),
+    ).toBeUndefined();
+    expect(
+      numberCheck("Make one bigger cut.", "Make a large cut."),
+    ).toBeUndefined();
+  });
+
+  it("splits text for the 1,000 character translate cap on sentence ends", () => {
+    const sentence = "This is one sentence of the sheet. ";
+    const pieces = chunks(sentence.repeat(60).trim());
+    expect(pieces.every((p) => p.length <= 1000)).toBe(true);
+    expect(pieces.join(" ")).toBe(sentence.repeat(60).trim());
+  });
+
+  it("builds the content shape with versioned clips and reviewed asks", () => {
+    const { content } = buildScript(
+      {
+        about: STRUCTURE.about,
+        risks: STRUCTURE.risks,
+        recovery: STRUCTURE.recovery,
+      },
+      "Hernia",
+    );
+    const plain = buildScript(
+      {
+        ...STRUCTURE,
+        about: { ...STRUCTURE.about, lines: ["You will be asleep."] },
+      },
+      "Hernia",
+    );
+    expect(plain.content.parts[0].lines[0]).toMatchObject({
+      id: "about-l1",
+      en: "You will be asleep.",
+    });
+    expect(plain.sources.has("about.about-l1")).toBe(false);
+    expect(ProcedureSchema.parse(content)).toEqual(content);
+    expect(content.parts[1].points[0]).toMatchObject({
+      id: "comes_back",
+      reexplain: { audio: "risks-comes-back-re" },
+    });
+    expect(content.parts[0].ask.audio).toBe("about-ask");
+    expect(content.parts[0].points[0].words).toContain("repair");
+  });
+});
+
+describe("clips", () => {
+  it("serves a version's own clip only at its own language, and 404s a missing one", async () => {
+    const who = await cookie("counselor");
+    const { procedureId } = await generated(who, ["te"]);
+    const te = await reviewOf(who, procedureId, "te");
+    const clips = new Hono();
+    clips.route("/audio", procedureClips(db));
+    const path = lineOf(te, "about.about-l1").clip ?? "";
+    const ok = await clips.request(path);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("content-type")).toBe("audio/mpeg");
+    expect((await clips.request(path.replace("/te/", "/hi/"))).status).toBe(
+      404,
+    );
+    const hernia = await reviewOf(
+      who,
+      procedureByName(db, EXAMPLE_NAME)?.id ?? 0,
+      "te",
+    );
+    expect(
+      (
+        await clips.request(
+          `/audio/ishita/te/v${hernia.version.id}/hernia-about-l1.mp3`,
+        )
+      ).status,
+    ).toBe(404);
+  });
+});
+
+describe("guard", () => {
+  it("allows approve and approved in the Procedures screens and copy, and nowhere on the server", () => {
+    for (const file of [
+      "src/copy.ts",
+      "src/pages/staff/ProceduresList.tsx",
+      "src/pages/staff/ProceduresNew.tsx",
+      "src/pages/staff/ProceduresReview.tsx",
+      "src/pages/staff/ProceduresParts.tsx",
+      "server/procedures-routes.ts",
+      "server/generate.ts",
+      "content/hernia.json",
+    ])
+      expect(
+        checkFile(
+          file,
+          readFileSync(new URL(`../${file}`, import.meta.url), "utf8"),
+        ),
+      ).toEqual([]);
+    expect(
+      checkFile(
+        "server/procedures-routes.ts",
+        'const a = "Approved by Sunita";',
+      ),
+    ).toHaveLength(1);
+    expect(
+      checkFile(
+        "src/pages/staff/ProceduresReview.tsx",
+        'const a = "Pending approval";',
+      ),
+    ).toHaveLength(1);
+  });
+});

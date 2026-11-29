@@ -17,6 +17,12 @@ export const PlayerStatus = {
 export type PlayerStatus = (typeof PlayerStatus)[keyof typeof PlayerStatus];
 
 const SLOW_RATE = 0.85;
+// A script version from Procedures can be live before its clips exist (the hernia example has none), so its lines
+// fall back to a caption that stays up about as long as reading it takes.
+const VERSION_CLIP = /^v\d+\//;
+const captionMs = (text: string, slow: boolean) =>
+  Math.min(14_000, Math.max(2_500, 1_500 + 70 * text.length)) /
+  (slow ? SLOW_RATE : 1);
 
 // src overrides the clip path for audio made per answer, such as the read-back of the patient's words.
 export type ScriptLine = SpokenLine & { id: string; src?: string };
@@ -30,6 +36,7 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
   const retried = useRef(false);
   const stopped = useRef(false);
   const afterEnd = useRef<() => void>(undefined);
+  const caption = useRef<{ timer?: ReturnType<typeof setTimeout> }>(undefined);
   const [lines, setLines] = useState<ScriptLine[]>([]);
   const [index, setIndex] = useState(0);
   const [status, setStatus] = useState<PlayerStatus>(PlayerStatus.idle);
@@ -52,6 +59,8 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
     if (!element || !line || !speech.current) return;
     retried.current = false;
     stopped.current = false;
+    clearTimeout(caption.current?.timer);
+    caption.current = undefined;
     setLines(script);
     setIndex(at);
     setStatus(PlayerStatus.loading);
@@ -69,32 +78,52 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
     void play(element);
   };
 
+  const advance = () => {
+    if (index + 1 < lines.length) {
+      load(lines, index + 1);
+      return;
+    }
+    setStatus(PlayerStatus.done);
+    const next = afterEnd.current;
+    afterEnd.current = undefined;
+    next?.();
+  };
+
+  const showCaption = () => {
+    const line = lines[index];
+    if (!line || !speech.current) return;
+    caption.current = {
+      timer: setTimeout(
+        advance,
+        captionMs(line[speech.current.language], slow),
+      ),
+    };
+    setStatus(PlayerStatus.playing);
+  };
+
   const speaking =
     status === PlayerStatus.playing || status === PlayerStatus.loading;
 
   const element = {
     ref: audio,
     onPlaying: () => setStatus(PlayerStatus.playing),
-    // A lock screen, a call or a headset can pause the clip; the pause that comes just before ended and our own stop() are not one.
+    // A lock screen, a call or a headset can pause the clip; the pause that comes just before ended, our own stop() and
+    // the failed load under a caption are not one.
     onPause: () => {
       const current = audio.current;
-      if (!current || current.ended || stopped.current) return;
+      if (!current || current.ended || stopped.current || caption.current)
+        return;
       setStatus(PlayerStatus.paused);
     },
-    onEnded: () => {
-      if (index + 1 < lines.length) {
-        load(lines, index + 1);
-        return;
-      }
-      setStatus(PlayerStatus.done);
-      const next = afterEnd.current;
-      afterEnd.current = undefined;
-      next?.();
-    },
+    onEnded: () => advance(),
     onError: () => {
       const current = audio.current;
       // pause() leaves the src loading, so a late error must not retry a clip the patient stopped.
       if (!current || stopped.current) return;
+      if (retried.current && VERSION_CLIP.test(lines[index]?.audio ?? "")) {
+        showCaption();
+        return;
+      }
       if (retried.current) {
         // The src of a read-back holds the patient link token, so the line id is logged instead.
         console.error(
@@ -135,6 +164,15 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
     togglePause: () => {
       const current = audio.current;
       if (!current) return;
+      if (caption.current) {
+        if (caption.current.timer === undefined) showCaption();
+        else {
+          clearTimeout(caption.current.timer);
+          caption.current = {};
+          setStatus(PlayerStatus.paused);
+        }
+        return;
+      }
       if (speaking) {
         current.pause();
         setStatus(PlayerStatus.paused);
@@ -150,6 +188,8 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
     stop: () => {
       afterEnd.current = undefined;
       stopped.current = true;
+      clearTimeout(caption.current?.timer);
+      caption.current = undefined;
       audio.current?.pause();
       setStatus(PlayerStatus.done);
     },
