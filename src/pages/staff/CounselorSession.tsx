@@ -455,7 +455,9 @@ function Facts({ detail }: { detail: Detail }) {
         </ol>
       </div>
       {detail.assistedBy && (
-        <p className="text-ink-2">{text.assistedBy(detail.assistedBy)}</p>
+        <p className="text-ink-2 break-words">
+          {text.assistedBy(detail.assistedBy)}
+        </p>
       )}
       {detail.recordingStopped && (
         <p className="text-ink-2">{text.recordingStopped}</p>
