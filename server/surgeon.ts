@@ -85,6 +85,8 @@ const HONEST_NOTE =
   "Detects edits made outside the app. Not tamper-proof storage.";
 const UNSIGNED =
   "Unsigned draft. The hospital consent form is signed separately.";
+const SIGNED =
+  "Closed and signed by both. The hospital consent form is signed separately.";
 // Two signatures of up to 200000 characters each, with room for the JSON around them.
 const closeLimit = limitBody(420 * 1024);
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -247,7 +249,7 @@ export function surgeonRoutes(
   api.use("/surgeon/*", requireStaff(db, "surgeon"));
 
   const paidCall = (session: SessionRow) =>
-    session.is_demo === 0 &&
+    (session.is_demo === 0 || session.real_check === 1) &&
     sarvamMode() === "sarvam" &&
     spendSarvamCall(db, settings.dailySarvamCalls);
 
@@ -819,7 +821,8 @@ export function surgeonRoutes(
       const checked = await checkAnswer(
         { ...target.part, points: [target.point] },
         words.text,
-        paidCall(session),
+        session.language,
+        () => paidCall(session),
       );
       const kind = checked.covered.includes(target.point.id)
         ? "said_back"
@@ -1084,7 +1087,7 @@ export function surgeonRoutes(
         sessionId: session.id,
         patientName: session.patient_name,
         closedAt: session.closed_at,
-        status: UNSIGNED,
+        status: session.closed_at ? SIGNED : UNSIGNED,
         note: HONEST_NOTE,
         unchanged:
           !steps.some((s) => s.changed) && !files.some((f) => f.changed),

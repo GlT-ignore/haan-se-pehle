@@ -8,7 +8,7 @@ import {
   type Mock,
   type MockInstance,
 } from "vitest";
-import { check } from "../server/sarvam.ts";
+import { check, translateToEnglish } from "../server/sarvam.ts";
 import { risks } from "./content.ts";
 
 const KEY = "test-key-not-real";
@@ -42,14 +42,17 @@ afterEach(() => {
 });
 
 describe("check", () => {
-  it("sends the probed body and keeps only known point ids", async () => {
+  it("sends the probed body and keeps only known point ids, each with its quote", async () => {
     fetchMock.mockResolvedValue(
       reply(200, {
         choices: [
           {
             message: {
               content: JSON.stringify({
-                covered: ["bleeding", "made_up"],
+                covered: [
+                  { id: "bleeding", quote: "khoon beh sakta hai" },
+                  { id: "made_up", quote: "khoon" },
+                ],
                 english: " Bleeding can happen. ",
                 questions: ["kya dard hoga"],
               }),
@@ -60,15 +63,15 @@ describe("check", () => {
     );
     expect(await check(risks, TRANSCRIPT)).toEqual({
       kind: "ok",
-      covered: ["bleeding"],
-      english: "Bleeding can happen.",
+      covered: [{ id: "bleeding", quote: "khoon beh sakta hai" }],
     });
     const body = sentBody();
     // The model once invented "keyhole क्या है?" for an answer with no question, so it is never asked for questions.
-    expect(body.response_format.json_schema.schema.required).toEqual([
-      "covered",
-      "english",
-    ]);
+    // It once wrote an English line the patient never said, so the English comes from the translate model instead.
+    const schema = body.response_format.json_schema.schema;
+    expect(schema.required).toEqual(["covered"]);
+    expect(Object.keys(schema.properties)).toEqual(["covered"]);
+    expect(schema.properties.covered.items.required).toEqual(["id", "quote"]);
     expect(body.messages[0].content).not.toContain("question");
     expect(Object.keys(body).sort()).toEqual([
       "messages",
@@ -77,9 +80,13 @@ describe("check", () => {
       "temperature",
     ]);
     expect(body.temperature).toBe(0);
-    expect(
-      body.response_format.json_schema.schema.properties.covered.items.enum,
-    ).toEqual(["bleeding", "infection", "bile_leak", "open_cut"]);
+    expect(schema.properties.covered.items.properties.id.enum).toEqual([
+      "bleeding",
+      "infection",
+      "bile_leak",
+      "open_cut",
+    ]);
+    expect(body.messages[0].content).toContain("exact words from the answer");
   });
 
   it("tells the model that a denied point is not stated", async () => {
@@ -94,7 +101,8 @@ describe("check", () => {
     fetchMock.mockResolvedValue(reply(500, "down"));
     await check({ ...risks, points: [] }, TRANSCRIPT);
     expect(
-      sentBody().response_format.json_schema.schema.properties.covered.items,
+      sentBody().response_format.json_schema.schema.properties.covered.items
+        .properties.id,
     ).toEqual({ type: "string" });
   });
 
@@ -168,29 +176,63 @@ describe("check", () => {
     ]);
   });
 
-  it("keeps each covered id once, in content order", async () => {
+  it("refuses a covered list of bare ids, with no quotes", async () => {
     fetchMock.mockResolvedValueOnce(
       reply(200, {
         choices: [
-          {
-            message: {
-              content: JSON.stringify({
-                covered: ["infection", "bleeding", "bleeding"],
-              }),
-            },
-          },
+          { message: { content: JSON.stringify({ covered: ["bleeding"] }) } },
         ],
       }),
     );
-    expect(await check(risks, TRANSCRIPT)).toEqual({
-      kind: "ok",
-      covered: ["bleeding", "infection"],
-    });
+    expect(await check(risks, TRANSCRIPT)).toMatchObject({ kind: "error" });
   });
 
   it("makes no call without a key", async () => {
     vi.stubEnv("SARVAM_API_KEY", "");
     expect(await check(risks, TRANSCRIPT)).toEqual({ kind: "keyless" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("translateToEnglish", () => {
+  it("sends the back-translation body and trims the line", async () => {
+    fetchMock.mockResolvedValue(
+      reply(200, { translated_text: " Blood can flow. " }),
+    );
+    expect(await translateToEnglish(TRANSCRIPT, "te")).toEqual({
+      kind: "ok",
+      english: "Blood can flow.",
+    });
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      "https://api.sarvam.ai/translate",
+    );
+    expect(sentBody()).toEqual({
+      input: TRANSCRIPT,
+      source_language_code: "te-IN",
+      target_language_code: "en-IN",
+      model: "mayura:v1",
+      mode: "formal",
+      speaker_gender: "Female",
+      numerals_format: "international",
+    });
+  });
+
+  it.each([
+    ["a failed call", reply(500, `down: ${TRANSCRIPT}`)],
+    ["a blank line", reply(200, { translated_text: " " })],
+  ])("returns an error for %s and never logs the words", async (_l, res) => {
+    fetchMock.mockResolvedValue(res);
+    expect(await translateToEnglish(TRANSCRIPT, "hi")).toMatchObject({
+      kind: "error",
+    });
+    expect(logged.mock.calls.flat().join(" ")).not.toContain(TRANSCRIPT);
+  });
+
+  it("makes no call without a key", async () => {
+    vi.stubEnv("SARVAM_API_KEY", "");
+    expect(await translateToEnglish(TRANSCRIPT, "hi")).toEqual({
+      kind: "keyless",
+    });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

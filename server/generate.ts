@@ -38,14 +38,12 @@ import {
   type ProcedureVersion,
   type TextSlot,
 } from "./procedures.ts";
-import { sarvamMode, tts } from "./sarvam.ts";
+import { TRANSLATE_MAX_CHARS, sarvamMode, tts } from "./sarvam.ts";
 import type { Sheet } from "./sheet.ts";
 
 const BASE_URL = "https://api.sarvam.ai";
 const CHAT_TIMEOUT_MS = 180_000;
 const TRANSLATE_TIMEOUT_MS = 30_000;
-// mayura:v1 takes up to 1,000 characters per call (docs.sarvam.ai/api-reference-docs/text/translate).
-const TRANSLATE_MAX_CHARS = 1000;
 const PARALLEL_CALLS = 4;
 const RETRIES = 2;
 const VOICES: Voice[] = ["ishita", "ashutosh"];

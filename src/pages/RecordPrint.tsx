@@ -91,7 +91,7 @@ export function RecordPrint() {
       <header className="flex flex-col gap-1 border-b-2 border-ink pb-3">
         <p className="font-semibold">{record.hospital}</p>
         <h1 className="text-2xl font-semibold">{text.printTitle}</h1>
-        <p className="font-semibold">{text.unsigned}</p>
+        {!s.closedAt && <p className="font-semibold">{text.unsigned}</p>}
         <p>{surgeon.notConsent}</p>
       </header>
 
@@ -307,7 +307,7 @@ export function RecordPrint() {
           </p>
         )}
         <p>{text.honest}</p>
-        <p className="font-semibold">{text.unsigned}</p>
+        {!s.closedAt && <p className="font-semibold">{text.unsigned}</p>}
       </section>
 
       <a

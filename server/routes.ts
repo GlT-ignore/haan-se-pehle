@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import type Database from "better-sqlite3";
-import { confirmCovered, match, topicOf } from "../shared/matcher.ts";
+import { confirmQuoted, match, topicOf } from "../shared/matcher.ts";
 import {
   asksToStopRecording,
   digitsSaid,
@@ -21,6 +21,7 @@ import {
   SaathiSchema,
   type AnswerSource,
   type Config,
+  type Language,
   type Part,
   type Procedure,
 } from "../shared/schema.ts";
@@ -63,7 +64,13 @@ import {
 } from "./patient.ts";
 import { appendEvent, closedRace, sealed } from "./record.ts";
 import { pinMatches } from "./staff.ts";
-import { check, sarvamMode, stt } from "./sarvam.ts";
+import {
+  TRANSLATE_MAX_CHARS,
+  check,
+  sarvamMode,
+  stt,
+  translateToEnglish,
+} from "./sarvam.ts";
 
 function readContent(name: string): unknown {
   return JSON.parse(
@@ -129,19 +136,45 @@ function yesOrNo(text: string): boolean | undefined {
   return reply === undefined ? undefined : reply === "yes";
 }
 
+// The English line costs its own paid call; when none is left, or the answer is too long for one call, there is none.
+async function englishOf(
+  text: string,
+  language: Language,
+  paid: () => boolean,
+): Promise<string | undefined> {
+  if (language === "en") return text;
+  if (text.length > TRANSLATE_MAX_CHARS || !paid()) return undefined;
+  const translated = await translateToEnglish(text, language);
+  return translated.kind === "ok" ? translated.english : undefined;
+}
+
 // A failed, keyless or out-of-budget Sarvam check falls back to the keyword check, so an answer is never lost.
-// The model marks only Covered; questions are always the patient's own sentences.
-export async function checkAnswer(part: Part, text: string, paid: boolean) {
+// The model can only add Covered points the keyword check missed; questions are always the patient's own sentences.
+// paid spends one call from the day's budget each time it says yes.
+export async function checkAnswer(
+  part: Part,
+  text: string,
+  language: Language,
+  paid: () => boolean,
+) {
   const keyword = match(part.points, text);
-  const keyed = paid ? await check(part, text) : undefined;
-  if (keyed?.kind === "ok")
-    return {
-      kind: "sarvam" as const,
-      covered: confirmCovered(part.points, text, keyed.covered),
-      questions: keyword.questions,
-      english: keyed.english,
-    };
-  return { kind: "keyword" as const, ...keyword, english: undefined };
+  if (!paid())
+    return { kind: "keyword" as const, ...keyword, english: undefined };
+  const [keyed, english] = await Promise.all([
+    check(part, text),
+    englishOf(text, language, paid),
+  ]);
+  if (keyed.kind !== "ok")
+    return { kind: "keyword" as const, ...keyword, english };
+  const quoted = confirmQuoted(part.points, text, keyed.covered);
+  return {
+    kind: "sarvam" as const,
+    covered: part.points
+      .map((p) => p.id)
+      .filter((id) => keyword.covered.includes(id) || quoted.includes(id)),
+    questions: keyword.questions,
+    english,
+  };
 }
 
 type Words = {
@@ -161,10 +194,10 @@ export function apiRoutes(
   const api = new Hono();
   api.onError(closedRace);
 
-  // Only a keyed server spends from the day's budget; keyless calls cost nothing. A demo session never spends, so
-  // anyone can run it as often as they like.
+  // Only a keyed server spends from the day's budget; keyless calls cost nothing. A demo session spends only after
+  // "Use the real check", so anyone can run it as often as they like for free.
   const paidCall = (session: SessionRow) =>
-    session.is_demo === 0 &&
+    (session.is_demo === 0 || session.real_check === 1) &&
     sarvamMode() === "sarvam" &&
     spendSarvamCall(db, settings.dailySarvamCalls);
 
@@ -319,6 +352,7 @@ export function apiRoutes(
         ended: partStates(db, row, procedure).every((p) => p.finished),
         closedAt: row.closed_at,
         demoSummaryToken: row.is_demo === 1 ? row.summary_token : undefined,
+        realCheck: row.is_demo === 1 ? row.real_check === 1 : undefined,
       },
       procedure,
       // The session's own language stays even when its version is no longer live; the start route has the last word.
@@ -369,6 +403,31 @@ export function apiRoutes(
     })();
     if (saved) return c.body(null, 204);
     return c.json({ error: "The conversation has already started." }, 409);
+  });
+
+  // A demo session starts on the free keyword check; "Use the real check" turns the model on while calls are left.
+  api.post("/s/:token/real-check", requireJson, jsonLimit, (c) => {
+    const session = findByPatientToken(db, c.req.param("token"));
+    if (!session) return c.json(GONE, 404);
+    if (session.is_demo !== 1)
+      return c.json(
+        { error: "Only a demo conversation can change its check." },
+        409,
+      );
+    const closed = sealed(c, session);
+    if (closed) return closed;
+    if (
+      sarvamMode() === "keyless" ||
+      !sarvamCallsLeft(db, settings.dailySarvamCalls)
+    )
+      return c.json(
+        { error: "The real check is not available right now.", keyless: true },
+        503,
+      );
+    db.prepare("UPDATE sessions SET real_check = 1 WHERE id = ?").run(
+      session.id,
+    );
+    return c.body(null, 204);
   });
 
   const ALREADY_CHOSEN = { error: "The recording choice is already saved." };
@@ -457,7 +516,12 @@ export function apiRoutes(
       if (isUnheard(words.text, part.points)) return c.json({ heard: false });
 
       // The answer counts at once; "Not what I said" takes it back without using a try.
-      const checked = await checkAnswer(part, words.text, paidCall(session));
+      const checked = await checkAnswer(
+        part,
+        words.text,
+        session.language,
+        () => paidCall(session),
+      );
       const answer = {
         partId: part.id,
         tryNo: progress.tries + 1,

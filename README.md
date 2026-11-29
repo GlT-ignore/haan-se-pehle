@@ -44,20 +44,21 @@ $env:HSP_PORT=8090; docker compose up --build
 
 With nothing set, the app runs keyless and every screen works:
 
-| Feature                  | Keyless                                 | With `SARVAM_API_KEY`                  |
-| ------------------------ | --------------------------------------- | -------------------------------------- |
-| Listening to the patient | The browser's own speech, or typing     | Sarvam speech to text                  |
-| Say-back check           | A keyword check                         | Sarvam's model, with an English gloss  |
-| Saathi's voice           | Stored clips in `public/audio`          | The same stored clips                  |
-| Procedures: Generate     | "Key not set"; the hernia example works | Script, translations, checks and clips |
-| The 3-step demo          | Works, never calls Sarvam               | Same                                   |
+| Feature                  | Keyless                                 | With `SARVAM_API_KEY`                                                                                                                   |
+| ------------------------ | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Listening to the patient | The browser's own speech, or typing     | Sarvam speech to text                                                                                                                   |
+| Say-back check           | A keyword check                         | The keyword check, plus Sarvam's model for points it quotes from the patient's own words; an English line from Sarvam's translate model |
+| "Try it as a patient"    | The keyword check                       | The keyword check, or the real check after "Use the real check"                                                                         |
+| Saathi's voice           | Stored clips in `public/audio`          | The same stored clips                                                                                                                   |
+| Procedures: Generate     | "Key not set"; the hernia example works | Script, translations, checks and clips                                                                                                  |
+| The 3-step demo          | Works, never calls Sarvam               | Same                                                                                                                                    |
 
 To turn Sarvam on, copy `.env.example` to `.env` and paste the key after `SARVAM_API_KEY=`. The key stays on the server. Staff see what each feature runs on in the Setup card on the counselor desk.
 
 Other optional values (the server stops at startup if one is not valid):
 
 - `PROCEDURE_RUN_CAP_RUPEES` (default 150, up to 5000): the most one Procedures generation run may spend. The cost shows before anything is spent, and a run stops before it would go over the cap.
-- `SARVAM_DAILY_CALLS` (default 240): Sarvam calls a day from patient links; after that, listening falls back to the browser.
+- `SARVAM_DAILY_CALLS` (default 240): Sarvam calls a day from patient links; after that, listening falls back to the browser. A spoken Hindi or Telugu answer costs 3 calls (speech to text, the check and the English line for the surgeon), a spoken English answer or a typed Hindi or Telugu one 2, so 240 is about 80 spoken answers a day.
 - `SESSION_TTL_DAYS` (default 7, up to 365): an open session is deleted after this. A closed session is the record and is kept.
 - `HOSPITAL_NAME` (default City Hospital): shown in the staff top bar.
 - `STAFF_DEMO_PIN` (default 2026, 4 to 8 digits): the demo staff PIN, set when the data volume is first created.

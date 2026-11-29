@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isQuestion, match, topicOf } from "../shared/matcher.ts";
+import {
+  confirmQuoted,
+  isQuestion,
+  match,
+  topicOf,
+} from "../shared/matcher.ts";
 import { gallbladder, risks } from "./content.ts";
 
 describe("match", () => {
@@ -530,5 +535,16 @@ describe("topicOf", () => {
     ["blood test kab hoga", undefined],
   ])("%s -> %s", (question, topic) => {
     expect(topicOf(risks.points, question)).toBe(topic);
+  });
+});
+
+describe("confirmQuoted", () => {
+  const points = [...risks.points, ...gallbladder.parts[0].points];
+  it.each([
+    ["a nukta letter written apart", "ख़ून बह सकता है", "bleeding", "खून बह"],
+    ["a Telugu joiner", "గాల్‌బ్లాడర్ తీసేస్తారు", "removal", "గాల్బ్లాడర్ తీసేస్తారు"],
+    ["a sentence end", "Khoon. Beh sakta hai.", "bleeding", "khoon beh"],
+  ])("finds the quote across %s", (_label, said, id, quote) => {
+    expect(confirmQuoted(points, said, [{ id, quote }])).toEqual([id]);
   });
 });

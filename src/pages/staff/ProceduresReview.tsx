@@ -264,7 +264,10 @@ function Side({ review }: { review: Review }) {
         {version.status === "review" && (
           <>
             <p className="text-ink-3">
-              {text.madeAt(shortDate(version.createdAt))}
+              {text.madeAt(
+                shortDate(version.createdAt),
+                version.madeBy === "hand",
+              )}
             </p>
             <p className="text-ink-2">
               {review.liveVersion === undefined

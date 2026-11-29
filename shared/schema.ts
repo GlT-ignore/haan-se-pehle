@@ -175,6 +175,8 @@ export const PatientViewSchema = z.object({
     closedAt: z.string().optional(),
     // Demo sessions only: they hold nothing real, so "Try it as a patient" can open what the surgeon sees.
     demoSummaryToken: z.string().optional(),
+    // Demo sessions only: true once "Use the real check" turned on the model check.
+    realCheck: z.boolean().optional(),
   }),
   procedure: ProcedureSchema,
   // The languages this operation is live in, the only ones the start screen offers.

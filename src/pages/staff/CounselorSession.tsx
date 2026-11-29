@@ -241,16 +241,17 @@ function CodeBlock({
   onCode: (code: string) => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | undefined>();
 
   const fresh = async () => {
     setBusy(true);
-    setError(false);
+    setError(undefined);
     try {
       await onCode(await makeNewCode(id));
     } catch (err) {
       console.error("Could not make a code", err);
-      setError(true);
+      // A tab opened before the surgeon closed the talk gets the server's "closed" answer, not a retry hint.
+      setError(err instanceof RefusedError ? err.message : text.codeError);
     } finally {
       setBusy(false);
     }
@@ -308,7 +309,7 @@ function CodeBlock({
       )}
       {error && (
         <p role="alert" className="text-ink-2">
-          {text.codeError}
+          {error}
         </p>
       )}
     </div>
@@ -320,13 +321,13 @@ function Assist({ me, id }: { me: StaffMe; id: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [helper, setHelper] = useState(me.name);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | undefined>();
   const [opened, setOpened] = useState<string | undefined>();
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setBusy(true);
-    setError(false);
+    setError(undefined);
     try {
       const token = await startAssisted(id, helper);
       const url = `/s/${token}`;
@@ -336,7 +337,7 @@ function Assist({ me, id }: { me: StaffMe; id: string }) {
       dialog.current?.close();
     } catch (err) {
       console.error("Could not start the assisted conversation", err);
-      setError(true);
+      setError(err instanceof RefusedError ? err.message : text.assistError);
     } finally {
       setBusy(false);
     }
@@ -392,7 +393,7 @@ function Assist({ me, id }: { me: StaffMe; id: string }) {
           />
           {error && (
             <p role="alert" className="text-ink-2">
-              {text.assistError}
+              {error}
             </p>
           )}
           <div className="flex flex-col gap-3 lg:flex-row">

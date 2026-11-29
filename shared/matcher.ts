@@ -556,21 +556,49 @@ export function match(points: Point[], text: string): MatchResult {
   };
 }
 
-// The model can miss a denial or count a point the patient only asked about, so its list passes the same negator
-// veto, and a point whose cue words are only in questions is dropped. A point with no cue word at all is the model's
-// paraphrase and stays.
-export function confirmCovered(
+// Punctuation is dropped too, so a quote the model ends with "." or "।" still meets the patient's words.
+function bare(text: string): string {
+  return normalize(text)
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// The model can name a point the patient never said, so a point counts only when its quote is the patient's own
+// whole words in a statement: not in a question (or the topic just before one), and not in an answer with a negator.
+// Live, the model also gave "एक हफ्ते में काम पर लौट सकता हूँ" (back to work) as the quote for pain, so a quote that
+// holds only another point's cue words, or that it gives for another point too, is not this point's.
+export function confirmQuoted(
   points: Point[],
   text: string,
-  covered: string[],
+  covered: { id: string; quote: string }[],
 ): string[] {
   if (NEGATOR.test(normalize(text))) return [];
-  const sentences = readSentences(points, text);
-  return covered.filter((id) => {
+  // Statements next to each other are joined, so a quote across a sentence end still counts.
+  const runs: string[] = [];
+  let run: string[] = [];
+  for (const s of [
+    ...readSentences(points, text),
+    { question: true, text: "" },
+  ]) {
+    if (!s.question) run.push(bare(s.text));
+    else if (run.length) {
+      runs.push(run.join(" "));
+      run = [];
+    }
+  }
+  return covered.flatMap(({ id, quote }) => {
+    const said = bare(quote);
     const point = points.find((p) => p.id === id);
-    if (!point) return false;
-    const said = sentences.filter((s) => statesPoint(point, s.text));
-    return said.length === 0 || said.some((s) => !s.question);
+    if (!point || !/\p{L}/u.test(said)) return [];
+    const others = points.filter((p) => p.id !== id);
+    if (
+      covered.some((c) => c.id !== id && bare(c.quote) === said) ||
+      (!statesPoint(point, said) && others.some((p) => statesPoint(p, said)))
+    )
+      return [];
+    const whole = new RegExp(`(?<!${EDGE})${escape(said)}(?!${EDGE})`, "u");
+    return runs.some((r) => whole.test(r)) ? [id] : [];
   });
 }
 

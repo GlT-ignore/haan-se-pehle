@@ -99,9 +99,11 @@ export function EnglishLine({
 }) {
   if (language === "en") return null;
   if (english) return <p className="text-ink-2">“{english}”</p>;
-  return keyless ? (
-    <p className="text-sm text-ink-3">{text.englishKeyless}</p>
-  ) : null;
+  return (
+    <p className="text-sm text-ink-3">
+      {keyless ? text.englishKeyless : text.englishMissing}
+    </p>
+  );
 }
 
 function Quote({
