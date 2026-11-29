@@ -15,7 +15,7 @@ import {
   IdentityHeardSchema,
   PatientRecapSchema,
   PatientViewSchema,
-  SummarySchema,
+  RecordViewSchema,
 } from "../shared/schema.ts";
 
 let dir: string;
@@ -449,22 +449,25 @@ describe("the patient's steps", () => {
       expect((await say("answers/risks", "bleeding ho sakta hai")).status).toBe(
         409,
       );
-      const summary = SummarySchema.parse(
-        await (await request(`summary/${desk.summary}`)).json(),
+      const record = RecordViewSchema.parse(
+        await (await request(`record/${desk.summary}`)).json(),
       );
-      const risks = summary.parts.find((p) => p.id === "risks");
-      expect(risks).toMatchObject({
-        finished: true,
-        covered: [],
-        tapped: ["bleeding", "infection"],
-        answers: [],
-      });
-      expect(risks?.toDiscuss.map((p) => p.id)).toEqual([
-        "bleeding",
-        "infection",
-        "bile_leak",
-        "open_cut",
+      const risks = record.parts.find((p) => p.id === "risks");
+      expect(risks?.finished).toBe(true);
+      expect(
+        risks?.points.map((p) => [p.id, p.status, p.tapped, p.words]),
+      ).toEqual([
+        ["bleeding", "to_discuss", true, undefined],
+        ["infection", "to_discuss", true, undefined],
+        ["bile_leak", "to_discuss", false, undefined],
+        ["open_cut", "to_discuss", false, undefined],
       ]);
+      expect(
+        record.transcript
+          .filter((e) => e.kind === "tapped")
+          .map((e) => e.labels.map((l) => l.en)),
+      ).toEqual([["Bleeding", "Infection"]]);
+      expect(record.transcript.some((e) => e.kind === "patient")).toBe(false);
       const event = sessionEvents(db, desk.id).at(-1);
       expect(event?.type).toBe("points.tapped");
       expect(JSON.parse(event?.payload ?? "{}").pointIds).toEqual([
@@ -480,8 +483,11 @@ describe("the patient's steps", () => {
         { pointIds: [] },
         cookie,
       );
-      const summary = await (await request(`summary/${desk.summary}`)).json();
-      expect(summary.parts[0]).toMatchObject({ finished: true, tapped: [] });
+      const record = RecordViewSchema.parse(
+        await (await request(`record/${desk.summary}`)).json(),
+      );
+      expect(record.parts[0]?.finished).toBe(true);
+      expect(record.parts[0]?.points.some((p) => p.tapped)).toBe(false);
     });
 
     it.each([

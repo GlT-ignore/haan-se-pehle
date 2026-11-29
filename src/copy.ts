@@ -661,6 +661,22 @@ export const copy = {
       closed: "Closed",
     },
     open: "Open",
+    tappedEarlier: "Tapped on the screen earlier, not said.",
+    tappedLine: (count: number) =>
+      count === 0
+        ? "Tapped no points on the screen. Nothing said."
+        : "Tapped these points on the screen, not said:",
+    identityLine: (code: string, matched: boolean) =>
+      matched
+        ? `Identity: read out the code ${code} on the screen. It matched.`
+        : `Identity: the code on the screen was ${code}. What was heard did not match it.`,
+    identityChip: (matched: boolean) =>
+      matched ? "Identity code matched" : "Identity code did not match",
+    stoppedLine: (time: string) =>
+      `Recording stopped at ${time}. Answers after this are text only.`,
+    stoppedChip: (time: string) => `Recording stopped ${time}`,
+    assistedStart: (name: string) =>
+      `Started on the counselor's device with ${name}`,
   },
   counselor: {
     context: "Counselor desk",
@@ -884,6 +900,7 @@ export const copy = {
       "question.answered": "Question answered in person",
       "signature.saved": "Signature saved",
       "session.closed": "Conversation closed",
+      "question.saved": "Question saved",
     } as Record<string, string>,
     printNow: "Print or save as PDF",
     pdfHint: "In the print window, choose Save as PDF.",

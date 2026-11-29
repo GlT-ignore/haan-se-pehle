@@ -38,6 +38,21 @@ export function hasWholeWord(text: string, word: string): boolean {
   return anyWord([word]).test(normalize(text));
 }
 
+// One pattern for a long list, compiled once: a new RegExp per word per call made a stop-phrase check take a second.
+// The lookahead finds overlapping words too, so the result is every listed word in the text.
+export function wholeWordsIn(words: string[]): (text: string) => Set<string> {
+  const byForm = new Map(words.map((w) => [normalize(w), w]));
+  const options = [...byForm.keys()].map(escape).join("|");
+  const pattern = new RegExp(`(?<!${EDGE})(?=(${options})(?!${EDGE}))`, "gu");
+  return (text) =>
+    new Set(
+      [...normalize(text).matchAll(pattern)].flatMap((m) => {
+        const word = byForm.get(m[1] ?? "");
+        return word === undefined ? [] : [word];
+      }),
+    );
+}
+
 export function dropWholeWord(text: string, word: string): string {
   return normalize(text).replace(new RegExp(anyWord([word]).source, "gu"), " ");
 }

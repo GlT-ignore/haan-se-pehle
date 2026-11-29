@@ -182,6 +182,39 @@ describe("closed sessions are kept", () => {
     expect(findBySummaryToken(db, open.summary_token)).toBeUndefined();
   });
 
+  it("purges a closed demo session at expiry with every row, and keeps a closed real one", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const demo = newSession(true);
+    const real = newSession();
+    for (const { id } of [demo, real]) {
+      appendEvent(db, id, "recording.stopped", { source: "tap" });
+      db.prepare(
+        "INSERT INTO signatures (session_id, signer, signer_name, image, sha256, at) VALUES (?, 'patient', 'Ramesh Kumar', 'data:image/png;base64,AA==', 'x', ?)",
+      ).run(id, new Date().toISOString());
+      db.prepare(
+        "INSERT INTO recheck (session_id, part_id, point_id, kind, by_staff_id, at) VALUES (?, 'risks', 'bleeding', 'discussed', (SELECT id FROM staff LIMIT 1), ?)",
+      ).run(id, new Date().toISOString());
+      close(id);
+    }
+    purgeExpired(db);
+    expect(db.prepare("SELECT id FROM sessions").all()).toHaveLength(2);
+
+    vi.setSystemTime(Date.now() + 8 * 24 * 60 * 60 * 1000);
+    purgeExpired(db);
+    expect(db.prepare("SELECT id FROM sessions").all()).toEqual([
+      { id: real.id },
+    ]);
+    for (const table of ["events", "signatures", "recheck"])
+      expect(
+        db
+          .prepare(`SELECT DISTINCT session_id FROM ${table}`)
+          .all()
+          .map((row) => (row as { session_id: string }).session_id),
+      ).toEqual([real.id]);
+    expect(findBySummaryToken(db, demo.summary_token)).toBeUndefined();
+    expect(findBySummaryToken(db, real.summary_token)?.id).toBe(real.id);
+  });
+
   it("refuses to delete a closed session or open it again", () => {
     const { id } = newSession();
     close(id);

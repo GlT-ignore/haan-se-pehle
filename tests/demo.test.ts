@@ -6,7 +6,8 @@ import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openDb } from "../server/db.ts";
 import { apiRoutes } from "../server/routes.ts";
-import { DemoStartSchema, SummarySchema } from "../shared/schema.ts";
+import { surgeonRoutes } from "../server/surgeon.ts";
+import { DemoStartSchema, RecordViewSchema } from "../shared/schema.ts";
 
 let dir: string;
 let db: Database.Database;
@@ -22,6 +23,13 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "hsp-demo-"));
   db = openDb(dir);
   app = new Hono();
+  app.route(
+    "/api",
+    surgeonRoutes(db, {
+      dailySarvamCalls: 1000,
+      hospitalName: "City Hospital",
+    }),
+  );
   app.route(
     "/api",
     apiRoutes(db, { ttlDays: 7, dailySessionCap: 100, dailySarvamCalls: 1000 }),
@@ -95,15 +103,15 @@ describe("Play demo", () => {
       }
       expect(finished).toEqual({ about: true, risks: true, recovery: true });
 
-      const summary = SummarySchema.parse(
-        await (await app.request(`/api/summary/${demo.summaryToken}`)).json(),
+      const record = RecordViewSchema.parse(
+        await (await app.request(`/api/record/${demo.summaryToken}`)).json(),
       );
-      expect(summary.session.demo).toBe(true);
-      for (const part of summary.parts) {
+      expect(record.session.demo).toBe(true);
+      for (const part of record.parts) {
         expect(part.finished).toBe(true);
-        expect(part.toDiscuss).toEqual([]);
+        expect(part.points.every((p) => p.status === "covered")).toBe(true);
       }
-      expect(summary.parts.flatMap((p) => p.questions)).toHaveLength(2);
+      expect(record.questions).toHaveLength(2);
       expect(fetchMock).not.toHaveBeenCalled();
     },
   );

@@ -213,7 +213,11 @@ function PointRow({
             {text.yourNote(clock(point.note.at), point.note.by, name)}
           </p>
         )}
-        {point.tapped && <p className="text-ink-2">{text.tapped}</p>}
+        {point.tapped && (
+          <p className="text-ink-2">
+            {point.status === "to_discuss" ? text.tapped : text.tappedEarlier}
+          </p>
+        )}
         {point.status === "to_discuss" && actions.canAct && (
           <Recheck
             token={actions.token}

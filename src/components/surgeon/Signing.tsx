@@ -5,6 +5,7 @@ import { closeConversation, RefusedError } from "../../api.ts";
 import { copy } from "../../copy.ts";
 import { Icon } from "../Icon.tsx";
 import { card, focus, pill } from "../styles.ts";
+import { inBoth, timeLabel, whatsAppLink } from "../../whatsapp.ts";
 import { Both, clock, firstName } from "./format.tsx";
 
 const text = copy.surgeon;
@@ -249,8 +250,30 @@ export function ClosedCard({
   record: RecordView;
   token: string;
 }) {
-  const { language, closedAt, closedBy } = record.session;
+  const s = record.session;
+  const { language, closedAt, closedBy, confirm } = s;
   const print = (mode: string) => `/record/${token}/print?${mode}=1`;
+  // S23: the same confirmation the counselor sends; it says the talk took place, never that consent was given.
+  const confirmation =
+    confirm &&
+    closedAt &&
+    whatsAppLink(
+      confirm.phone,
+      inBoth(
+        copy.counselor.confirmationMessage({
+          name:
+            s.consentPath === "self"
+              ? firstName(s.patientName)
+              : (s.guardianName ?? firstName(s.patientName)),
+          hospital: record.hospital,
+          surgeon: closedBy ?? s.surgeon ?? "",
+          time: timeLabel(closedAt),
+          id: s.id,
+          link: `${window.location.origin}/s/${confirm.patientToken}`,
+        }),
+        language,
+      ),
+    );
   return (
     <section className={`${card} gap-5 p-5 lg:p-8`}>
       <h2 className="flex flex-wrap items-baseline gap-x-2">
@@ -299,6 +322,17 @@ export function ClosedCard({
         >
           <Both text={text.print} language={language} />
         </a>
+        {confirmation && (
+          <a
+            href={confirmation}
+            target="_blank"
+            rel="noopener"
+            className={pill.secondary}
+          >
+            <Icon name="arrow" />
+            {copy.counselor.sendConfirmation}
+          </a>
+        )}
         <Link
           to={`/verify/${token}`}
           className={`font-semibold underline underline-offset-4 ${focus}`}

@@ -14,7 +14,7 @@ import { Icon } from "../../components/Icon.tsx";
 import { Shell } from "../../components/Shell.tsx";
 import { card, focus, pill } from "../../components/styles.ts";
 import { copy } from "../../copy.ts";
-import { dayLabel, timeLabel, whatsAppLink } from "../../whatsapp.ts";
+import { dayLabel, inBoth, timeLabel, whatsAppLink } from "../../whatsapp.ts";
 import {
   CopyLink,
   CounselorTopBar,
@@ -25,14 +25,6 @@ import {
 } from "./CounselorParts.tsx";
 
 const text = copy.counselor;
-
-// The message goes out in the patient's language with English after it, so a family member can read either.
-function inBoth(
-  message: Record<"hi" | "te" | "en", string>,
-  lang: Detail["language"],
-) {
-  return lang === "en" ? message.en : `${message[lang]}\n\n${message.en}`;
-}
 
 function codeFromState(state: unknown): string | undefined {
   const otp = (state as { otp?: unknown } | null)?.otp;

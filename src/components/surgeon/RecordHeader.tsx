@@ -27,6 +27,9 @@ export function RecordHeader({
       : text.voiceKept;
   const chips = [
     voice,
+    !s.voiceKept &&
+      s.recordingStoppedAt &&
+      text.stoppedChip(clock(s.recordingStoppedAt)),
     s.id,
     s.startedAt && text.started(clock(s.startedAt)),
     s.startedAt &&
@@ -35,6 +38,8 @@ export function RecordHeader({
         clock(s.finishedAt),
         minutesBetween(s.startedAt, s.finishedAt),
       ),
+    s.identity && text.identityChip(s.identity.matched),
+    s.assistedBy && text.assistedStart(s.assistedBy),
     s.demo ? text.demoChip : undefined,
   ].filter((chip): chip is string => Boolean(chip));
   const path = s.consentPath === "self" ? undefined : text.path[s.consentPath];

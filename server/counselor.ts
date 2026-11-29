@@ -24,7 +24,7 @@ import {
   todayInIndia,
 } from "./patient.ts";
 import { liveVersion, loadVersion } from "./procedures.ts";
-import { appendEvent } from "./record.ts";
+import { appendEvent, sealed } from "./record.ts";
 import {
   hashPin,
   requireStaff,
@@ -218,6 +218,8 @@ export function counselorRoutes(
   api.post("/sessions/:id/code", counselor, requireJson, async (c) => {
     const session = staffSession(c.req.param("id"));
     if (!session) return c.json(NO_SESSION, 404);
+    const closed = sealed(c, session);
+    if (closed) return closed;
     return c.json({ otp: await freshCode(session, c.get("staff")) });
   });
 
@@ -231,8 +233,8 @@ export function counselorRoutes(
     async (c) => {
       const session = staffSession(c.req.param("id"));
       if (!session) return c.json(NO_SESSION, 404);
-      if (session.closed_at)
-        return c.json({ error: "This conversation is closed." }, 409);
+      const closed = sealed(c, session);
+      if (closed) return closed;
       const parsed = AssistBody.safeParse(await readBody(c));
       if (!parsed.success)
         return c.json({ error: "Send the helper's name." }, 400);

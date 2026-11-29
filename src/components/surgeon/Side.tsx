@@ -156,6 +156,50 @@ function Entry({
         )}
       </li>
     );
+  if (entry.kind === "identity")
+    return (
+      <li className="flex flex-col gap-1 rounded-2xl bg-ramesh-pale px-4 py-3">
+        <p className="flex flex-wrap items-baseline gap-x-2">
+          <span className="font-semibold text-ramesh">{speaker}</span>
+          <span className="text-ink-3">{sinceStart(entry.at, startedAt)}</span>
+        </p>
+        <p lang={language} className="text-lg">
+          {entry.text}
+        </p>
+        <p className="text-ink-2">
+          {text.identityLine(entry.codeShown, entry.matched)}
+        </p>
+        {entry.clip && (
+          <PlayButton url={entry.clip} language={language} clips={clips} />
+        )}
+      </li>
+    );
+  if (entry.kind === "tapped")
+    return (
+      <li className="flex flex-col gap-1 rounded-2xl bg-ramesh-pale px-4 py-3">
+        <p className="flex flex-wrap items-baseline gap-x-2">
+          <span className="font-semibold text-ramesh">{speaker}</span>
+          <span className="text-ink-3">{sinceStart(entry.at, startedAt)}</span>
+          {entry.assistedBy && (
+            <span className="text-ink-3">
+              · {text.assisted(entry.assistedBy)}
+            </span>
+          )}
+        </p>
+        <p className="text-lg">{text.tappedLine(entry.labels.length)}</p>
+        {entry.labels.length > 0 && (
+          <p className="text-ink-2">
+            {entry.labels.map((label) => label.en).join(", ")}
+          </p>
+        )}
+      </li>
+    );
+  if (entry.kind === "stopped")
+    return (
+      <li className="px-4 py-3 font-semibold text-ink-2">
+        {text.stoppedLine(sinceStart(entry.at, startedAt))}
+      </li>
+    );
   return (
     <li className="flex flex-col gap-1 px-4 py-3">
       <p className="flex flex-wrap items-baseline gap-x-2">
@@ -243,7 +287,10 @@ export function TranscriptCard({
 }) {
   const { language, startedAt, finishedAt } = record.session;
   const inPerson = record.transcript.filter(
-    (e) => e.kind !== "saathi" && (e.kind !== "patient" || e.inPerson),
+    (e) =>
+      e.kind === "discussed" ||
+      e.kind === "answered" ||
+      (e.kind === "patient" && e.inPerson),
   );
   const withSaathi = record.transcript.filter((e) => !inPerson.includes(e));
   return (

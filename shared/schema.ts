@@ -157,52 +157,6 @@ export const PatientViewSchema = z.object({
   saathi: SaathiSchema,
 });
 
-export const CreatedSessionSchema = z.object({
-  id: z.string().min(1),
-  patientToken: z.string().min(1),
-  summaryToken: z.string().min(1),
-  expiresAt: z.string().min(1),
-});
-
-const SummaryPoint = z.object({ id: z.string().min(1), label: Text });
-
-// What the surgeon reads before the consent talk. An answer the patient took back is shown but not counted.
-export const SummarySchema = z.object({
-  session: z.object({
-    id: z.string().min(1),
-    patientName: z.string().min(1),
-    language: LanguageSchema,
-    recordOk: z.boolean().optional(),
-    demo: z.boolean(),
-    createdAt: z.string().min(1),
-    consentPath: z.enum(["self", "guardian", "legal_rep"]),
-    pathReason: z.string().optional(),
-    guardianName: z.string().optional(),
-    guardianRelation: z.string().optional(),
-  }),
-  parts: z.array(
-    z.object({
-      id: z.string().min(1),
-      title: Text,
-      reached: z.boolean(),
-      finished: z.boolean(),
-      covered: z.array(SummaryPoint),
-      toDiscuss: z.array(SummaryPoint),
-      // Points the patient tapped instead of saying them; they stay in toDiscuss.
-      tapped: z.array(z.string()),
-      questions: z.array(z.string()),
-      answers: z.array(
-        z.object({
-          id: z.number().int(),
-          transcript: z.string(),
-          kept: z.boolean(),
-          clip: z.boolean(),
-        }),
-      ),
-    }),
-  ),
-});
-
 const StaffRoleSchema = z.enum(["counselor", "surgeon"]);
 
 export const SignInBody = z.object({
@@ -446,6 +400,21 @@ const TranscriptEntrySchema = z.discriminatedUnion("kind", [
     by: z.string(),
     question: z.string(),
   }),
+  z.object({
+    kind: z.literal("identity"),
+    at: z.string(),
+    text: z.string(),
+    codeShown: z.string(),
+    matched: z.boolean(),
+    clip: z.string().optional(),
+  }),
+  z.object({
+    kind: z.literal("tapped"),
+    at: z.string(),
+    labels: z.array(Text),
+    assistedBy: z.string().optional(),
+  }),
+  z.object({ kind: z.literal("stopped"), at: z.string() }),
 ]);
 
 export const RecordViewSchema = z.object({
@@ -470,6 +439,13 @@ export const RecordViewSchema = z.object({
     pathReason: z.string().optional(),
     voiceKept: z.boolean(),
     recordingStoppedAt: z.string().optional(),
+    assistedBy: z.string().optional(),
+    // The last identity check (S7): whether the code read out matched the one on the screen.
+    identity: z.object({ matched: z.boolean(), at: z.string() }).optional(),
+    // Only after the close, for the surgeon's "Send confirmation on WhatsApp".
+    confirm: z
+      .object({ phone: z.string().optional(), patientToken: z.string() })
+      .optional(),
     demo: z.boolean(),
     createdAt: z.string(),
     startedAt: z.string().optional(),
@@ -571,13 +547,11 @@ export type Language = z.infer<typeof LanguageSchema>;
 export type Voice = z.infer<typeof VoiceSchema>;
 export type Mode = z.infer<typeof ModeSchema>;
 export type Config = z.infer<typeof ConfigSchema>;
-export type CreatedSession = z.infer<typeof CreatedSessionSchema>;
 export type Heard = z.infer<typeof HeardSchema>;
 export type Undone = z.infer<typeof UndoneSchema>;
 export type ConsentHeard = z.infer<typeof ConsentHeardSchema>;
 export type Demo = z.infer<typeof DemoSchema>;
 export type DemoStart = z.infer<typeof DemoStartSchema>;
-export type Summary = z.infer<typeof SummarySchema>;
 export type StaffRole = z.infer<typeof StaffRoleSchema>;
 export type StaffPeople = z.infer<typeof StaffPeopleSchema>;
 export type StaffMe = z.infer<typeof StaffMeSchema>;

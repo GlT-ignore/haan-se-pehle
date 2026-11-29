@@ -14,7 +14,8 @@ import {
 } from "../server/procedures.ts";
 import { sha256Hex } from "../server/record.ts";
 import { apiRoutes } from "../server/routes.ts";
-import { ProcedureSchema } from "../shared/schema.ts";
+import { surgeonRoutes } from "../server/surgeon.ts";
+import { ProcedureSchema, RecordViewSchema } from "../shared/schema.ts";
 
 const FILE = new URL("../content/gallbladder.json", import.meta.url);
 const gallbladder = ProcedureSchema.parse(
@@ -31,6 +32,13 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "hsp-registry-"));
   db = openDb(dir);
   app = new Hono();
+  app.route(
+    "/api",
+    surgeonRoutes(db, {
+      dailySarvamCalls: 1000,
+      hospitalName: "City Hospital",
+    }),
+  );
   app.route(
     "/api",
     apiRoutes(db, { ttlDays: 7, dailySessionCap: 100, dailySarvamCalls: 1000 }),
@@ -145,10 +153,10 @@ describe("procedure registry", () => {
     ).json();
     expect(again.procedure.title.en).toBe("Gallbladder, version 2");
     expect(loadVersion(db, other)?.status).toBe("review");
-    const summary = await (
-      await app.request(`/api/summary/${created.summaryToken}`)
-    ).json();
-    expect(summary.parts.map((p: { id: string }) => p.id)).toEqual([
+    const record = RecordViewSchema.parse(
+      await (await app.request(`/api/record/${created.summaryToken}`)).json(),
+    );
+    expect(record.parts.map((p) => p.id)).toEqual([
       "about",
       "risks",
       "recovery",
@@ -236,6 +244,10 @@ describe("migrating a database from the last build", () => {
     app = new Hono();
     app.route(
       "/api",
+      surgeonRoutes(db, { dailySarvamCalls: 1, hospitalName: "City Hospital" }),
+    );
+    app.route(
+      "/api",
       apiRoutes(db, { ttlDays: 7, dailySessionCap: 100, dailySarvamCalls: 1 }),
     );
     expect(sessionById(db, "HSP-OLD")).toMatchObject({
@@ -259,9 +271,15 @@ describe("migrating a database from the last build", () => {
         sha256: sha256Hex(Buffer.from("clip")),
       },
     ]);
-    const summary = await (await app.request("/api/summary/s")).json();
-    expect(summary.parts[1].answers).toEqual([
-      { id: 7, transcript: "bleeding", kept: true, clip: true },
+    const record = RecordViewSchema.parse(
+      await (await app.request("/api/record/s")).json(),
+    );
+    expect(record.transcript.filter((e) => e.kind === "patient")).toEqual([
+      expect.objectContaining({
+        text: "bleeding",
+        takenBack: false,
+        clip: expect.stringMatching(/^\/api\/record\/s\/clips\/\d+$/),
+      }),
     ]);
     expect(db.pragma("foreign_keys", { simple: true })).toBe(1);
   });

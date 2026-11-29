@@ -23,19 +23,15 @@ import {
   type AnswerSource,
   type Config,
   type Part,
-  type Point,
   type Procedure,
-  type Summary,
 } from "../shared/schema.ts";
 import {
   countSpeechCall,
   createSession,
   findByPatientToken,
-  findBySummaryToken,
   findPatientLink,
   markAnswer,
   partProgress,
-  readAnswerAudio,
   sarvamCallsLeft,
   saveAnswer,
   saveAudio,
@@ -43,8 +39,6 @@ import {
   secondsUntilUsageReset,
   setStartChoices,
   setRecordOk,
-  sessionAnswers,
-  sessionQuestions,
   spendSarvamCall,
   takeBack,
   takenBackAnswers,
@@ -203,55 +197,6 @@ export function apiRoutes(
   const keepsVoice = (session: SessionRow) =>
     session.record_ok === 1 && session.recording_stopped_at === undefined;
 
-  function summaryOf(session: SessionRow): Summary {
-    const answers = sessionAnswers(db, session.id);
-    const questions = sessionQuestions(db, session.id);
-    const procedure = procedureOf(session);
-    const states = partStates(db, session, procedure);
-    const point = (p: Point) => ({ id: p.id, label: p.label });
-    return {
-      session: {
-        id: session.id,
-        patientName: session.patient_name,
-        language: session.language,
-        recordOk:
-          session.record_ok === undefined ? undefined : session.record_ok === 1,
-        demo: session.is_demo === 1,
-        createdAt: session.created_at,
-        consentPath: session.consent_path,
-        pathReason: session.path_reason,
-        guardianName: session.guardian_name,
-        guardianRelation: session.guardian_relation,
-      },
-      parts: procedure.parts.map((part, i) => {
-        // A tapped answer has no words to show; its points are listed as tapped instead.
-        const mine = answers.filter(
-          (a) => a.part_id === part.id && a.transcript !== "",
-        );
-        const state = states[i];
-        const covered = state?.covered ?? new Set<string>();
-        return {
-          id: part.id,
-          title: part.title,
-          reached: state?.reached ?? false,
-          finished: state?.finished ?? false,
-          covered: part.points.filter((p) => covered.has(p.id)).map(point),
-          toDiscuss: part.points.filter((p) => !covered.has(p.id)).map(point),
-          tapped: state?.tapped ?? [],
-          questions: questions
-            .filter((q) => q.part_id === part.id)
-            .map((q) => q.text),
-          answers: mine.map((a) => ({
-            id: a.id,
-            transcript: a.transcript,
-            kept: a.heard_right === 1,
-            clip: a.has_clip,
-          })),
-        };
-      }),
-    };
-  }
-
   // Blank words cost nothing, so they spend no turn.
   function spendTurn(c: Context, session: SessionRow): Response | undefined {
     return countSpeechCall(db, session.id, SPEECH_CALLS_PER_SESSION)
@@ -336,24 +281,8 @@ export function apiRoutes(
     );
   });
 
-  api.get("/summary/:token", (c) => {
-    const session = findBySummaryToken(db, c.req.param("token"));
-    if (!session) return c.json(GONE, 404);
-    return c.json(summaryOf(session));
-  });
-
-  api.get("/summary/:token/answers/:id/clip", (c) => {
-    const session = findBySummaryToken(db, c.req.param("token"));
-    if (!session) return c.json(GONE, 404);
-    const audio = readAnswerAudio(db, session.id, Number(c.req.param("id")));
-    if (!audio) return c.json({ error: "No recording for this answer." }, 404);
-    return c.body(new Uint8Array(audio.data), 200, {
-      "content-type": audio.mime,
-      "cache-control": "private, max-age=3600",
-    });
-  });
-
-  // S4: the code is checked before the gate below, which every other patient route sits behind.
+  // S4: the code is checked before the gate below, which every other patient route sits behind. It still works after
+  // the close, so the patient can open the read-only summary on a new device, but the sealed record gets no event.
   api.post("/s/:token/otp", requireJson, jsonLimit, async (c) => {
     const session = findPatientLink(db, c.req.param("token"));
     if (!session) return c.json(GONE, 404);
@@ -381,7 +310,7 @@ export function apiRoutes(
         },
         401,
       );
-    appendEvent(db, session.id, "otp.locked", {});
+    if (!session.closed_at) appendEvent(db, session.id, "otp.locked", {});
     return c.json(CODE_LOCKED, 423);
   });
 
@@ -636,6 +565,8 @@ export function apiRoutes(
   api.post("/s/:token/identity", requireJsonOrAudio, speechLimit, async (c) => {
     const session = findByPatientToken(db, c.req.param("token"));
     if (!session) return c.json(GONE, 404);
+    const closed = sealed(c, session);
+    if (closed) return closed;
     if (session.record_ok === undefined) return c.json(RECORD_FIRST, 409);
     if (!session.id_code || identityTries(db, session.id).done)
       return c.json({ error: "This step is already done." }, 409);
@@ -675,6 +606,8 @@ export function apiRoutes(
   api.post("/s/:token/stop-recording", requireJson, jsonLimit, (c) => {
     const session = findByPatientToken(db, c.req.param("token"));
     if (!session) return c.json(GONE, 404);
+    const closed = sealed(c, session);
+    if (closed) return closed;
     if (session.record_ok === undefined) return c.json(RECORD_FIRST, 409);
     stopRecording(db, session, { source: "tap" });
     return c.body(null, 204);
@@ -689,6 +622,8 @@ export function apiRoutes(
     async (c) => {
       const session = findByPatientToken(db, c.req.param("token"));
       if (!session) return c.json(GONE, 404);
+      const closed = sealed(c, session);
+      if (closed) return closed;
       const part = procedureOf(session).parts.find(
         (p) => p.id === c.req.param("partId"),
       );
@@ -745,6 +680,8 @@ export function apiRoutes(
     async (c) => {
       const session = findByPatientToken(db, c.req.param("token"));
       if (!session) return c.json(GONE, 404);
+      const closed = sealed(c, session);
+      if (closed) return closed;
       if (session.record_ok === undefined) return c.json(RECORD_FIRST, 409);
       const words = await spokenOf(c, session);
       if (words instanceof Response) return words;

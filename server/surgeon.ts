@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import type Database from "better-sqlite3";
 import { Hono, type Context } from "hono";
+import { z } from "zod";
 import { match } from "../shared/matcher.ts";
 import { isFinished, isUnheard } from "../shared/rules.ts";
 import {
@@ -21,13 +22,13 @@ import {
 import {
   countSpeechCall,
   findBySummaryToken,
-  partProgress,
   saveAudio,
   spendSarvamCall,
   withoutNulls,
   type SessionRow,
 } from "./db.ts";
 import { jsonLimit, limitBody, readBody, requireJson } from "./http.ts";
+import { partStates } from "./patient.ts";
 import { loadVersion } from "./procedures.ts";
 import {
   appendEvent,
@@ -215,6 +216,16 @@ function procedureOf(db: Database.Database, session: SessionRow): Procedure {
   return content;
 }
 
+// A tapped answer has no words: the patient tapped the points they remember (S12).
+const isTap = (a: AnswerRecord) => a.heard_right === 1 && a.transcript === "";
+
+const IdentityChecked = z.object({
+  words: z.string(),
+  codeShown: z.string(),
+  matched: z.boolean(),
+  clipSha256: z.string().optional(),
+});
+
 function payloadOf(text: string): Record<string, unknown> | undefined {
   try {
     const value: unknown = JSON.parse(text);
@@ -354,7 +365,7 @@ export function surgeonRoutes(
         id: part.id,
         title: part.title,
         reached: mine.length > 0,
-        finished: isFinished(part, covered, kept.length),
+        finished: isFinished(part, covered, kept.length) || kept.some(isTap),
         points: part.points.map((point) => {
           const { status, first, resolved } = pointStatus(
             part,
@@ -385,9 +396,7 @@ export function surgeonRoutes(
             id: point.id,
             label: point.label,
             status,
-            tapped:
-              status === "to_discuss" &&
-              kept.some((a) => a.tapped.includes(point.id)),
+            tapped: kept.some((a) => a.tapped.includes(point.id)),
             words,
             note:
               resolved?.kind === "discussed"
@@ -406,6 +415,19 @@ export function surgeonRoutes(
       const covered = new Set<string>();
       let tries = 0;
       for (const answer of mine) {
+        // S12: Saathi offered the points as buttons after two unheard answers; the tap ends the part.
+        if (isTap(answer)) {
+          transcript.push(say(saathi.tapPrompt), {
+            kind: "tapped",
+            at: answer.created_at,
+            labels: part.points
+              .filter((p) => answer.tapped.includes(p.id))
+              .map((p) => p.label),
+            assistedBy: answer.assisted_by,
+          });
+          transcript.push(say(saathi.toDiscuss));
+          break;
+        }
         transcript.push({
           kind: "patient",
           at: answer.created_at,
@@ -437,6 +459,56 @@ export function surgeonRoutes(
         }
       }
     }
+    const events = sessionEvents(db, session.id);
+    const identityClips = db
+      .prepare(
+        "SELECT id, sha256 FROM audio WHERE session_id = ? AND kind = 'identity'",
+      )
+      .all(session.id) as { id: number; sha256: string }[];
+    const identity: TranscriptEntry[] = events
+      .filter((e) => e.type === "identity.checked")
+      .flatMap((e, i) => {
+        const data = IdentityChecked.safeParse(payloadOf(e.payload));
+        if (!data.success) return [];
+        const sha = data.data.clipSha256;
+        return [
+          say(i === 0 ? saathi.identityAsk : saathi.identityAgain),
+          {
+            kind: "identity" as const,
+            at: e.at,
+            text: data.data.words,
+            codeShown: data.data.codeShown,
+            matched: data.data.matched,
+            clip: clip(identityClips.find((c) => c.sha256 === sha)?.id),
+          },
+        ];
+      });
+    transcript.unshift(...identity);
+    // The last question before the end has no answer of its own; only a question it held is kept.
+    for (const q of questions.filter((q) => q.answer_id === undefined))
+      transcript.push(say(saathi.finalQuestion), {
+        kind: "patient",
+        at: q.created_at,
+        inPerson: false,
+        text: q.text,
+        english: undefined,
+        clip: undefined,
+        takenBack: false,
+        assistedBy: undefined,
+      });
+    const stoppedAt = session.recording_stopped_at;
+    if (stoppedAt) {
+      const next = transcript.findIndex(
+        (e) => "at" in e && e.at.localeCompare(stoppedAt) > 0,
+      );
+      transcript.splice(
+        next < 0 ? transcript.length : next,
+        0,
+        { kind: "stopped", at: stoppedAt },
+        say(saathi.stopConfirm),
+      );
+    }
+
     const pointLabel = (partId: string, pointId: string) =>
       procedure.parts
         .find((p) => p.id === partId)
@@ -490,8 +562,8 @@ export function surgeonRoutes(
       return asked.length === mine.length ? asked[mine.indexOf(q)] : undefined;
     };
 
-    const events = sessionEvents(db, session.id);
     const actor = actorFor(c, session);
+    const lastIdentity = identity.findLast((e) => e.kind === "identity");
     const voiceKept = db
       .prepare(
         "SELECT 1 FROM audio WHERE session_id = ? AND kind IN ('patient','recheck') LIMIT 1",
@@ -522,6 +594,15 @@ export function surgeonRoutes(
         pathReason: session.path_reason,
         voiceKept: voiceKept !== undefined,
         recordingStoppedAt: session.recording_stopped_at,
+        assistedBy: session.assisted_by,
+        identity:
+          lastIdentity?.kind === "identity"
+            ? { matched: lastIdentity.matched, at: lastIdentity.at }
+            : undefined,
+        confirm:
+          session.closed_at && !("error" in actor)
+            ? { phone: session.phone, patientToken: session.patient_token }
+            : undefined,
         demo: session.is_demo === 1,
         createdAt: session.created_at,
         startedAt: events.find((e) => e.type === "session.started")?.at,
@@ -593,14 +674,13 @@ export function surgeonRoutes(
     ).map((row) => withoutNulls<SessionRow>(row));
     const sessions: SurgeonSession[] = rows.map((session) => {
       const version = loadVersion(db, session.procedure_version_id);
-      const progress = (version?.content?.parts ?? []).map((part) => {
-        const p = partProgress(db, session.id, part.id);
-        return { tries: p.tries, done: isFinished(part, p.covered, p.tries) };
-      });
+      const parts = version?.content
+        ? partStates(db, session, version.content)
+        : [];
       let status: SurgeonSession["status"] = "in_progress";
       if (session.closed_at) status = "closed";
-      else if (progress.every((p) => p.tries === 0)) status = "not_started";
-      else if (progress.every((p) => p.done)) status = "ready";
+      else if (parts.every((p) => !p.reached)) status = "not_started";
+      else if (parts.every((p) => p.finished)) status = "ready";
       return {
         id: session.id,
         patientName: session.patient_name,
@@ -928,6 +1008,11 @@ export function surgeonRoutes(
     if (part && point) return `${part.title.en}: ${point.label.en}`;
     if (part) return part.title.en;
     if (typeof data.signerName === "string") return data.signerName;
+    if (typeof data.helperName === "string") return data.helperName;
+    if (step.type === "identity.checked")
+      return data.matched === true ? "Code matched" : "Code did not match";
+    if (step.type === "recording.stopped")
+      return data.source === "tap" ? "Tapped Stop recording" : "Asked by voice";
     return undefined;
   }
 

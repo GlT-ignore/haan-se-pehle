@@ -122,7 +122,7 @@ export function codeEntered(db: Database.Database, session: SessionRow): void {
     db.prepare(
       "UPDATE sessions SET otp_fails = 0, otp_locked_until = NULL, otp_verified_at = ? WHERE id = ?",
     ).run(new Date().toISOString(), session.id);
-    appendEvent(db, session.id, "otp.verified", {});
+    if (!session.closed_at) appendEvent(db, session.id, "otp.verified", {});
   })();
 }
 
@@ -227,11 +227,20 @@ export function recapOf(
   procedure: Procedure,
 ): PatientRecap {
   const states = partStates(db, session, procedure);
+  // A point the surgeon went over in person (said back or talked through) is gone over for the patient too.
+  const inPerson = db
+    .prepare(
+      "SELECT part_id, point_id FROM recheck WHERE session_id = ? AND kind != 'ask_again'",
+    )
+    .all(session.id) as { part_id: string; point_id: string }[];
   return {
     id: session.id,
     procedure: procedure.title,
     parts: procedure.parts.map((part, i) => {
-      const covered = states[i]?.covered ?? new Set<string>();
+      const covered = new Set([
+        ...(states[i]?.covered ?? []),
+        ...inPerson.filter((r) => r.part_id === part.id).map((r) => r.point_id),
+      ]);
       return {
         id: part.id,
         title: part.title,

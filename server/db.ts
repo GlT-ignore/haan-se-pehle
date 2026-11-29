@@ -259,6 +259,11 @@ const MIGRATIONS = [
     at TEXT NOT NULL,
     UNIQUE (session_id, signer)
   );`,
+  // A closed demo session holds nothing real, so it expires like any demo; a real closed session is still kept.
+  `DROP TRIGGER sessions_keep_closed;
+  CREATE TRIGGER sessions_keep_closed BEFORE DELETE ON sessions
+    WHEN OLD.closed_at IS NOT NULL AND OLD.is_demo = 0
+    BEGIN SELECT RAISE(ABORT, 'a closed session is kept'); END;`,
 ];
 
 const ID_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -688,18 +693,6 @@ export function saveAudio(
   return { id, sha256 };
 }
 
-export function readAnswerAudio(
-  db: Database.Database,
-  sessionId: string,
-  answerId: number,
-): { mime: string; data: Buffer } | undefined {
-  return db
-    .prepare(
-      "SELECT mime, data FROM audio WHERE answer_id = ? AND session_id = ? AND kind = 'patient'",
-    )
-    .get(answerId, sessionId) as { mime: string; data: Buffer } | undefined;
-}
-
 // Takes back the latest counted answer of its part in this session and drops its questions. Returns the part, or
 // undefined when the answer is not this session's, was already taken back, or a newer answer follows it.
 export function takeBack(
@@ -767,7 +760,7 @@ export function purgeExpired(db: Database.Database): void {
   const now = new Date().toISOString();
   db.transaction(() => {
     db.prepare(
-      "DELETE FROM sessions WHERE expires_at <= ? AND closed_at IS NULL",
+      "DELETE FROM sessions WHERE expires_at <= ? AND (closed_at IS NULL OR is_demo = 1)",
     ).run(now);
     db.prepare("DELETE FROM staff_sessions WHERE expires_at <= ?").run(now);
   })();

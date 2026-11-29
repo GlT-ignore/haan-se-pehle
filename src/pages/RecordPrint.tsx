@@ -5,6 +5,7 @@ import { getVerify } from "../api.ts";
 import { focus, pill } from "../components/styles.ts";
 import {
   clock,
+  firstName,
   sinceStart,
   surgeryDay,
 } from "../components/surgeon/format.tsx";
@@ -62,6 +63,14 @@ export function RecordPrint() {
   const language = s.language;
   const both = (t: { hi: string; te: string; en: string }) =>
     language === "en" ? t.en : `${t[language]} · ${t.en}`;
+  const speaker = firstName(
+    s.consentPath !== "self" && s.guardianName ? s.guardianName : s.patientName,
+  );
+  let voice: string = surgeon.textOnly;
+  if (s.voiceKept)
+    voice = s.recordingStoppedAt
+      ? surgeon.voiceUntil(clock(s.recordingStoppedAt))
+      : surgeon.voiceKept;
 
   return (
     <main className="mx-auto flex max-w-[800px] flex-col gap-6 bg-surface p-6 text-[15px] leading-relaxed text-ink print:max-w-none print:p-0">
@@ -115,7 +124,12 @@ export function RecordPrint() {
         )}
         <p>
           {[
-            s.voiceKept ? surgeon.voiceKept : surgeon.textOnly,
+            voice,
+            !s.voiceKept &&
+              s.recordingStoppedAt &&
+              surgeon.stoppedChip(clock(s.recordingStoppedAt)),
+            s.identity && surgeon.identityChip(s.identity.matched),
+            s.assistedBy && surgeon.assistedStart(s.assistedBy),
             s.startedAt && surgeon.started(clock(s.startedAt)),
             s.closedAt
               ? text.closedState(s.closedBy ?? "", clock(s.closedAt))
@@ -136,7 +150,8 @@ export function RecordPrint() {
                 <li key={point.id}>
                   <span className="font-semibold">{point.label.en}</span>:{" "}
                   {surgeon.status[point.status].en}
-                  {point.tapped && ` (${surgeon.tapped})`}
+                  {point.tapped &&
+                    ` (${point.status === "to_discuss" ? surgeon.tapped : surgeon.tappedEarlier})`}
                   {point.words && (
                     <span lang={language} className="block pl-4">
                       “{point.words.text}”
@@ -191,7 +206,7 @@ export function RecordPrint() {
               {entry.kind === "patient" && (
                 <>
                   <span className="font-semibold">
-                    {s.patientName.split(/\s+/)[0]}{" "}
+                    {speaker}{" "}
                     {entry.inPerson
                       ? clock(entry.at)
                       : sinceStart(entry.at, s.startedAt)}
@@ -200,7 +215,34 @@ export function RecordPrint() {
                   <span lang={language}>{entry.text}</span>
                   {entry.english && ` (“${entry.english}”)`}
                   {entry.takenBack && ` ${surgeon.takenBack}`}
+                  {entry.assistedBy &&
+                    ` (${surgeon.assisted(entry.assistedBy)})`}
                 </>
+              )}
+              {entry.kind === "identity" && (
+                <>
+                  <span className="font-semibold">
+                    {speaker} {sinceStart(entry.at, s.startedAt)}:
+                  </span>{" "}
+                  <span lang={language}>{entry.text}</span>.{" "}
+                  {surgeon.identityLine(entry.codeShown, entry.matched)}
+                </>
+              )}
+              {entry.kind === "tapped" && (
+                <>
+                  <span className="font-semibold">
+                    {speaker} {sinceStart(entry.at, s.startedAt)}:
+                  </span>{" "}
+                  {surgeon.tappedLine(entry.labels.length)}{" "}
+                  {entry.labels.map((label) => label.en).join(", ")}
+                  {entry.assistedBy &&
+                    ` (${surgeon.assisted(entry.assistedBy)})`}
+                </>
+              )}
+              {entry.kind === "stopped" && (
+                <span className="font-semibold">
+                  {surgeon.stoppedLine(sinceStart(entry.at, s.startedAt))}
+                </span>
               )}
               {entry.kind === "discussed" && (
                 <>

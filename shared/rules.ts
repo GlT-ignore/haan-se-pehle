@@ -8,6 +8,7 @@ import {
   isQuestion,
   match,
   mentionsKeyPoint,
+  wholeWordsIn,
 } from "./matcher.ts";
 import type { Part, Point } from "./schema.ts";
 
@@ -219,6 +220,8 @@ const STOP_PHRASES = RECORDING_WORDS.flatMap((word) => [
   ),
 ]).sort((a, b) => b.length - a.length);
 
+const stopPhrasesIn = wholeWordsIn(STOP_PHRASES);
+
 const OTHER_NEGATORS = [
   ...HINDI_NEGATORS,
   ...TELUGU_NEGATORS,
@@ -242,7 +245,8 @@ function denies(text: string): boolean {
 export function asksToStopRecording(text: string): boolean {
   const said = dropTagNa(text);
   if (said.endsWith("?") || isQuestion(said, [])) return false;
-  const phrase = STOP_PHRASES.find((p) => hasWholeWord(said, p));
+  const found = stopPhrasesIn(said);
+  const phrase = STOP_PHRASES.find((p) => found.has(p));
   return phrase !== undefined && !denies(dropWholeWord(said, phrase));
 }
 
