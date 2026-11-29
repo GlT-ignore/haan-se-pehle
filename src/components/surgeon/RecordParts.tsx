@@ -119,14 +119,12 @@ function Quote({
   caption,
   language,
   keyless,
-  machine,
   clips,
 }: {
   words: Words;
   caption: string;
   language: Language;
   keyless: boolean;
-  machine: boolean;
   clips: Clips;
 }) {
   return (
@@ -140,7 +138,7 @@ function Quote({
           english={words.english}
           language={language}
           keyless={keyless}
-          machine={machine}
+          machine={words.machine}
         />
       </div>
       {words.clip && (
@@ -217,7 +215,6 @@ function PointRow({
             caption={caption}
             language={language}
             keyless={record.keyless}
-            machine={record.machineEnglish}
             clips={clips}
           />
         )}
@@ -229,6 +226,11 @@ function PointRow({
         {point.tapped && (
           <p className="text-ink-2">
             {point.status === "to_discuss" ? text.tapped : text.tappedEarlier}
+          </p>
+        )}
+        {point.hint && (
+          <p className="text-sm text-ink-3">
+            {text.aiHint} <span lang={language}>“{point.hint}”</span>
           </p>
         )}
         {point.status === "to_discuss" && actions.canAct && (

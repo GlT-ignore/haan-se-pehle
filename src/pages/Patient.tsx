@@ -323,8 +323,8 @@ function Conversing({
       <RealCheck
         token={token}
         language={language}
-        on={realCheck}
-        onOn={() => setRealCheck(true)}
+        state={realCheck}
+        onState={setRealCheck}
         compact={compact}
       />
     );
@@ -872,6 +872,7 @@ function Conversing({
         setTapping(false);
         unheard.current = 0;
         setLatest(heard);
+        if (heard.realCheck) setRealCheck(heard.realCheck);
         // The tour's mishearing stays on screen until Ramesh takes it back, so Saathi never explains past it.
         if (demo && misheard(heard.transcript))
           setPhase({ kind: "wait", turn: "answer", listening: false });
@@ -895,6 +896,7 @@ function Conversing({
       // Today's Sarvam budget is used up: the same turn is asked again and the browser listens.
       if (err instanceof KeylessError) {
         setMode("keyless");
+        if (realCheck === "on") setRealCheck("used_up");
         play([{ ...saathi.sorry, id: "sorry" }], () => listen(turn, "keyless"));
         return;
       }

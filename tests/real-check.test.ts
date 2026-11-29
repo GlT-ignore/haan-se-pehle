@@ -4,7 +4,15 @@ import { join } from "node:path";
 import type Database from "better-sqlite3";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSession, openDb } from "../server/db.ts";
+import {
+  createSession,
+  DEMO_DAILY_CALLS,
+  DEMO_SESSION_CALLS,
+  openDb,
+  sessionById,
+  spendSarvamCall,
+} from "../server/db.ts";
+import { verifyChain } from "../server/record.ts";
 import { apiRoutes } from "../server/routes.ts";
 
 let dir: string;
@@ -94,14 +102,14 @@ async function answer(token: string) {
 
 describe("the real check on a demo session", () => {
   it("starts off on a demo session, and is not offered on a real one", async () => {
-    expect(await realCheckOf(session())).toBe(false);
+    expect(await realCheckOf(session())).toBe("off");
     expect(await realCheckOf(session(false))).toBeUndefined();
   });
 
   it("turns on for an open demo session, and its answers then go to the model", async () => {
     const token = session();
     expect((await post(`${token}/real-check`)).status).toBe(204);
-    expect(await realCheckOf(token)).toBe(true);
+    expect(await realCheckOf(token)).toBe("on");
     expect(await answer(token)).toBe("sarvam");
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -120,7 +128,7 @@ describe("the real check on a demo session", () => {
     );
     const res = await post(`${closed}/real-check`);
     expect(res.status).toBe(409);
-    expect(await realCheckOf(closed)).toBe(false);
+    expect(await realCheckOf(closed)).toBe("off");
   });
 
   it("answers 404 for an unknown link", async () => {
@@ -133,7 +141,7 @@ describe("the real check on a demo session", () => {
     const res = await post(`${token}/real-check`);
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ keyless: true });
-    expect(await realCheckOf(token)).toBe(false);
+    expect(await realCheckOf(token)).toBe("unavailable");
   });
 
   it("answers 503 keyless once today's calls are used up", async () => {
@@ -162,5 +170,109 @@ describe("the real check on a demo session", () => {
       .get() as { check_kind: string };
     expect(last.check_kind).toBe("keyword");
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("records from which answer the real check ran, once, and the chain still verifies", async () => {
+    const token = session();
+    expect(await answer(token)).toBe("keyword");
+    await post(`${token}/real-check`);
+    await post(`${token}/real-check`);
+    const id = idOf(token);
+    const turnedOn = db
+      .prepare(
+        "SELECT payload FROM events WHERE session_id = ? AND type = 'real_check.on'",
+      )
+      .all(id) as { payload: string }[];
+    expect(turnedOn.map((e) => JSON.parse(e.payload))).toEqual([
+      { answersBefore: 1 },
+    ]);
+    expect(verifyChain(db, id).steps.some((s) => s.changed)).toBe(false);
+  });
+});
+
+function idOf(token: string): string {
+  const row = db
+    .prepare("SELECT id FROM sessions WHERE patient_token = ?")
+    .get(token) as { id: string };
+  return row.id;
+}
+
+function usedToday(): { sarvam_calls: number; demo_calls: number } {
+  return db.prepare("SELECT sarvam_calls, demo_calls FROM usage").get() as {
+    sarvam_calls: number;
+    demo_calls: number;
+  };
+}
+
+describe("the demo limits", () => {
+  async function turnedOn(): Promise<string> {
+    const token = session();
+    expect((await post(`${token}/real-check`)).status).toBe(204);
+    await post(`${token}/consent`, { recordOk: false });
+    return token;
+  }
+
+  function say(token: string, text = "khoon beh sakta hai") {
+    return post(`${token}/answers/risks`, { text, source: "typed" });
+  }
+
+  it("gives one demo session at most its own share, then says the limit is used up", async () => {
+    const token = await turnedOn();
+    db.prepare("UPDATE sessions SET real_check_calls = ? WHERE id = ?").run(
+      DEMO_SESSION_CALLS - 1,
+      idOf(token),
+    );
+    // The check takes the last call, so the translate in parallel finds none and the English line is left out.
+    const last = await (await say(token)).json();
+    expect(last.realCheck).toBe("used_up");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const after = await (await say(token, "infection ho sakta hai")).json();
+    expect(after.covered).toEqual(["bleeding", "infection"]);
+    expect(after.realCheck).toBe("used_up");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sessionById(db, idOf(token))?.real_check_calls).toBe(
+      DEMO_SESSION_CALLS,
+    );
+    expect(await realCheckOf(token)).toBe("used_up");
+  });
+
+  it("stops every demo at the demo share of the day, and leaves real sessions their calls", async () => {
+    const token = await turnedOn();
+    db.prepare("UPDATE usage SET sarvam_calls = ?, demo_calls = ?").run(
+      DEMO_DAILY_CALLS,
+      DEMO_DAILY_CALLS,
+    );
+    expect((await (await say(token)).json()).realCheck).toBe("used_up");
+    expect(fetchMock).not.toHaveBeenCalled();
+    const later = session();
+    expect((await post(`${later}/real-check`)).status).toBe(503);
+    expect(await realCheckOf(later)).toBe("unavailable");
+    expect(await answer(session(false))).toBe("sarvam");
+    expect(usedToday()).toEqual({
+      sarvam_calls: DEMO_DAILY_CALLS + 2,
+      demo_calls: DEMO_DAILY_CALLS,
+    });
+  });
+
+  it("never spends past a demo limit, however many calls come at once", async () => {
+    const token = await turnedOn();
+    const row = sessionById(db, idOf(token));
+    if (!row) throw new Error("no session");
+    const spent = await Promise.all(
+      Array.from({ length: DEMO_SESSION_CALLS + 10 }, async () =>
+        spendSarvamCall(db, 1000, row),
+      ),
+    );
+    expect(spent.filter(Boolean)).toHaveLength(DEMO_SESSION_CALLS);
+    expect(usedToday()).toEqual({
+      sarvam_calls: DEMO_SESSION_CALLS,
+      demo_calls: DEMO_SESSION_CALLS,
+    });
+  });
+
+  it("spends nothing for a demo session that never turned the real check on", () => {
+    const row = sessionById(db, idOf(session()));
+    if (!row) throw new Error("no session");
+    expect(spendSarvamCall(db, 1000, row)).toBe(false);
   });
 });

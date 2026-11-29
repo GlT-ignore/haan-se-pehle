@@ -69,9 +69,11 @@ export function RecordPrint() {
   const speaker = firstName(
     s.consentPath !== "self" && s.guardianName ? s.guardianName : s.patientName,
   );
-  const machine = record.machineEnglish && (
-    <span className="block text-sm text-ink-3">{surgeon.machineEnglish}</span>
-  );
+  const machine = (line: { english?: string; machine: boolean }) =>
+    line.english &&
+    line.machine && (
+      <span className="block text-sm text-ink-3">{surgeon.machineEnglish}</span>
+    );
   let voice: string = surgeon.textOnly;
   if (s.voiceKept)
     voice = s.recordingStoppedAt
@@ -169,7 +171,7 @@ export function RecordPrint() {
                           “{point.words.english}”
                         </span>
                       )}
-                      {point.words.english && machine}
+                      {machine(point.words)}
                     </span>
                   )}
                   {point.note && (
@@ -179,6 +181,12 @@ export function RecordPrint() {
                         point.note.by,
                         s.patientName,
                       )}
+                    </span>
+                  )}
+                  {point.hint && (
+                    <span className="block pl-4 text-sm text-ink-3">
+                      {surgeon.aiHint}{" "}
+                      <span lang={language}>“{point.hint}”</span>
                     </span>
                   )}
                 </li>
@@ -198,7 +206,7 @@ export function RecordPrint() {
             {q.answeredAt
               ? surgeon.answeredBy(q.answeredBy ?? "", clock(q.answeredAt))
               : surgeon.notAnswered(sinceStart(q.at, s.startedAt))}
-            {q.english && machine}
+            {machine(q)}
           </p>
         ))}
       </section>
@@ -228,7 +236,7 @@ export function RecordPrint() {
                   {entry.takenBack && ` ${surgeon.takenBack}`}
                   {entry.assistedBy &&
                     ` (${surgeon.assisted(entry.assistedBy)})`}
-                  {entry.english && machine}
+                  {machine(entry)}
                 </>
               )}
               {entry.kind === "identity" && (

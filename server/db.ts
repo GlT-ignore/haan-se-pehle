@@ -267,6 +267,9 @@ const MIGRATIONS = [
     BEGIN SELECT RAISE(ABORT, 'a closed session is kept'); END;`,
   // "Use the real check" on a demo session: its answers may then spend Sarvam calls like a real session's.
   `ALTER TABLE sessions ADD COLUMN real_check INTEGER NOT NULL DEFAULT 0;`,
+  // The paid calls of the demo limits: per demo session in all, and for every demo together per day.
+  `ALTER TABLE sessions ADD COLUMN real_check_calls INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE usage ADD COLUMN demo_calls INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 const ID_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -325,6 +328,7 @@ export type SessionRow = {
   speech_calls: number;
   is_demo: number;
   real_check: number;
+  real_check_calls: number;
   closed_at: string | undefined;
   closed_by: number | undefined;
   created_at: string;
@@ -569,23 +573,58 @@ export function countSpeechCall(
   );
 }
 
-// The day's paid Sarvam calls across every session, so a busy day cannot use up the credit.
-export function spendSarvamCall(db: Database.Database, cap: number): boolean {
+// Anyone can open a demo, so its real check gets a small share: 20 calls per session in all, about one spoken
+// conversation, and 100 a day for every demo together, so the rest of SARVAM_DAILY_CALLS stays for real patients.
+export const DEMO_SESSION_CALLS = 20;
+export const DEMO_DAILY_CALLS = 100;
+
+// A demo session spends only after "Use the real check", so anyone can run it as often as they like for free.
+export const spendsPaidCalls = (session: SessionRow) =>
+  session.is_demo === 0 || session.real_check === 1;
+
+// The day's paid Sarvam calls across every session, so a busy day cannot use up the credit; a demo session also
+// stays inside the demo limits.
+export function sarvamCallsLeft(
+  db: Database.Database,
+  cap: number,
+  session?: SessionRow,
+): boolean {
+  const today = db
+    .prepare("SELECT sarvam_calls, demo_calls FROM usage WHERE day = ?")
+    .get(usageDay(new Date())) as
+    { sarvam_calls: number; demo_calls: number } | undefined;
+  if ((today?.sarvam_calls ?? 0) >= cap) return false;
+  if (session?.is_demo !== 1) return true;
+  const own = db
+    .prepare("SELECT real_check_calls FROM sessions WHERE id = ?")
+    .get(session.id) as { real_check_calls: number } | undefined;
   return (
-    db
-      .prepare(
-        `INSERT INTO usage (day, sarvam_calls) VALUES (?, 1)
-         ON CONFLICT (day) DO UPDATE SET sarvam_calls = sarvam_calls + 1 WHERE sarvam_calls < ?`,
-      )
-      .run(usageDay(new Date()), cap).changes === 1
+    (today?.demo_calls ?? 0) < DEMO_DAILY_CALLS &&
+    (own?.real_check_calls ?? 0) < DEMO_SESSION_CALLS
   );
 }
 
-export function sarvamCallsLeft(db: Database.Database, cap: number): boolean {
-  const row = db
-    .prepare("SELECT sarvam_calls FROM usage WHERE day = ?")
-    .get(usageDay(new Date())) as { sarvam_calls: number } | undefined;
-  return (row?.sarvam_calls ?? 0) < cap;
+// Immediate takes the write lock before the counts are read, so calls at the same moment can never both take the last
+// one (sqlite.org/lang_transaction.html).
+export function spendSarvamCall(
+  db: Database.Database,
+  cap: number,
+  session: SessionRow,
+): boolean {
+  return db
+    .transaction(() => {
+      if (!spendsPaidCalls(session) || !sarvamCallsLeft(db, cap, session))
+        return false;
+      db.prepare(
+        `INSERT INTO usage (day, sarvam_calls, demo_calls) VALUES (?, 1, ?)
+         ON CONFLICT (day) DO UPDATE SET sarvam_calls = sarvam_calls + 1, demo_calls = demo_calls + excluded.demo_calls`,
+      ).run(usageDay(new Date()), session.is_demo);
+      db.prepare(
+        "UPDATE sessions SET real_check_calls = real_check_calls + 1 WHERE id = ? AND is_demo = 1",
+      ).run(session.id);
+      return true;
+    })
+    .immediate();
 }
 
 export function takenBackAnswers(

@@ -1,40 +1,52 @@
-import { useState } from "react";
-import type { Language } from "../../shared/schema.ts";
+import { useEffect, useRef, useState } from "react";
+import type { Language, RealCheckState } from "../../shared/schema.ts";
 import { KeylessError, turnOnRealCheck } from "../api.ts";
 import { copy, pair, type Tri } from "../copy.ts";
 import { focus } from "./styles.ts";
 
 const text = copy.patient.realCheck;
 
-type Status = "idle" | "busy" | "unavailable" | "error";
+type Status = "idle" | "busy" | "error";
 
 // "Try it as a patient" starts on the free keyword check, so a judge sees why and can switch to Sarvam's model.
-// The start screen gets the full note; the answer area gets one compact line that sits below the dock.
+// The start screen gets the full note; the answer area gets one compact line that sits below the dock. The state
+// lives in the page, so a result on the start screen still shows on the part screens.
 export function RealCheck({
   token,
   language,
-  on,
-  onOn,
+  state,
+  onState,
   compact = false,
 }: {
   token: string;
   language: Language;
-  on: boolean;
-  onOn: () => void;
+  state: RealCheckState;
+  onState: (state: RealCheckState) => void;
   compact?: boolean;
 }) {
   const [status, setStatus] = useState<Status>("idle");
   const [why, setWhy] = useState(false);
+  // The button is gone after a tap, so focus moves to the line that says what happened.
+  const said = useRef<HTMLDivElement>(null);
+  const [tapped, setTapped] = useState(0);
+  useEffect(() => {
+    if (tapped > 0) said.current?.focus();
+  }, [tapped]);
 
   const turnOn = async () => {
     setStatus("busy");
     try {
       await turnOnRealCheck(token);
-      onOn();
+      onState("on");
+      setStatus("idle");
     } catch (err) {
       console.error("Could not turn on the real check", err);
-      setStatus(err instanceof KeylessError ? "unavailable" : "error");
+      if (err instanceof KeylessError) {
+        onState("unavailable");
+        setStatus("idle");
+      } else setStatus("error");
     }
+    setTapped((n) => n + 1);
   };
 
   const line = (words: Tri, strong = false) =>
@@ -51,15 +63,21 @@ export function RealCheck({
       </div>
     );
 
+  const statusLine = (words: Tri, role = "status") => (
+    <div ref={said} tabIndex={-1} role={role} className={focus}>
+      {line(words, true)}
+    </div>
+  );
+
   const link = `inline-flex min-h-11 cursor-pointer items-center text-left font-semibold underline underline-offset-4 disabled:cursor-default ${focus}`;
 
   return (
     <section
       className={`flex flex-col gap-1 text-ink-2 ${compact ? "text-base" : "rounded-2xl border border-hairline bg-surface p-4 text-lg"}`}
     >
-      {on ? (
-        line(text.on, true)
-      ) : (
+      {state === "on" && statusLine(text.on)}
+      {state === "used_up" && statusLine(text.usedUp)}
+      {(state === "off" || state === "unavailable") && (
         <>
           {line(text.basic)}
           <div className="flex flex-wrap gap-x-6">
@@ -71,7 +89,7 @@ export function RealCheck({
             >
               {pair(text.why, language)}
             </button>
-            {status !== "unavailable" && (
+            {state === "off" && (
               <button
                 type="button"
                 disabled={status === "busy"}
@@ -83,12 +101,8 @@ export function RealCheck({
             )}
           </div>
           {why && line(text.whyText)}
-          {status === "unavailable" && line(text.unavailable, true)}
-          {status === "error" && (
-            <p role="alert" className="font-semibold">
-              {pair(text.error, language)}
-            </p>
-          )}
+          {state === "unavailable" && statusLine(text.unavailable)}
+          {status === "error" && statusLine(text.error, "alert")}
         </>
       )}
     </section>

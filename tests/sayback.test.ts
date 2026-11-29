@@ -389,10 +389,10 @@ describe("with a Sarvam key", () => {
   const fetchMock = vi.fn<typeof fetch>();
 
   beforeEach(() => {
-    transcript = "khoon beh sakta hai, ghaav pak sakta hai";
+    transcript = "khoon beh sakta hai. Bada. Chira lag sakta hai";
     sttStatus = 200;
     modelQuestions = [];
-    modelCovered = [{ id: "infection", quote: "ghaav pak sakta hai" }];
+    modelCovered = [{ id: "open_cut", quote: "bada chira" }];
     translateStatus = 200;
     vi.stubEnv("SARVAM_API_KEY", "test-key-not-real");
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -405,7 +405,8 @@ describe("with a Sarvam key", () => {
         return json({ transcript, language_code: "hi-IN" }, sttStatus);
       if (path === "/translate")
         return json({ translated_text: " Blood can flow. " }, translateStatus);
-      // The keyword check finds bleeding in this transcript, so infection proves the model's quote was used.
+      // The keyword check finds bleeding but not "bada chira" across the sentence end, so open_cut proves the quote
+      // was used.
       return json({
         choices: [
           {
@@ -445,8 +446,8 @@ describe("with a Sarvam key", () => {
     expect(heard).toMatchObject({
       heard: true,
       id: 1,
-      transcript: "khoon beh sakta hai, ghaav pak sakta hai",
-      covered: ["bleeding", "infection"],
+      transcript: "khoon beh sakta hai. Bada. Chira lag sakta hai",
+      covered: ["bleeding", "open_cut"],
     });
     expect(called("/text-to-speech")).toHaveLength(0);
     expect(console.error).not.toHaveBeenCalled();
@@ -484,7 +485,7 @@ describe("with a Sarvam key", () => {
       .all() as { sha256: string }[];
     expect(rows).toHaveLength(kept);
     expect(db.prepare("SELECT transcript FROM answers").all()).toEqual([
-      { transcript: "khoon beh sakta hai, ghaav pak sakta hai" },
+      { transcript: "khoon beh sakta hai. Bada. Chira lag sakta hai" },
     ]);
     // The record holds the clip's hash, so Verify can tell when a kept clip changes.
     const saved = db
@@ -523,29 +524,34 @@ describe("with a Sarvam key", () => {
   });
 
   it.each([
-    ["a point with no quote", "ghaav pak sakta hai", [["infection", ""]], []],
+    [
+      "a point with no quote",
+      "Bada. Chira lag sakta hai",
+      [["open_cut", ""]],
+      [],
+    ],
     [
       "a quote the patient never said",
-      "ghaav pak sakta hai",
-      [["infection", "the cut can get infected"]],
+      "Bada. Chira lag sakta hai",
+      [["open_cut", "bada chira lagega"]],
       [],
     ],
     [
       "a quote inside a question",
-      "ghaav pak sakta hai kya?",
-      [["infection", "ghaav pak sakta hai"]],
+      "Bada. Chira lag sakta hai kya?",
+      [["open_cut", "bada chira lag sakta hai"]],
       [],
     ],
     [
       "a quote in a denied answer",
-      "ghaav pak sakta hai, mujhe nahi lagta",
-      [["infection", "ghaav pak sakta hai"]],
+      "Bada. Chira lag sakta hai, mujhe nahi lagta",
+      [["open_cut", "bada chira lag sakta hai"]],
       [],
     ],
     [
       "a quote that is only part of a word",
-      "ghaav pak sakta hai",
-      [["infection", "ak sak"]],
+      "Bada. Chira lag sakta hai",
+      [["open_cut", "ada chira"]],
       [],
     ],
     [
@@ -562,10 +568,10 @@ describe("with a Sarvam key", () => {
     ],
     [
       "one quote given for two points",
-      "ghaav pak sakta hai",
+      "Bada. Chira lag sakta hai",
       [
-        ["infection", "ghaav pak sakta hai"],
-        ["bile_leak", "ghaav pak sakta hai"],
+        ["open_cut", "bada chira"],
+        ["bile_leak", "bada chira"],
       ],
       [],
     ],
@@ -603,11 +609,11 @@ describe("with a Sarvam key", () => {
   });
 
   it("keeps a point the keyword check finds when the model misses it", async () => {
-    transcript = "khoon beh sakta hai aur ghaav pak sakta hai";
-    modelCovered = [{ id: "infection", quote: "Ghaav Pak Sakta Hai." }];
+    transcript = "khoon beh sakta hai aur bada. Chira lag sakta hai";
+    modelCovered = [{ id: "open_cut", quote: "Bada. Chira." }];
     const token = await session("hi", false);
     const heard = await (await sendAudio(token)).json();
-    expect(heard.covered).toEqual(["bleeding", "infection"]);
+    expect(heard.covered).toEqual(["bleeding", "open_cut"]);
   });
 
   function savedEnglish(): unknown {
@@ -623,7 +629,7 @@ describe("with a Sarvam key", () => {
     expect(savedEnglish()).toBe("Blood can flow.");
     const [, init] = called("/translate")[0];
     expect(JSON.parse(String(init?.body))).toMatchObject({
-      input: "khoon beh sakta hai, ghaav pak sakta hai",
+      input: "khoon beh sakta hai. Bada. Chira lag sakta hai",
       source_language_code: "hi-IN",
       target_language_code: "en-IN",
       model: "sarvam-translate:v1",
@@ -631,13 +637,24 @@ describe("with a Sarvam key", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
-  it("keeps an English answer as its own English line, with no translate call", async () => {
+  it("stores no English line for an English answer, with no translate call", async () => {
     const token = await session("en", "unanswered");
     await post(`${token}/start`, { language: "en", voice: "ishita" });
     await post(`${token}/consent`, { recordOk: false });
     await sendAudio(token);
-    expect(savedEnglish()).toBe("khoon beh sakta hai, ghaav pak sakta hai");
+    expect(savedEnglish()).toBeUndefined();
     expect(called("/translate")).toHaveLength(0);
+  });
+
+  it("marks the saved English line as the translate model's", async () => {
+    await sendAudio(await session("hi", false));
+    const saved = db
+      .prepare("SELECT payload FROM events WHERE type = 'answer.saved'")
+      .get() as { payload: string };
+    expect(JSON.parse(saved.payload)).toMatchObject({
+      english: "Blood can flow.",
+      machineEnglish: true,
+    });
   });
 
   it("stores no English line when the translate call fails", async () => {
@@ -651,17 +668,20 @@ describe("with a Sarvam key", () => {
     app = mount(2);
     const token = await session("hi", false);
     const heard = await (await sendAudio(token)).json();
-    expect(heard.covered).toEqual(["bleeding", "infection"]);
+    expect(heard.covered).toEqual(["bleeding", "open_cut"]);
     expect(savedEnglish()).toBeUndefined();
     expect(called("/translate")).toHaveLength(0);
   });
 
-  it("translates no answer longer than one translate call takes", async () => {
-    transcript = `khoon beh sakta hai ${"bahut ".repeat(200)}`;
-    const token = await session("hi", false);
-    await sendAudio(token);
-    expect(savedEnglish()).toBeUndefined();
-    expect(called("/translate")).toHaveLength(0);
+  // sarvam-translate:v1 takes 2,000 characters; mayura:v1 only 1,000.
+  it.each([
+    [1500, "Blood can flow."],
+    [2001, undefined],
+  ])("translates an answer of %i characters: %s", async (length, english) => {
+    transcript = "khoon beh sakta hai ".padEnd(length, "bahut ");
+    await sendAudio(await session("hi", false));
+    expect(savedEnglish()).toBe(english);
+    expect(called("/translate")).toHaveLength(english ? 1 : 0);
   });
 
   async function config() {
@@ -681,9 +701,9 @@ describe("with a Sarvam key", () => {
     const refused = await sendAudio(token);
     expect(refused.status).toBe(503);
     expect(await refused.json()).toMatchObject({ keyless: true });
-    // The model's infection from the spoken answer stays; bleeding comes from the keyword check alone.
+    // The model's open_cut from the spoken answer stays; bleeding comes from the keyword check alone.
     const typed = await sayBack(token, "bleeding ho sakta hai");
-    expect(typed.covered).toEqual(["bleeding", "infection"]);
+    expect(typed.covered).toEqual(["bleeding", "open_cut"]);
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 

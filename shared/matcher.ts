@@ -518,10 +518,16 @@ export function mentionsKeyPoint(points: Point[], text: string): boolean {
   );
 }
 
-function statesPoint(point: Point, sentence: string): boolean {
-  let text = normalize(sentence);
+// Blanked in place, so a quote's span in the blanked text still lines up with the words around it.
+function blankExcluded(point: Point, text: string): string {
+  let out = text;
   for (const phrase of point.exclude)
-    text = text.replace(cuePattern(phrase, "gu"), " ");
+    out = out.replace(cuePattern(phrase, "gu"), (m) => " ".repeat(m.length));
+  return out;
+}
+
+function statesPoint(point: Point, sentence: string): boolean {
+  const text = blankExcluded(point, normalize(sentence));
   return point.words.some((w) => cuePattern(w).test(text));
 }
 
@@ -564,16 +570,23 @@ function bare(text: string): string {
     .trim();
 }
 
+export type QuoteHint = { pointId: string; quote: string };
+
 // The model can name a point the patient never said, so a point counts only when its quote is the patient's own
 // whole words in a statement: not in a question (or the topic just before one), and not in an answer with a negator.
-// Live, the model also gave "एक हफ्ते में काम पर लौट सकता हूँ" (back to work) as the quote for pain, so a quote that
-// holds only another point's cue words, or that it gives for another point too, is not this point's.
+// Live, the model gave "मुझे बेहोश करेंगे" (put to sleep) for warning signs and "एक हफ्ते में काम पर लौट सकता हूँ" (back
+// to work) for pain, so a quote counts only with a cue word of its own point, and not when given for another point too.
+// A quote of two words or more that passes all but the cue word is a hint for the surgeon, unless it states a point
+// here or in another part; one word ("मुझे", "hai") says nothing on its own.
 export function confirmQuoted(
   points: Point[],
   text: string,
-  covered: { id: string; quote: string }[],
-): string[] {
-  if (NEGATOR.test(normalize(text))) return [];
+  claims: { id: string; quote: string }[],
+  elsewhere: Point[] = [],
+): { covered: string[]; hints: QuoteHint[] } {
+  const covered: string[] = [];
+  const hints: QuoteHint[] = [];
+  if (NEGATOR.test(normalize(text))) return { covered, hints };
   // Statements next to each other are joined, so a quote across a sentence end still counts.
   const runs: string[] = [];
   let run: string[] = [];
@@ -587,19 +600,38 @@ export function confirmQuoted(
       run = [];
     }
   }
-  return covered.flatMap(({ id, quote }) => {
+  for (const { id, quote } of claims) {
     const said = bare(quote);
     const point = points.find((p) => p.id === id);
-    if (!point || !/\p{L}/u.test(said)) return [];
-    const others = points.filter((p) => p.id !== id);
     if (
-      covered.some((c) => c.id !== id && bare(c.quote) === said) ||
-      (!statesPoint(point, said) && others.some((p) => statesPoint(p, said)))
+      !point ||
+      !/\p{L}/u.test(said) ||
+      claims.some((c) => c.id !== id && bare(c.quote) === said)
     )
-      return [];
-    const whole = new RegExp(`(?<!${EDGE})${escape(said)}(?!${EDGE})`, "u");
-    return runs.some((r) => whole.test(r)) ? [id] : [];
-  });
+      continue;
+    // The cue word is read in the answer, not in the quote alone: "blood" quoted out of "blood test" is no cue.
+    const whole = new RegExp(`(?<!${EDGE})${escape(said)}(?!${EDGE})`, "gu");
+    const spans = runs.flatMap((r) => {
+      const open = blankExcluded(point, r);
+      return [...r.matchAll(whole)].map((m) =>
+        open.slice(m.index, m.index + m[0].length),
+      );
+    });
+    if (spans.some((span) => statesPoint(point, span))) covered.push(id);
+    else if (
+      spans.length > 0 &&
+      said.split(" ").length >= 2 &&
+      !hints.some((h) => h.pointId === id) &&
+      ![...points, ...elsewhere].some(
+        (p) => p.id !== id && statesPoint(p, said),
+      )
+    )
+      hints.push({ pointId: id, quote: quote.trim() });
+  }
+  return {
+    covered,
+    hints: hints.filter((h) => !covered.includes(h.pointId)),
+  };
 }
 
 function readSentences(points: Point[], text: string) {

@@ -130,6 +130,14 @@ const OutcomeQuestion = z.object({
   topic: z.string().min(1).optional(),
 });
 
+// A demo session's real check: "unavailable" while off with no calls to give, "used_up" once on and out of calls.
+export const RealCheckStateSchema = z.enum([
+  "off",
+  "on",
+  "used_up",
+  "unavailable",
+]);
+
 // A heard answer counts at once; covered and missed are for the whole part so far.
 export const HeardSchema = z.discriminatedUnion("heard", [
   z.object({ heard: z.literal(false), stopped: z.literal(true).optional() }),
@@ -142,6 +150,7 @@ export const HeardSchema = z.discriminatedUnion("heard", [
     missed: z.array(z.string()),
     questions: z.array(OutcomeQuestion),
     done: z.boolean(),
+    realCheck: RealCheckStateSchema.optional(),
   }),
 ]);
 
@@ -175,8 +184,8 @@ export const PatientViewSchema = z.object({
     closedAt: z.string().optional(),
     // Demo sessions only: they hold nothing real, so "Try it as a patient" can open what the surgeon sees.
     demoSummaryToken: z.string().optional(),
-    // Demo sessions only: true once "Use the real check" turned on the model check.
-    realCheck: z.boolean().optional(),
+    // Demo sessions only.
+    realCheck: RealCheckStateSchema.optional(),
   }),
   procedure: ProcedureSchema,
   // The languages this operation is live in, the only ones the start screen offers.
@@ -317,13 +326,18 @@ function deskFieldMessage(field: DeskField): string {
     : DESK_FIELD_MESSAGES[field];
 }
 
-// The first message for each field the body gets wrong, in form order.
+const isDeskField = (key: PropertyKey | undefined): key is DeskField =>
+  key === "consentPath" || Object.hasOwn(DESK_FIELD_MESSAGES, key ?? "");
+
+// The first message for each field the body gets wrong, in form order. A body that is not an object fails at the
+// root, with no field to name.
 export function deskProblems(
   error: z.ZodError,
 ): Partial<Record<DeskField, string>> {
   const problems: Partial<Record<DeskField, string>> = {};
   for (const issue of error.issues) {
-    const field = issue.path[0] as DeskField;
+    const field = issue.path[0];
+    if (!isDeskField(field)) continue;
     problems[field] ??=
       field === "consentPath" && issue.code === "custom"
         ? issue.message
@@ -435,7 +449,8 @@ export const PatientRecapSchema = z.object({
 });
 
 // The surgeon's record of one conversation. Covered comes only from the patient's own words: to Saathi, or said back
-// in person after the surgeon's talk. "discussed" is the surgeon's note and never counts as Covered.
+// in person after the surgeon's talk. "discussed" is the surgeon's note and never counts as Covered. machine marks an
+// English line from the translate model, never one from Ramesh's written script.
 const RecordPointSchema = z.object({
   id: z.string().min(1),
   label: Text,
@@ -445,6 +460,7 @@ const RecordPointSchema = z.object({
     .object({
       text: z.string(),
       english: z.string().optional(),
+      machine: z.boolean(),
       at: z.string(),
       clip: z.string().optional(),
       inPerson: z.boolean(),
@@ -452,6 +468,8 @@ const RecordPointSchema = z.object({
     })
     .optional(),
   note: z.object({ at: z.string(), by: z.string() }).optional(),
+  // An open point only: the model's quote of the patient's words that holds no cue word of the point.
+  hint: z.string().optional(),
 });
 
 const TranscriptEntrySchema = z.discriminatedUnion("kind", [
@@ -466,6 +484,7 @@ const TranscriptEntrySchema = z.discriminatedUnion("kind", [
     inPerson: z.boolean(),
     text: z.string(),
     english: z.string().optional(),
+    machine: z.boolean(),
     clip: z.string().optional(),
     takenBack: z.boolean(),
     assistedBy: z.string().optional(),
@@ -505,8 +524,6 @@ export const RecordViewSchema = z.object({
   // Who saves a re-check or signs as the surgeon: the signed-in surgeon, or the seeded one on a demo session.
   actor: z.string().optional(),
   keyless: z.boolean(),
-  // False only while every English line is from Ramesh's written script (a demo without the real check).
-  machineEnglish: z.boolean(),
   session: z.object({
     id: z.string().min(1),
     patientName: z.string().min(1),
@@ -552,6 +569,7 @@ export const RecordViewSchema = z.object({
       partId: z.string(),
       text: z.string(),
       english: z.string().optional(),
+      machine: z.boolean(),
       at: z.string(),
       answeredAt: z.string().optional(),
       answeredBy: z.string().optional(),
@@ -764,6 +782,7 @@ export type Voice = z.infer<typeof VoiceSchema>;
 export type Mode = z.infer<typeof ModeSchema>;
 export type Config = z.infer<typeof ConfigSchema>;
 export type Heard = z.infer<typeof HeardSchema>;
+export type RealCheckState = z.infer<typeof RealCheckStateSchema>;
 export type Undone = z.infer<typeof UndoneSchema>;
 export type ConsentHeard = z.infer<typeof ConsentHeardSchema>;
 export type Demo = z.infer<typeof DemoSchema>;
