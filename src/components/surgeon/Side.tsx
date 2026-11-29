@@ -83,6 +83,7 @@ export function QuestionsCard({
                   type="button"
                   disabled={saving !== undefined}
                   onClick={() => void answered(q.id)}
+                  data-tour="answered"
                   className={`${pill.secondary} self-start py-2.5 text-lg`}
                 >
                   <Icon name="user" />

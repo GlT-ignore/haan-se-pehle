@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import type Database from "better-sqlite3";
+import { z } from "zod";
 import {
   ProcedureSchema,
   type Language,
@@ -478,6 +479,17 @@ export function seedExample(db: Database.Database): void {
         ),
       ),
     );
+    // The main risks come with a back-translation written for the example, so the review shows a checked line.
+    const checked = z
+      .record(z.string(), z.record(z.string(), z.string()))
+      .parse(
+        JSON.parse(
+          readFileSync(
+            new URL("../content/hernia-check.json", import.meta.url),
+            "utf8",
+          ),
+        ),
+      );
     const procedureId = createProcedure(db, EXAMPLE_NAME);
     for (const language of SEED_LANGUAGES) {
       const content = structuredClone(base);
@@ -497,14 +509,17 @@ export function seedExample(db: Database.Database): void {
       insertLines(
         db,
         versionId,
-        slots.map((slot) => ({
-          key: slot.key,
-          masterText: slot.text.en,
-          text: slot.text[language],
-          backText: undefined,
-          check: "to_check",
-          note: EXAMPLE_NOTE,
-        })),
+        slots.map((slot) => {
+          const back = checked[language]?.[slot.key];
+          return {
+            key: slot.key,
+            masterText: slot.text.en,
+            text: slot.text[language],
+            backText: back,
+            check: back ? "match" : "to_check",
+            note: EXAMPLE_NOTE,
+          };
+        }),
       );
     }
   })();

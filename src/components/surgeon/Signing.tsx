@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Link } from "react-router";
 import type { Language, RecordView } from "../../../shared/schema.ts";
 import { closeConversation, RefusedError } from "../../api.ts";
@@ -15,23 +15,78 @@ const text = copy.surgeon;
 const WIDTH = 600;
 const HEIGHT = 200;
 
+export type Stroke = [number, number][];
+
+const POINTS_PER_FRAME = 3;
+
+function startPen(pen: CanvasRenderingContext2D) {
+  pen.lineWidth = 3;
+  pen.lineCap = "round";
+  pen.lineJoin = "round";
+  pen.strokeStyle = "#1b1a18";
+}
+
 // Pointer events cover mouse, touch and pen alike (developer.mozilla.org/en-US/docs/Web/API/Pointer_events).
+// The demo tour gives autograph: strokes in pad units that are drawn in front of the viewer, as a hand would.
 export function SignaturePad({
   name,
   language,
   disabled,
   waiting,
+  autograph,
   onChange,
 }: {
   name: string;
   language: Language;
   disabled: boolean;
   waiting: string | undefined;
+  autograph?: Stroke[];
   onChange: (image: string | undefined) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
   const [signedAt, setSignedAt] = useState<string | undefined>();
+  const changed = useRef(onChange);
+
+  useEffect(() => {
+    changed.current = onChange;
+  });
+
+  useEffect(() => {
+    const pen = canvas.current?.getContext("2d");
+    if (!autograph || !pen || !canvas.current) return;
+    const element = canvas.current;
+    startPen(pen);
+    let stroke = 0;
+    let at = 0;
+    let frame = 0;
+    const draw = () => {
+      for (let n = 0; n < POINTS_PER_FRAME; n += 1) {
+        const line = autograph[stroke];
+        if (!line) {
+          setSignedAt(new Date().toISOString());
+          changed.current(element.toDataURL("image/png"));
+          return;
+        }
+        const [x, y] = line[at] ?? [0, 0];
+        if (at === 0) {
+          pen.beginPath();
+          pen.moveTo(x, y);
+        } else {
+          pen.lineTo(x, y);
+          pen.stroke();
+        }
+        at += 1;
+        if (at >= line.length) {
+          stroke += 1;
+          at = 0;
+        }
+      }
+      frame = requestAnimationFrame(draw);
+    };
+    frame = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frame);
+  }, [autograph]);
 
   const point = (event: PointerEvent<HTMLCanvasElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
@@ -47,10 +102,7 @@ export function SignaturePad({
     event.currentTarget.setPointerCapture(event.pointerId);
     drawing.current = true;
     const { x, y } = point(event);
-    pen.lineWidth = 3;
-    pen.lineCap = "round";
-    pen.lineJoin = "round";
-    pen.strokeStyle = "#1b1a18";
+    startPen(pen);
     pen.beginPath();
     pen.moveTo(x, y);
     pen.lineTo(x + 0.1, y);
@@ -151,11 +203,13 @@ export function CloseCard({
   record,
   token,
   surgeonName,
+  autographs,
   onClosed,
 }: {
   record: RecordView;
   token: string;
   surgeonName: string;
+  autographs?: { patient?: Stroke[]; surgeon?: Stroke[] };
   onClosed: () => void;
 }) {
   const language = record.session.language;
@@ -207,6 +261,7 @@ export function CloseCard({
           language={language}
           disabled={closing}
           waiting={undefined}
+          autograph={autographs?.patient}
           onChange={setPatient}
         />
         <SignaturePad
@@ -214,6 +269,7 @@ export function CloseCard({
           language={language}
           disabled={!patient || closing}
           waiting={patient ? undefined : text.waitingFor(firstName(signer))}
+          autograph={patient ? autographs?.surgeon : undefined}
           onChange={setSurgeon}
         />
       </div>
@@ -222,6 +278,7 @@ export function CloseCard({
           type="button"
           disabled={!patient || !surgeon || open || closing}
           onClick={() => void close()}
+          data-tour="close"
           className={`${pill.primary} self-start`}
         >
           <Icon name="arrow" />
@@ -327,6 +384,7 @@ export function ClosedCard({
             href={confirmation}
             target="_blank"
             rel="noopener"
+            data-tour="confirmation"
             className={pill.secondary}
           >
             <Icon name="arrow" />

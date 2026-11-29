@@ -14,7 +14,6 @@ import {
 } from "../shared/rules.ts";
 import {
   ConsentBody,
-  DemoSchema,
   OtpBody,
   SpokenBody,
   TappedBody,
@@ -27,7 +26,6 @@ import {
 } from "../shared/schema.ts";
 import {
   countSpeechCall,
-  createSession,
   findByPatientToken,
   findPatientLink,
   markAnswer,
@@ -36,7 +34,6 @@ import {
   saveAnswer,
   saveAudio,
   saveQuestion,
-  secondsUntilUsageReset,
   setStartChoices,
   setRecordOk,
   spendSarvamCall,
@@ -75,9 +72,6 @@ function readContent(name: string): unknown {
 }
 
 const saathi = SaathiSchema.parse(readContent("saathi.json"));
-const demo = DemoSchema.parse(readContent("demo-ramesh.json"));
-// A demo session is only for watching, so it lives a day.
-const DEMO_TTL_DAYS = 1;
 
 // A spoken turn is speech to text, then the check, so one conversation gets enough turns for three
 // tries per part plus mishearings, then stops for good: the 429 has no Retry-After because the count never resets.
@@ -167,7 +161,7 @@ export function apiRoutes(
   const api = new Hono();
   api.onError(closedRace);
 
-  // Only a keyed server spends from the day's budget; keyless calls cost nothing. The Play demo never spends, so
+  // Only a keyed server spends from the day's budget; keyless calls cost nothing. A demo session never spends, so
   // anyone can run it as often as they like.
   const paidCall = (session: SessionRow) =>
     session.is_demo === 0 &&
@@ -261,28 +255,6 @@ export function apiRoutes(
     return c.json(config);
   });
 
-  api.post("/demo", requireJson, jsonLimit, (c) => {
-    const row = createSession(db, {
-      patientName: demo.patientName,
-      language: "hi",
-      ttlDays: DEMO_TTL_DAYS,
-      dailyCap: settings.dailySessionCap,
-      isDemo: true,
-    });
-    if (!row)
-      return c.json({ error: "Too many sessions today. Try tomorrow." }, 429, {
-        "Retry-After": String(secondsUntilUsageReset()),
-      });
-    return c.json(
-      {
-        patientToken: row.patient_token,
-        summaryToken: row.summary_token,
-        replies: demo.replies,
-      },
-      201,
-    );
-  });
-
   // S4: the code is checked before the gate below, which every other patient route sits behind. It still works after
   // the close, so the patient can open the read-only summary on a new device, but the sealed record gets no event.
   api.post("/s/:token/otp", requireJson, jsonLimit, async (c) => {
@@ -346,6 +318,7 @@ export function apiRoutes(
         identityDone: !row.id_code || identityTries(db, row.id).done,
         ended: partStates(db, row, procedure).every((p) => p.finished),
         closedAt: row.closed_at,
+        demoSummaryToken: row.is_demo === 1 ? row.summary_token : undefined,
       },
       procedure,
       // The session's own language stays even when its version is no longer live; the start route has the last word.

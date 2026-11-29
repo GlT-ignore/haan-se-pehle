@@ -7,6 +7,7 @@ import { isFinished, isUnheard } from "../shared/rules.ts";
 import {
   CloseBody,
   DemoSchema,
+  type DemoReply,
   SaathiSchema,
   SpokenBody,
   forVoice,
@@ -313,20 +314,23 @@ export function surgeonRoutes(
       if (event.type === "recheck.saved" && typeof data.recheckId === "number")
         byRecheck.set(data.recheckId, data.english);
     }
-    // The Play demo never calls Sarvam, so its English comes from Ramesh's script, line for line.
-    const scripted = (partId: string, text: string) => {
-      if (session.is_demo !== 1) return undefined;
-      const said = demo.replies[session.language].parts[partId] ?? [];
-      const at = said.indexOf(text);
-      return at < 0 ? undefined : demo.replies.en.parts[partId]?.[at];
-    };
+    // The demo tour never calls Sarvam, so its English comes from Ramesh's script, line for line.
+    const replies = demo.replies[session.language];
+    const scripted = (lines: DemoReply[], text: string) =>
+      session.is_demo === 1
+        ? lines.find((line) => (line.heard ?? line.said) === text)?.en
+        : undefined;
     return {
       answer: (a: AnswerRecord) =>
         session.language === "en"
           ? undefined
-          : (byAnswer.get(a.id) ?? scripted(a.part_id, a.transcript)),
+          : (byAnswer.get(a.id) ??
+            scripted(replies.parts[a.part_id] ?? [], a.transcript)),
       recheck: (r: RecheckRecord) =>
-        session.language === "en" ? undefined : byRecheck.get(r.id),
+        session.language === "en"
+          ? undefined
+          : (byRecheck.get(r.id) ??
+            scripted([replies.recheck], r.transcript ?? "")),
     };
   }
 

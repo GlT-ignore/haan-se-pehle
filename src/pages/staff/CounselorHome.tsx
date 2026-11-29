@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { CounselorSessionRow, StaffMe } from "../../../shared/schema.ts";
 import { getDeskSessions } from "../../api.ts";
 import { Icon } from "../../components/Icon.tsx";
+import { KeyStrip } from "../../components/KeyStrip.tsx";
 import { Shell } from "../../components/Shell.tsx";
 import { card, focus, pill } from "../../components/styles.ts";
 import { copy } from "../../copy.ts";
@@ -37,7 +38,15 @@ export function CounselorHome({ me }: { me: StaffMe }) {
   }, []);
 
   return (
-    <Shell top={<CounselorTopBar me={me} />} side={<HowItWorks />}>
+    <Shell
+      top={<CounselorTopBar me={me} />}
+      side={
+        <>
+          <HowItWorks />
+          <KeyStrip />
+        </>
+      }
+    >
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Heading title={text.deskTitle} hi={text.deskTitleHi} />
         <div className="flex flex-wrap gap-3">

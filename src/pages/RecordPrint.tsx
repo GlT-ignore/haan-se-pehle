@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import type { Verify } from "../../shared/schema.ts";
-import { getVerify } from "../api.ts";
+import { getVerify, RefusedError } from "../api.ts";
 import { focus, pill } from "../components/styles.ts";
 import {
   clock,
@@ -11,6 +11,7 @@ import {
 } from "../components/surgeon/format.tsx";
 import { copy } from "../copy.ts";
 import { useRecord } from "./Summary.tsx";
+import { Notice } from "./Notice.tsx";
 import { stepLabel } from "./Verify.tsx";
 
 const text = copy.record;
@@ -36,7 +37,7 @@ export function RecordPrint() {
       try {
         setVerify(await getVerify(token, controller.signal));
       } catch (err) {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted && !(err instanceof RefusedError))
           console.error("Could not load the steps", err);
       }
     };
@@ -50,6 +51,8 @@ export function RecordPrint() {
     window.print();
   }, [record, verify, autoPrint]);
 
+  if (error === surgeon.gone)
+    return <Notice title={copy.badLink} text={surgeon.goneLead} />;
   if (!record || !verify)
     return (
       <main className="mx-auto max-w-xl p-4 text-center">

@@ -12,10 +12,6 @@ export const copy = {
   productNameHi: "हाँ से पहले",
   mark: "हाँ",
   hospital: "City Hospital",
-  tagline:
-    "Saathi explains a planned surgery in the patient's language and asks them to say it back, so the surgeon knows what to go over before consent.",
-  talk: "Talk to Saathi",
-  playDemo: "Play demo",
   setupHeading: "Setup",
   setupLoading: "Checking setup...",
   setupError:
@@ -33,11 +29,10 @@ export const copy = {
     },
   },
   notFound: "Page not found",
-  notFoundText: "This address does not match any screen.",
-  back: "Back to start",
+  notFoundText: "This address does not match any screen in Haan Se Pehle.",
+  home: "Go to the home page",
+  badLink: "This link does not open",
   opening: "Opening the page...",
-  footer:
-    "Demo data only. This prepares the consent conversation. It is not consent. Not for emergencies.",
   notConsent:
     "This prepares the consent conversation. It is not consent. Not for emergencies.",
   languages: [
@@ -283,7 +278,6 @@ export const copy = {
     yourAnswer: { hi: "आपका जवाब", te: "మీ జవాబు", en: "Your answer" },
     speakAgain: { hi: "फिर से बोलें", te: "మళ్ళీ చెప్పండి", en: "Speak again" },
     send: { hi: "भेजें", te: "పంపండి", en: "Send" },
-    basicCheck: { hi: "बेसिक जाँच", te: "బేసిక్ చెక్", en: "Basic check" },
     turnsUsed: {
       hi: "इस बातचीत के सारे मौके पूरे हो गए। अपने काउंसलर से बात करें।",
       te: "ఈ సంభాషణలో అవకాశాలు అయిపోయాయి. మీ కౌన్సెలర్‌తో మాట్లాడండి.",
@@ -479,17 +473,52 @@ export const copy = {
     }),
     none: { hi: "कुछ नहीं", te: "ఏమీ లేదు", en: "none" },
   },
-  demo: {
-    starting: "Starting the demo...",
-    banner:
-      "Play demo: Ramesh's replies are scripted and shown as he speaks. No microphone or key is used. Tap Start to begin.",
-    error: "Could not start the demo. Reload to try again.",
+  landing: {
+    eyebrow: "Consent preparation for hospitals in India",
+    title: "The patient says it back before the consent talk.",
+    lead: "Saathi, the hospital's AI voice, explains a planned operation in Hindi, Telugu or English. The patient says each part back in their own words. Saathi explains again only what was missed, saves every question for the surgeon, and the surgeon goes over the rest in person.",
+    watch: "Watch the 3-step demo",
+    watchNote:
+      "About 3 minutes, with sound. Scripted, so no microphone or key is needed.",
+    staff: "Staff sign in",
+    staffNote:
+      "Sign in as Sunita, the counselor, or Dr. Mehta, the surgeon. Demo PIN 2026.",
+    patient: "Try it as a patient",
+    patientNote:
+      "Opens a demo conversation with Saathi. Speak, or type if listening is off.",
+    patientStarting: "Opening a demo conversation...",
+    patientError: "Could not open a demo conversation. Try again.",
+    rolesTitle: "Three people, one record",
+    roles: [
+      {
+        title: "Hospital",
+        who: "Counselor",
+        text: "Adds each operation once. Every line is translated, turned back into English and reviewed before it goes live. The counselor sends the patient a link and a code.",
+      },
+      {
+        title: "Patient",
+        who: "At home, on a phone",
+        text: "Listens to Saathi in their own language and says each part back. A missed point is explained again; a question is saved for the surgeon, never answered by the AI.",
+      },
+      {
+        title: "Surgeon",
+        who: "In person",
+        text: "Sees what to go over first, re-checks it with the patient, answers the questions, and both sign. The closed record can be verified step by step.",
+      },
+    ],
+    visualTitle: "What the surgeon learns before the talk",
+    visualPart: "Main risks",
+    visualNote: "Ramesh's say-back, checked against the key points",
+    demoData:
+      "Demo data only. City Hospital, Sunita R., Dr. Mehta and Ramesh Kumar are fictional.",
   },
   surgeon: {
     context: "Surgeon view",
     contextNote: "Consent preparation",
     loading: "Loading the record...",
     gone: "This link is not valid or has expired.",
+    goneLead:
+      "This record link is not valid or has expired. Open the conversation from the staff desk, or ask the counselor for the surgeon link.",
     loadError: "Could not load the record. Reload to try again.",
     refresh: "Refresh",
     demoChip: "Demo session",
@@ -1097,5 +1126,78 @@ export const copy = {
   tour: {
     title: "The 3-step demo",
     steps: ["Hospital", "Patient", "Surgeon"],
+    stepLeads: ["Sets it up once", "Talks it through", "Closes it in person"],
+    stepLabel: (n: number, name: string) => `Step ${n} · ${name}`,
+    starting: "Setting up the demo...",
+    error: "Could not start the demo. Reload to try again.",
+    beginTitle: "The 3-step demo",
+    beginLead:
+      "About 3 minutes, with sound. You see the real screens: the hospital, the patient and the surgeon. Ramesh's replies are scripted, so no microphone or key is used.",
+    begin: "Play the tour",
+    pause: "Pause",
+    play: "Play",
+    back: "Back",
+    skip: "Skip step",
+    replay: "Replay",
+    language: "Language",
+    paused: "Paused",
+    scripted: "Scripted demo. Nothing here is real patient data.",
+    shortRecord:
+      "Shortened for the demo: Saathi's welcome and the recording note are skipped.",
+    shortPart: (n: number) =>
+      `Shortened for the demo: ${n} explanation ${n === 1 ? "line" : "lines"} of this part ${n === 1 ? "is" : "are"} skipped.`,
+    captions: {
+      operations:
+        "City Hospital adds each operation once. Gallbladder removal is live in Hindi, Telugu and English.",
+      waiting:
+        "A new operation, inguinal hernia repair, waits for review before any patient hears it.",
+      review:
+        "Each line shows the English master, the translation, and the translation turned back into English, so staff can check the meaning before it goes live.",
+      desk: "Sunita, the counselor, makes Ramesh's session: his phone, age, surgery date, surgeon, language and operation.",
+      session:
+        "Ramesh gets his link on WhatsApp. Sunita reads him the 6-digit code; a real link opens only with it.",
+      start:
+        "Ramesh opens the link on his phone. No app and no sign-in. He taps Start.",
+      record:
+        "First, Saathi asks if the conversation may be recorded. Ramesh answers in his own voice.",
+      about:
+        "Saathi explains a part, then asks Ramesh to say it back in his own words. His words are checked against the key points.",
+      risks:
+        "Ramesh leaves out the bigger cut, so Saathi explains only that point again.",
+      question:
+        "Ramesh asks about his sugar medicine. The question is saved for the surgeon; Saathi never answers a medical question.",
+      discuss:
+        "After three tries the bigger cut is still missing, so it is left for the surgeon to go over in person.",
+      recovery:
+        "Speech to text mishears one word. Ramesh taps Not what I said, the answer is removed, and he says it again.",
+      end: "At the end Ramesh sees what was covered, what the surgeon will go over, and his saved question.",
+      record3:
+        "Dr. Mehta opens the record. The bigger cut is To discuss, and Ramesh's question is waiting for him.",
+      recheck:
+        "He explains the bigger cut in person. Ramesh says it back on the surgeon's device, and it is saved as covered after the talk.",
+      answered:
+        "He answers the sugar medicine question in person and marks it answered.",
+      sign: "Ramesh signs, then Dr. Mehta: the talk took place and the summary is right. The hospital consent form is signed separately.",
+      closed:
+        "The record is closed and read only. Ramesh gets a WhatsApp confirmation that the talk took place.",
+      verify:
+        "Verify recomputes the hash of every saved step. Every step is unchanged.",
+      tamper:
+        "Simulate tamper changes one saved byte. Verify shows exactly which step changed.",
+      undo: "Undo puts the byte back, and every step is unchanged again.",
+    },
+    endTitle: "That is the whole loop.",
+    endLead:
+      "The hospital sets up a script once. The patient talks it through in their own language. The surgeon goes over what was missed in person, both sign, and anyone can check the record.",
+    endSteps: [
+      "Operations are translated, checked back in English and reviewed before they go live.",
+      "Saathi explains again only what was missed and saves every question for the surgeon.",
+      "The surgeon re-checks in person, both sign, and Verify shows any change to the record.",
+    ],
+    endReplay: "Replay the tour",
+    endStaff: "Try it yourself as staff",
+    endStaffNote:
+      "Staff sign in: pick Sunita, the counselor, or Dr. Mehta, the surgeon. The demo PIN is 2026.",
+    endHome: "Home",
   },
 } as const;

@@ -40,6 +40,7 @@ function HowItGoesLive() {
 }
 
 function OperationRow({ operation }: { operation: Operation }) {
+  const live = operation.languages.every((l) => l.status === "live");
   const waiting = operation.languages.find((l) => l.status === "review");
   const target =
     waiting ?? operation.languages.find((l) => l.status !== "generating");
@@ -53,7 +54,10 @@ function OperationRow({ operation }: { operation: Operation }) {
         : `live since ${dayMonth(operation.liveAt)}`),
   ].filter(Boolean);
   return (
-    <li className="flex flex-col gap-4 py-6 first:pt-0 last:pb-0 lg:flex-row lg:items-center lg:gap-6">
+    <li
+      data-tour={live ? "operation-live" : "operation-review"}
+      className="flex flex-col gap-4 py-6 first:pt-0 last:pb-0 lg:flex-row lg:items-center lg:gap-6"
+    >
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <h2 className="flex flex-wrap items-baseline gap-x-3 text-xl font-semibold">
           {operation.nameEn}
@@ -107,12 +111,21 @@ function OperationRow({ operation }: { operation: Operation }) {
   );
 }
 
-export function ProceduresList({ me }: { me: StaffMe }) {
-  const [operations, setOperations] = useState<Operation[] | undefined>();
+// The demo tour hands over the seeded operations, so nothing is fetched.
+export function ProceduresList({
+  me,
+  given,
+}: {
+  me: StaffMe;
+  given?: Operation[];
+}) {
+  const [loaded, setOperations] = useState<Operation[] | undefined>();
+  const operations = given ?? loaded;
   const [failed, setFailed] = useState(false);
   const running = operations?.some((o) => o.run?.status === "running");
 
   useEffect(() => {
+    if (given) return;
     const controller = new AbortController();
     const load = async () => {
       try {
@@ -131,7 +144,7 @@ export function ProceduresList({ me }: { me: StaffMe }) {
       controller.abort();
       clearInterval(timer);
     };
-  }, [running]);
+  }, [running, given]);
 
   return (
     <ProceduresShell me={me} side={<HowItGoesLive />}>

@@ -1,59 +1,127 @@
 {
   "patientName": "Ramesh Kumar",
+  "details": {
+    "phone": "9000012345",
+    "age": 58,
+    "sex": "male",
+    "mrn": "CH-2026-0412",
+    "surgeryInDays": 3
+  },
+  "recheck": { "partId": "risks", "pointId": "open_cut" },
   "replies": {
     "hi": {
-      "consent": "हाँ",
-      "identity": "मेरा नाम रमेश कुमार है। जन्म बारह मार्च उन्नीस सौ अड़सठ। कोड है {code}",
-      "parts": {
-        "about": ["ऑपरेशन में गॉलब्लैडर निकाल देंगे और बेहोश करेंगे", "छोटे छेद करेंगे"],
-        "risks": [
-          "हम्म",
-          "खून बह सकता है और इन्फेक्शन हो सकता है। बाइल लीक क्या है?",
-          "पित्त रिस सकता है और बड़ा चीरा लग सकता है"
-        ],
-        "recovery": [
-          "कुछ दिन दर्द होगा। कितने दिन की छुट्टी लेनी पड़ेगी?",
-          "एक हफ्ते में काम पर लौट सकता हूँ, और बुखार आए या आँखें पीली हों तो तुरंत अस्पताल आना है"
-        ]
-      },
-      "final": "नहीं, बस इतना ही।"
-    },
-    "te": {
-      "consent": "అవును",
-      "identity": "నా పేరు రమేష్ కుమార్. పుట్టిన తేదీ మార్చి పన్నెండు, పందొమ్మిది వందల అరవై ఎనిమిది. కోడ్ {code}",
-      "parts": {
-        "about": ["గాల్‌బ్లాడర్ తీసేస్తారు, మత్తు ఇస్తారు", "చిన్న కట్స్ పెడతారు"],
-        "risks": [
-          "హ్మ్",
-          "బ్లీడింగ్, ఇన్ఫెక్షన్ రావచ్చు. బైల్ లీక్ అంటే ఏమిటి?",
-          "బైల్ లీక్ అవ్వచ్చు, పెద్ద కోత పెట్టవచ్చు"
-        ],
-        "recovery": [
-          "కొన్ని రోజులు నొప్పి ఉంటుంది. ఎన్ని రోజులు సెలవు తీసుకోవాలి?",
-          "వారంలో మళ్ళీ పనికి వెళ్ళొచ్చు, జ్వరం వచ్చినా కళ్ళు పసుపుగా మారినా వెంటనే హాస్పిటల్‌కి రావాలి"
-        ]
-      },
-      "final": "లేదు, అంతే."
-    },
-    "en": {
-      "consent": "yes",
-      "identity": "My name is Ramesh Kumar. Born on the twelfth of March, nineteen sixty-eight. The code is {code}",
+      "consent": { "said": "हाँ, ठीक है।", "en": "Yes, that is fine." },
       "parts": {
         "about": [
-          "they will take out my gallbladder and I will be asleep",
-          "they make a few small cuts"
+          {
+            "said": "गॉलब्लैडर निकाल देंगे, छोटे छेद करके, और मुझे बेहोश करेंगे।",
+            "en": "They will take out the gallbladder through small holes, and I will be asleep."
+          }
         ],
         "risks": [
-          "hmm",
-          "there can be bleeding and infection. what is a bile leak?",
-          "bile can leak, and they may need a bigger cut"
+          {
+            "said": "खून बह सकता है, इन्फेक्शन हो सकता है, और पित्त रिस सकता है।",
+            "en": "There can be bleeding, an infection, and bile can leak."
+          },
+          {
+            "said": "क्या मैं ऑपरेशन से पहले अपनी शुगर की दवा ले सकता हूँ?",
+            "en": "Can I take my sugar medicine before the operation?"
+          },
+          {
+            "said": "खून और इन्फेक्शन का खतरा है, बाकी मैं डॉक्टर साहब से पूछ लूँगा।",
+            "en": "There is a risk of bleeding and infection. I will ask the doctor about the rest."
+          }
         ],
         "recovery": [
-          "there will be some pain. how many days of leave will I need?",
-          "I can go back to work in a week, and if I get a fever or turn yellow I must come to the hospital"
+          {
+            "said": "कुछ दिन दर्द होगा, दो हफ्ते में काम पर लौटूँगा, और बुखार आए तो तुरंत अस्पताल आऊँगा।",
+            "heard": "कुछ दिन दर्द होगा, दो हफ्ते में काम पर लौटूँगा, और बाज़ार आए तो तुरंत अस्पताल आऊँगा।",
+            "en": "There will be some pain for a few days, I will be back at work in two weeks, and if the market comes I will come to the hospital at once."
+          },
+          {
+            "said": "कुछ दिन दर्द होगा, दो हफ्ते में काम पर लौटूँगा, और बुखार आए तो तुरंत अस्पताल आऊँगा।",
+            "en": "There will be some pain for a few days, I will be back at work in two weeks, and if I get a fever I will come to the hospital at once."
+          }
         ]
       },
-      "final": "No, that is all."
+      "final": { "said": "नहीं, बस इतना ही।", "en": "No, that is all." },
+      "recheck": {
+        "said": "अगर दूरबीन से मुश्किल हो, तो डॉक्टर एक बड़ा चीरा लगाकर ऑपरेशन पूरा करेंगे।",
+        "en": "If it is hard with the camera, the doctor will make one big cut to finish the operation."
+      }
+    },
+    "te": {
+      "consent": { "said": "అవును, సరే.", "en": "Yes, okay." },
+      "parts": {
+        "about": [
+          {
+            "said": "గాల్‌బ్లాడర్ తీసేస్తారు, చిన్న కోతలు పెడతారు, మత్తు ఇస్తారు.",
+            "en": "They will take out the gallbladder, make small cuts, and put me to sleep."
+          }
+        ],
+        "risks": [
+          {
+            "said": "బ్లీడింగ్ అవ్వచ్చు, ఇన్ఫెక్షన్ రావచ్చు, బైల్ లీక్ అవ్వచ్చు.",
+            "en": "There can be bleeding, an infection, and bile can leak."
+          },
+          {
+            "said": "ఆపరేషన్ ముందు నా షుగర్ మందు వేసుకోవచ్చా?",
+            "en": "Can I take my sugar medicine before the operation?"
+          },
+          {
+            "said": "బ్లీడింగ్, ఇన్ఫెక్షన్ రిస్క్ ఉంది, మిగతావి డాక్టర్ గారిని అడుగుతాను.",
+            "en": "There is a risk of bleeding and infection. I will ask the doctor about the rest."
+          }
+        ],
+        "recovery": [
+          {
+            "said": "కొన్ని రోజులు నొప్పి ఉంటుంది, రెండు వారాల్లో పనికి వెళ్తాను, జ్వరం వస్తే వెంటనే హాస్పిటల్‌కి వస్తాను.",
+            "heard": "కొన్ని రోజులు నొప్పి ఉంటుంది, రెండు వారాల్లో పనికి వెళ్తాను, జనం వస్తే వెంటనే హాస్పిటల్‌కి వస్తాను.",
+            "en": "There will be pain for a few days, I will go back to work in two weeks, and if people come I will come to the hospital at once."
+          },
+          {
+            "said": "కొన్ని రోజులు నొప్పి ఉంటుంది, రెండు వారాల్లో పనికి వెళ్తాను, జ్వరం వస్తే వెంటనే హాస్పిటల్‌కి వస్తాను.",
+            "en": "There will be pain for a few days, I will go back to work in two weeks, and if I get a fever I will come to the hospital at once."
+          }
+        ]
+      },
+      "final": { "said": "లేదు, అంతే.", "en": "No, that is all." },
+      "recheck": {
+        "said": "కీహోల్ కష్టమైతే, డాక్టర్ ఒక పెద్ద కోత పెట్టి ఆపరేషన్ పూర్తి చేస్తారు.",
+        "en": "If keyhole is hard, the doctor will make one big cut and finish the operation."
+      }
+    },
+    "en": {
+      "consent": { "said": "Yes, that is fine." },
+      "parts": {
+        "about": [
+          {
+            "said": "They will take out my gallbladder through a few small cuts, and I will be asleep."
+          }
+        ],
+        "risks": [
+          { "said": "There can be bleeding, an infection, or a bile leak." },
+          {
+            "said": "Can I take my sugar medicine before the operation?"
+          },
+          {
+            "said": "Bleeding and infection are the risks. I will ask the doctor about the rest."
+          }
+        ],
+        "recovery": [
+          {
+            "said": "Some pain for a few days, back to work in two weeks, and if I get a fever I come to the hospital.",
+            "heard": "Some pain for a few days, back to work in two weeks, and if I get a favor I come to the hospital."
+          },
+          {
+            "said": "Some pain for a few days, back to work in two weeks, and if I get a fever I come to the hospital."
+          }
+        ]
+      },
+      "final": { "said": "No, that is all." },
+      "recheck": {
+        "said": "If the small cuts become unsafe, the surgeon makes one bigger cut to finish."
+      }
     }
   }
 }

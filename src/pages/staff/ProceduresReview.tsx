@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import type {
   Language,
@@ -10,6 +10,7 @@ import { RefusedError } from "../../api.ts";
 import { Icon } from "../../components/Icon.tsx";
 import { card, chip, focus, pill } from "../../components/styles.ts";
 import { copy } from "../../copy.ts";
+import { InTour } from "../../tour/context.ts";
 import {
   editLine,
   getReview,
@@ -55,9 +56,15 @@ function Column({
   lang?: Language;
   children: string;
 }) {
+  // In the tour the screen is scrolled to one line, away from the column headings, so each column names itself.
+  const tour = useContext(InTour);
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <p className="text-sm font-semibold text-ink-3 lg:hidden">{label}</p>
+      <p
+        className={`text-sm font-semibold text-ink-3 ${tour ? "" : "lg:hidden"}`}
+      >
+        {label}
+      </p>
       <p lang={lang} className="text-lg break-words text-ink-2">
         {children}
       </p>
@@ -98,6 +105,7 @@ function LineCard({
   const editing = actions.editing !== undefined;
   return (
     <article
+      data-line-key={line.key}
       className={`flex flex-col gap-4 rounded-2xl p-4 lg:p-5 ${blocked ? "border-[1.5px] border-ramesh bg-ramesh-pale" : "bg-canvas"}`}
     >
       <header className="flex flex-wrap items-center gap-3">
@@ -283,11 +291,23 @@ function Side({ review }: { review: Review }) {
   );
 }
 
-export function ProceduresReview({ me }: { me: StaffMe }) {
+// The demo tour hands over the hernia example's review, so nothing is fetched.
+export function ProceduresReview({
+  me,
+  given,
+}: {
+  me: StaffMe;
+  given?: { review: Review; language: Language };
+}) {
   const params = useParams();
-  const language = isLanguage(params.language) ? params.language : undefined;
-  const procedureId = params.id ?? "";
-  const [review, setReview] = useState<Review | undefined>();
+  const language =
+    given?.language ??
+    (isLanguage(params.language) ? params.language : undefined);
+  const procedureId = given
+    ? String(given.review.procedure.id)
+    : (params.id ?? "");
+  const [loaded, setReview] = useState<Review | undefined>();
+  const review = given?.review ?? loaded;
   const [failed, setFailed] = useState<string | undefined>();
   const [reload, setReload] = useState(0);
   const [editing, setEditing] = useState<{ id: number; draft: string }>();
@@ -297,7 +317,7 @@ export function ProceduresReview({ me }: { me: StaffMe }) {
   const audio = useRef<HTMLAudioElement>(null);
 
   useEffect(() => {
-    if (!language) return;
+    if (!language || given) return;
     const controller = new AbortController();
     const load = async () => {
       try {
@@ -314,7 +334,7 @@ export function ProceduresReview({ me }: { me: StaffMe }) {
     };
     void load();
     return () => controller.abort();
-  }, [procedureId, language, reload]);
+  }, [procedureId, language, reload, given]);
 
   const act = async (key: number | "live", work: () => Promise<void>) => {
     setBusy(key);

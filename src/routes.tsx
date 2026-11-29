@@ -3,13 +3,16 @@ import { redirect, type RouteObject } from "react-router";
 import type { StaffMe, StaffRole } from "../shared/schema.ts";
 import { RequireStaff } from "./components/RequireStaff.tsx";
 import { copy } from "./copy.ts";
-import { Demo } from "./pages/Demo.tsx";
 import { Landing } from "./pages/Landing.tsx";
 import { Notice } from "./pages/Notice.tsx";
 import { Patient } from "./pages/Patient.tsx";
 
-// Staff and surgeon screens load on first visit, so the patient link and /demo download only the patient flow.
+// Staff, surgeon and tour screens load on first visit, so the patient link downloads only the patient flow.
 // React.lazy needs a default export (react.dev/reference/react/lazy), so each named page is mapped to one.
+// The tour renders every role's screens, so it is its own chunk too.
+const Demo = lazy(async () => ({
+  default: (await import("./pages/Demo.tsx")).Demo,
+}));
 const RecordPrint = lazy(async () => ({
   default: (await import("./pages/RecordPrint.tsx")).RecordPrint,
 }));
@@ -74,7 +77,14 @@ export const routes: RouteObject[] = [
   // The counselor form moved under /staff; old links still land on it.
   { path: "/new", loader: () => redirect("/staff/new") },
   { path: "/s/:token", element: <Patient /> },
-  { path: "/demo", element: <Demo /> },
+  {
+    path: "/demo",
+    element: (
+      <Loading>
+        <Demo />
+      </Loading>
+    ),
+  },
   {
     path: "/summary/:token",
     element: (

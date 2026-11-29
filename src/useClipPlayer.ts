@@ -31,6 +31,8 @@ export type ScriptLine = SpokenLine & { id: string; src?: string };
 export type Speech = {
   language: Language;
   voice: Voice;
+  // The demo tour's pace; Slower still slows it down.
+  rate?: number;
   clips?: ReadonlySet<string>;
 };
 
@@ -98,7 +100,8 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
         speech.current.language,
         `${line.audio}.mp3`,
       ].join("/");
-    element.defaultPlaybackRate = slow ? SLOW_RATE : 1;
+    element.defaultPlaybackRate =
+      (speech.current.rate ?? 1) * (slow ? SLOW_RATE : 1);
     element.playbackRate = element.defaultPlaybackRate;
     onLine(line);
     void play(element);

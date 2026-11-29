@@ -83,6 +83,24 @@ export function CounselorSession({ me }: { me: StaffMe }) {
   );
 }
 
+// The demo tour shows Ramesh's demo session with the code it was made with; its buttons are not pressed there.
+export function CounselorSessionView({
+  me,
+  detail,
+  otp,
+}: {
+  me: StaffMe;
+  detail: Detail;
+  otp: string;
+}) {
+  return (
+    <Shell top={<CounselorTopBar me={me} />} side={<HowItWorks />}>
+      <Loaded me={me} detail={detail} otp={otp} onCode={async () => {}} />
+      <NotConsentLine />
+    </Shell>
+  );
+}
+
 function Loaded({
   me,
   detail,
@@ -196,6 +214,7 @@ function Loaded({
               href={whatsAppLink(detail.phone, linkMessage)}
               target="_blank"
               rel="noopener"
+              data-tour="whatsapp"
               className={`${pill.primary} font-semibold`}
             >
               <Icon name="arrow" />
@@ -250,6 +269,7 @@ function CodeBlock({
 
   return (
     <div
+      data-tour="code"
       className={`flex flex-col gap-3 rounded-2xl p-4 lg:p-5 ${detail.codeLocked ? "bg-ramesh-tint" : "bg-saathi-tint"}`}
     >
       {detail.codeLocked ? (

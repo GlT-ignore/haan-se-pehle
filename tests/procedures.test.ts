@@ -409,7 +409,14 @@ describe("keyless", () => {
     ]);
     const review = await reviewOf(who, hernia?.id ?? 0, "te");
     expect(review.version.madeBy).toBe("hand");
-    expect(review.lines.every((l) => l.check === "to_check")).toBe(true);
+    // Only the main risks carry the example's back-translation; every other line is still to check.
+    expect(
+      review.lines.every((l) =>
+        l.key.startsWith("risks.risks-l")
+          ? l.check === "match" && l.backText !== undefined
+          : l.check === "to_check" && l.backText === undefined,
+      ),
+    ).toBe(true);
     const line = lineOf(review, "about.about-l1");
     expect(line.clip).toBeUndefined();
     const content = loadVersion(db, review.version.id)?.content;

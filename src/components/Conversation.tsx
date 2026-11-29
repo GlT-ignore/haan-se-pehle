@@ -7,7 +7,14 @@ const text = copy.patient;
 // A patient's own words are shown once, as heard, never translated.
 export type Row =
   | { id: string; who: "saathi"; line: Tri; seconds: number }
-  | { id: string; who: "you"; words: string; seconds: number };
+  | {
+      id: string;
+      who: "you";
+      words: string;
+      // Only the demo tour knows the English of what was said.
+      english?: string;
+      seconds: number;
+    };
 
 function clock(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -16,9 +23,11 @@ function clock(seconds: number): string {
 export function Conversation({
   language,
   rows,
+  patientName,
 }: {
   language: Language;
   rows: Row[];
+  patientName?: string;
 }) {
   return (
     <section
@@ -41,14 +50,23 @@ export function Conversation({
               <span
                 className={`font-semibold ${row.who === "you" ? "text-ramesh" : "text-saathi"}`}
               >
-                {pair(row.who === "you" ? text.you : text.saathi, language)}
+                {row.who === "you"
+                  ? (patientName ?? pair(text.you, language))
+                  : pair(text.saathi, language)}
               </span>
               <span className="text-ink-3">{clock(row.seconds)}</span>
             </p>
             {row.who === "you" ? (
-              <p lang={language} className="text-body break-words">
-                {row.words}
-              </p>
+              <>
+                <p lang={language} className="text-body break-words">
+                  {row.words}
+                </p>
+                {row.english && language !== "en" && (
+                  <p lang="en" className="text-lg text-ink-2">
+                    {row.english}
+                  </p>
+                )}
+              </>
             ) : (
               <>
                 <p lang={language} className="text-body">

@@ -53,6 +53,7 @@ import {
   type Topic,
 } from "../components/Topics.tsx";
 import { copy, pair, type Tri } from "../copy.ts";
+import { Notice } from "./Notice.tsx";
 import {
   PlayerStatus,
   useClipPlayer,
@@ -61,6 +62,7 @@ import {
 } from "../useClipPlayer.ts";
 import { useListener, type Listened } from "../useListener.ts";
 import { useScriptedListener } from "../useScriptedListener.ts";
+import { partClip } from "../../shared/ramesh.ts";
 
 const text = copy.patient;
 
@@ -77,6 +79,8 @@ const ART: Record<string, string> = {
 const SAMPLE_ID = "voice-sample";
 const AGAIN_ID = "again";
 const ANSWER_DELAY_MS = 600;
+// The tour plays Saathi a little faster to keep the patient step short; the browser keeps the pitch.
+const TOUR_RATE = 1.12;
 const WHY_TYPE = {
   silent: text.noVoice,
   blocked: text.noMic,
@@ -130,9 +134,15 @@ function writePart(token: string, at: number) {
   }
 }
 
-function partScript(part: Part): ScriptLine[] {
-  return [...part.lines, { ...part.ask, id: `${part.id}-ask` }];
+// The tour plays the first part's first line and then each part's question; the rest of the approved text is
+// skipped, never changed.
+function partScript(part: Part, kept = part.lines.length): ScriptLine[] {
+  return [...part.lines.slice(0, kept), { ...part.ask, id: `${part.id}-ask` }];
 }
+
+const tourLines = (at: number) => (at === 0 ? 1 : 0);
+
+type Reply = { text: string; clip?: string; en?: string };
 
 export function Patient() {
   const { token = "" } = useParams();
@@ -141,7 +151,7 @@ export function Patient() {
 
 type Gate = { kind: "none" } | { kind: "code"; locked: boolean };
 
-// The Play demo runs this same page with Ramesh's scripted replies, keyless, so no microphone or key is needed.
+// The demo tour runs this same page with Ramesh's scripted replies, keyless, so no microphone or key is needed.
 export function PatientSession({
   token,
   demo,
@@ -169,8 +179,12 @@ export function PatientSession({
           setGate({ kind: "code", locked: err.locked });
           return;
         }
+        if (err instanceof RefusedError) {
+          setError(text.linkGone);
+          return;
+        }
         console.error("Could not load the patient view", err);
-        setError(err instanceof RefusedError ? text.linkGone : text.loadError);
+        setError(text.loadError);
       }
     };
     // Without the setup the browser listens, which works with or without a key.
@@ -195,6 +209,22 @@ export function PatientSession({
         locked={gate.locked}
         onOpen={() => setOpened((n) => n + 1)}
       />
+    );
+  if (error === text.linkGone)
+    return (
+      <Notice
+        title={copy.badLink}
+        text={text.linkGone.en}
+        context={text.context.en}
+      >
+        <div className="flex flex-col gap-2">
+          {(["hi", "te"] as const).map((id) => (
+            <p key={id} lang={id} className="text-lg text-ink-2">
+              {text.linkGone[id]}
+            </p>
+          ))}
+        </div>
+      </Notice>
     );
   if (!view || !mode)
     return (
@@ -224,12 +254,18 @@ export function PatientSession({
         name={speakerName(view)}
         language={view.session.language}
         voice={view.session.voice}
-        surgeonView={undefined}
+        surgeonView={surgeonLink(view)}
       />
     );
   // A stopped recording means the browser listens from then on, so no clip is made at all.
   const listening = view.session.recordingStopped ? "keyless" : mode;
   return <Conversing token={token} view={view} mode={listening} demo={demo} />;
+}
+
+// "Try it as a patient" is a demo session, so its end screen can open what the surgeon sees.
+function surgeonLink(view: PatientView): string | undefined {
+  const token = view.session.demoSummaryToken;
+  return token && `/summary/${token}`;
 }
 
 // The guardian or legal representative is the one Saathi talks to (S13).
@@ -296,6 +332,7 @@ function Conversing({
   const waiting = useRef<Turn>(undefined);
 
   const speech: Speech = {
+    rate: demo ? TOUR_RATE : undefined,
     language,
     voice,
     clips: new Set(script.clips[voice]),
@@ -319,23 +356,40 @@ function Conversing({
   const partAt = useRef(0);
   const said = useRef<Record<string, number>>({});
 
-  // A part with more turns than the script (a tap on "Not what I said") gets its last reply again.
-  const scripted = (turn: Turn): string => {
+  // A part with more turns than the script gets its last reply again. The tour skips who they are, so that turn has none.
+  const scripted = (turn: Turn): Reply => {
     const replies = demo?.replies[language];
-    if (!replies) return "";
-    if (turn === "consent") return replies.consent;
-    if (turn === "identity")
-      return replies.identity.replace(
-        "{code}",
-        session.idCode.split("").join(" "),
-      );
-    if (turn === "final") return replies.final;
+    if (!replies || turn === "identity") return { text: "" };
+    if (turn === "consent")
+      return {
+        text: replies.consent.said,
+        clip: "consent",
+        en: replies.consent.en,
+      };
+    if (turn === "final")
+      return { text: replies.final.said, en: replies.final.en };
     const id = procedure.parts[partAt.current]?.id ?? "";
-    const answers = replies.parts[id] ?? [];
+    const lines = replies.parts[id] ?? [];
     const next = said.current[id] ?? 0;
     said.current[id] = next + 1;
-    return answers[Math.min(next, answers.length - 1)] ?? "";
+    const at = Math.min(next, lines.length - 1);
+    const line = lines[at];
+    if (!line) return { text: "" };
+    return {
+      text: line.heard ?? line.said,
+      clip: partClip(id, lines, at),
+      en: line.en,
+    };
   };
+  // What Ramesh is saying now, for the English under his words.
+  const replying = useRef<Reply>({ text: "" });
+  // In the tour, the mishearing is the answer Ramesh takes back.
+  const misheard = (words: string | undefined) =>
+    Object.values(demo?.replies[language].parts ?? {}).some((lines) =>
+      lines.some((line) => line.heard === words),
+    );
+  // A point explained again once is not played again in the tour.
+  const againPlayed = useRef(new Set<string>());
 
   const addRow = (row: Row) => setRows((current) => [...current, row]);
   const sayYou = (words: string) =>
@@ -343,6 +397,10 @@ function Conversing({
       id: `you-${++plays.current}`,
       who: "you",
       words,
+      english:
+        demo && replying.current.text === words
+          ? replying.current.en
+          : undefined,
       seconds: seconds(),
     });
 
@@ -362,8 +420,14 @@ function Conversing({
   const listen = (turn: Turn, using = mode) => {
     waiting.current = turn;
     setPhase({ kind: "wait", turn, listening: true });
-    if (demo) ramesh.say(scripted(turn));
-    else listener.start(using, language);
+    if (demo) {
+      const next = scripted(turn);
+      replying.current = next;
+      ramesh.say(
+        next.text,
+        next.clip && ["/audio/ramesh", language, `${next.clip}.mp3`].join("/"),
+      );
+    } else listener.start(using, language);
   };
 
   const stopListening = () => {
@@ -373,11 +437,15 @@ function Conversing({
   };
 
   const recordScript: ScriptLine[] = [
-    { ...saathi.intro, id: "intro" },
-    ...(forOther
-      ? [{ ...saathi.guardianGreeting, id: "guardian-greeting" }]
-      : []),
-    { ...saathi.recordExplain, id: "record-explain" },
+    ...(demo
+      ? []
+      : [
+          { ...saathi.intro, id: "intro" },
+          ...(forOther
+            ? [{ ...saathi.guardianGreeting, id: "guardian-greeting" }]
+            : []),
+          { ...saathi.recordExplain, id: "record-explain" },
+        ]),
     { ...saathi.recordAsk, id: "record-ask" },
   ];
   const identityAsk: ScriptLine = { ...saathi.identityAsk, id: "identity-ask" };
@@ -404,8 +472,9 @@ function Conversing({
     setTapped([]);
     unclear.current = 0;
     unheard.current = 0;
+    againPlayed.current.clear();
     show({ kind: "part", at });
-    play(partScript(part), () => {
+    play(partScript(part, demo ? tourLines(at) : undefined), () => {
       setExplained(true);
       listen("answer");
     });
@@ -421,7 +490,7 @@ function Conversing({
 
   // After the recording answer comes who they are (S7), then the first part.
   const afterRecording = (at = 0) => {
-    if (identityDone) startPart(at);
+    if (identityDone || demo) startPart(at);
     else startIdentity();
   };
 
@@ -561,7 +630,9 @@ function Conversing({
 
   const reexplain = (id: string): ScriptLine | undefined => {
     const point = part?.points.find((p) => p.id === id);
-    return point && { ...point.reexplain, id: `${AGAIN_ID}-${id}` };
+    if (!point || (demo && againPlayed.current.has(id))) return undefined;
+    againPlayed.current.add(id);
+    return { ...point.reexplain, id: `${AGAIN_ID}-${id}` };
   };
 
   // The current turn is asked again: after a stop, a sorry, or "Not what I said".
@@ -942,6 +1013,7 @@ function Conversing({
               <div>
                 <h1
                   lang={language}
+                  data-tour-stage="start"
                   className="text-spoken-sm font-medium lg:text-spoken"
                 >
                   {text.greeting(firstName)[language]}
@@ -1032,9 +1104,19 @@ function Conversing({
         </SideCard>
       </>,
       <>
-        <PartLabel words={text.beforeWeStart} language={language} />
+        <PartLabel
+          words={text.beforeWeStart}
+          language={language}
+          stage="record"
+        />
+        {demo && <TourNote>{copy.tour.shortRecord}</TourNote>}
         <div className="relative">
-          <SpeakerCard language={language} voice={voice} state={speaker}>
+          <SpeakerCard
+            language={language}
+            voice={voice}
+            state={speaker}
+            patientName={demo && firstName}
+          >
             {shownLine && (
               <SpokenLine
                 language={language}
@@ -1085,7 +1167,11 @@ function Conversing({
           <RecordNote language={language} long={false} />
         </section>
         <div className="hidden lg:block">
-          <Conversation language={language} rows={rows} />
+          <Conversation
+            language={language}
+            rows={rows}
+            patientName={demo && firstName}
+          />
         </div>
       </>,
     );
@@ -1173,6 +1259,12 @@ function Conversing({
     );
   };
 
+  // His words stay up while they are checked, with the English under them in the tour.
+  const heardWords = ears.words === "" ? undefined : ears.words;
+  const gloss =
+    demo && heardWords === replying.current.text
+      ? replying.current.en
+      : undefined;
   const speakerBody = (turn: Turn, question: Tri, tile: string | undefined) =>
     phase.kind === "type" ? (
       <TypingBox
@@ -1181,12 +1273,14 @@ function Conversing({
         value={typed}
         onChange={setTyped}
       />
-    ) : phase.kind === "wait" && phase.turn === turn ? (
+    ) : (phase.kind === "wait" && phase.turn === turn) ||
+      (phase.kind === "check" && heardWords) ? (
       <SpokenLine
         language={language}
         voice={voice}
         line={text.speakNow}
-        words={ears.words === "" ? undefined : ears.words}
+        words={heardWords}
+        gloss={gloss}
         state={speaker}
         art={undefined}
       />
@@ -1223,7 +1317,11 @@ function Conversing({
         />
       </>,
       <>
-        <PartLabel words={text.identityTitle} language={language} />
+        <PartLabel
+          words={text.identityTitle}
+          language={language}
+          stage="identity"
+        />
         <CodeCard code={session.idCode} language={language} />
         <div className="relative">
           <SpeakerCard
@@ -1231,6 +1329,7 @@ function Conversing({
             voice={voice}
             state={speaker}
             note={phase.kind === "type" ? WHY_TYPE[phase.why] : undefined}
+            patientName={demo && firstName}
           >
             {speakerBody("identity", saathi.identityAsk, undefined)}
           </SpeakerCard>
@@ -1239,7 +1338,11 @@ function Conversing({
         <div aria-hidden="true" className="hidden h-[18px] lg:block" />
         {alertLine}
         {stopButton}
-        <Conversation language={language} rows={rows} />
+        <Conversation
+          language={language}
+          rows={rows}
+          patientName={demo && firstName}
+        />
       </>,
     );
 
@@ -1247,13 +1350,18 @@ function Conversing({
     return screen(
       <Questions language={language} questions={questions} />,
       <>
-        <PartLabel words={text.yourQuestions} language={language} />
+        <PartLabel
+          words={text.yourQuestions}
+          language={language}
+          stage="final"
+        />
         <div className="relative">
           <SpeakerCard
             language={language}
             voice={voice}
             state={speaker}
             note={phase.kind === "type" ? WHY_TYPE[phase.why] : undefined}
+            patientName={demo && firstName}
           >
             {speakerBody("final", saathi.finalQuestion, undefined)}
           </SpeakerCard>
@@ -1263,6 +1371,7 @@ function Conversing({
               language={language}
               icon="arrow"
               words={text.finish}
+              tour="finish"
               disabled={phase.kind === "check"}
               onClick={() => endWith([])}
             />,
@@ -1276,7 +1385,11 @@ function Conversing({
             <Questions language={language} questions={questions} />
           )}
         </div>
-        <Conversation language={language} rows={rows} />
+        <Conversation
+          language={language}
+          rows={rows}
+          patientName={demo && firstName}
+        />
       </>,
     );
 
@@ -1319,6 +1432,7 @@ function Conversing({
           language={language}
           icon="arrow"
           words={text.nextPart}
+          tour="next-part"
           primary
           onClick={() => startPart(stage.at + 1)}
         />
@@ -1339,7 +1453,12 @@ function Conversing({
       <Questions language={language} questions={questions} />
     </>,
     <>
-      <PartLabel words={part.title} language={language} />
+      <PartLabel words={part.title} language={language} stage={part.id} />
+      {demo && part.lines.length > tourLines(stage.at) && (
+        <TourNote>
+          {copy.tour.shortPart(part.lines.length - tourLines(stage.at))}
+        </TourNote>
+      )}
       <TopicSteps language={language} topics={pointTopics} />
       <div className="relative">
         <SpeakerCard
@@ -1347,6 +1466,7 @@ function Conversing({
           voice={voice}
           state={speaker}
           note={phase.kind === "type" ? WHY_TYPE[phase.why] : undefined}
+          patientName={demo && firstName}
         >
           {speakerBody("answer", part.ask, art(shownPoint ?? part.id))}
         </SpeakerCard>
@@ -1374,6 +1494,8 @@ function Conversing({
           <button
             type="button"
             onClick={() => void notWhatISaid()}
+            data-tour="not-what-i-said"
+            data-misheard={misheard(latest.transcript) || undefined}
             className={`${pill.secondary} py-2 text-base`}
           >
             <Icon name="repeat" />
@@ -1387,7 +1509,11 @@ function Conversing({
           <Questions language={language} questions={questions} />
         </div>
       )}
-      <Conversation language={language} rows={rows} />
+      <Conversation
+        language={language}
+        rows={rows}
+        patientName={demo && firstName}
+      />
     </>,
   );
 }
@@ -1403,6 +1529,7 @@ function StartButton({
     <button
       type="button"
       onClick={() => void onStart()}
+      data-tour="start"
       className={`${pill.primary} w-full shadow-dock lg:w-fit lg:shadow-none`}
     >
       <Icon name="play" />
@@ -1524,14 +1651,34 @@ function TypingBox({
   );
 }
 
-function PartLabel({ words, language }: { words: Tri; language: Language }) {
+function PartLabel({
+  words,
+  language,
+  stage,
+}: {
+  words: Tri;
+  language: Language;
+  stage: string;
+}) {
   return (
-    <h1 className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-balance lg:gap-x-3">
+    <h1
+      data-tour-stage={stage}
+      className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-balance lg:gap-x-3"
+    >
       <span className="text-title-sm font-semibold lg:text-title">
         {words[language]}
       </span>
       {language !== "en" && <span className="text-ink-2">{words.en}</span>}
     </h1>
+  );
+}
+
+// Marks what the tour leaves out, so a viewer never takes the short version for the real one.
+function TourNote({ children }: { children: string }) {
+  return (
+    <p className="self-start rounded-full border border-dashed border-ink-3 bg-surface px-3.5 py-1 text-[15px] font-semibold text-ink-2">
+      {children}
+    </p>
   );
 }
 
@@ -1597,17 +1744,22 @@ function Questions({
       </SideCard>
     );
   return (
-    <section className={`${card} gap-3 border-[1.5px] border-saathi p-6`}>
+    <section
+      data-tour="questions"
+      className={`${card} gap-3 border-[1.5px] border-saathi p-6`}
+    >
       <h2 className="flex items-center gap-3">
         <span className="grid size-10 place-items-center rounded-full bg-saathi-tint text-saathi">
           <Icon name="bookmark" />
         </span>
-        <span className="font-semibold text-saathi">
-          {text.forSurgeon[language]}
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+          <span className="font-semibold text-saathi">
+            {text.forSurgeon[language]}
+          </span>
+          {language !== "en" && (
+            <span className="text-ink-2">{text.forSurgeon.en}</span>
+          )}
         </span>
-        {language !== "en" && (
-          <span className="text-ink-2">{text.forSurgeon.en}</span>
-        )}
       </h2>
       <ul className="flex flex-col gap-2">
         {questions.map((question, i) => (

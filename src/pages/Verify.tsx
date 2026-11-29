@@ -6,6 +6,7 @@ import { card, focus, pill } from "../components/styles.ts";
 import { clock } from "../components/surgeon/format.tsx";
 import { TopBar } from "../components/TopBar.tsx";
 import { copy } from "../copy.ts";
+import { Notice } from "./Notice.tsx";
 
 const text = copy.record;
 
@@ -49,10 +50,12 @@ export function VerifyRecord({ token }: { token: string }) {
         setError(undefined);
       } catch (err) {
         if (controller.signal.aborted) return;
+        if (err instanceof RefusedError) {
+          setError(copy.surgeon.gone);
+          return;
+        }
         console.error("Could not check the record", err);
-        setError(
-          err instanceof RefusedError ? copy.surgeon.gone : text.loadError,
-        );
+        setError(text.loadError);
       }
     };
     void load();
@@ -73,6 +76,14 @@ export function VerifyRecord({ token }: { token: string }) {
   };
 
   const top = <TopBar language="en" context={text.verifyContext} />;
+  if (!verify && error === copy.surgeon.gone)
+    return (
+      <Notice
+        title={copy.badLink}
+        text={copy.surgeon.goneLead}
+        context={text.verifyContext}
+      />
+    );
   if (!verify)
     return (
       <div className="min-h-dvh">
@@ -131,6 +142,7 @@ export function VerifyRecord({ token }: { token: string }) {
                     type="button"
                     disabled={busy}
                     onClick={() => void act(simulateTamper)}
+                    data-tour="tamper"
                     className={`${pill.secondary} py-2.5 text-lg`}
                   >
                     {text.simulate}
@@ -140,6 +152,7 @@ export function VerifyRecord({ token }: { token: string }) {
                     type="button"
                     disabled={busy}
                     onClick={() => void act(undoTamper)}
+                    data-tour="undo-tamper"
                     className={`${pill.primary} py-3 text-lg`}
                   >
                     {text.undo}

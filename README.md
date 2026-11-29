@@ -4,55 +4,63 @@ Saathi explains a planned surgery in Hindi, Telugu or English and asks the patie
 Saathi explains again only the points that were missed and saves the patient's questions for the surgeon.
 The surgeon gets a short summary: what to discuss, the questions, and what was covered.
 
-Status: Round 2 build. Built: the patient conversation (language and voice choice, the recording question, say-back with a keyword or Sarvam check, "Not what I said"), the surgeon summary with kept clips, the Play demo, staff sign-in, and a hash-linked record of every step. Being built on top: the counselor desk, the surgeon re-check and close, Verify, and Procedures.
+## What is built
+
+- **Hospital (counselor, Sunita R.)**: the Operations list and Procedures (upload an English consent sheet, see the cost, generate each language, review every line against the master and its back-translation, then make it live), and the counselor desk (make a patient's session, read out the 6-digit code, send the link on WhatsApp, start it assisted on this device).
+- **Patient (Ramesh Kumar, 58)**: opens the link on a phone, enters the code, picks a language and a voice, answers the recording question, says who they are, then says each part back. Saathi explains again only what was missed, saves every question for the surgeon, and offers "Not what I said", "Stop recording" and tap buttons when it cannot hear. The end screen shows what was covered and what the surgeon will go over.
+- **Surgeon (Dr. Mehta)**: the record with what to discuss first, a timestamped transcript and the clips, the in-person re-check of each open point, "Answered in person" for each question, both signatures, Close, the closed record with print and PDF, and Verify, which recomputes every step's hash.
+- **The 3-step demo** at `/demo`: the real screens of all three roles, scripted, with Ramesh's own voice, in Hindi, Telugu or English, about 3 minutes. No microphone, no key and no Sarvam spend.
+- **Try it as a patient** on the home page makes a demo session you can talk to or type into.
+
+This prepares the consent conversation. It is not consent. The hospital consent form is signed separately.
 
 ## Run it
 
 You need Docker with Compose 2.24 or newer. No keys and no `.env` file are needed.
 
 ```sh
-docker compose up
+docker compose up --build
 ```
 
-Then open http://localhost:8740.
+Then open http://localhost:8740 and press **Watch the 3-step demo**, or sign in as staff.
+
+**Staff sign-in**: pick Sunita R. (counselor) or Dr. Mehta (surgeon). The demo PIN is **2026**. Five PINs that do not match lock that person out for 5 minutes.
 
 If port 8740 is taken, pick another one:
 
 ```sh
-HSP_PORT=8090 docker compose up
+HSP_PORT=8090 docker compose up --build
 ```
 
 In PowerShell:
 
 ```powershell
-$env:HSP_PORT=8090; docker compose up
+$env:HSP_PORT=8090; docker compose up --build
 ```
 
-`HSP_PORT` can also go in `.env`. Inside the container, `PORT` and `DATA_DIR` are set by the image.
+**Data** (sessions, records, generated scripts and clips) lives in the `hsp-data` volume and survives a restart. `docker compose down -v` deletes it; the staff, the gallbladder script and the hernia example are seeded again on the next start.
 
-Data lives in the `hsp-data` volume. `docker compose down -v` removes it.
+## Keyless or keyed
 
-## Keys are optional
+With nothing set, the app runs keyless and every screen works:
 
-With nothing set, the app runs in keyless mode. To turn on Sarvam, copy `.env.example` to `.env` and paste your key after `SARVAM_API_KEY=`. Left blank, the app stays keyless.
+| Feature                  | Keyless                                 | With `SARVAM_API_KEY`                  |
+| ------------------------ | --------------------------------------- | -------------------------------------- |
+| Listening to the patient | The browser's own speech, or typing     | Sarvam speech to text                  |
+| Say-back check           | A keyword check                         | Sarvam's model, with an English gloss  |
+| Saathi's voice           | Stored clips in `public/audio`          | The same stored clips                  |
+| Procedures: Generate     | "Key not set"; the hernia example works | Script, translations, checks and clips |
+| The 3-step demo          | Works, never calls Sarvam               | Same                                   |
 
-The setup strip on the start screen shows what each feature uses:
-
-| Feature          | Without a key         | With `SARVAM_API_KEY` |
-| ---------------- | --------------------- | --------------------- |
-| Listening        | Off                   | Sarvam speech to text |
-| Teach-back check | A basic keyword check | Sarvam's model        |
-
-The key stays on the server. The browser only learns whether each feature is on.
-
-Saathi's voice is stored clips in `public/audio`, so it plays with or without a key.
+To turn Sarvam on, copy `.env.example` to `.env` and paste the key after `SARVAM_API_KEY=`. The key stays on the server. Staff see what each feature runs on in the Setup card on the counselor desk.
 
 Other optional values (the server stops at startup if one is not valid):
 
+- `PROCEDURE_RUN_CAP_RUPEES` (default 150, up to 5000): the most one Procedures generation run may spend. The cost shows before anything is spent, and a run stops before it would go over the cap.
+- `SARVAM_DAILY_CALLS` (default 240): Sarvam calls a day from patient links; after that, listening falls back to the browser.
 - `SESSION_TTL_DAYS` (default 7, up to 365): an open session is deleted after this. A closed session is the record and is kept.
 - `HOSPITAL_NAME` (default City Hospital): shown in the staff top bar.
-- `STAFF_DEMO_PIN` (default 2026, 4 to 8 digits): the PIN of the seeded demo staff, Sunita R. (counselor) and Dr. Mehta (surgeon). It is set when the data volume is first created. Five PINs that do not match lock that person out for 5 minutes.
-- `PROCEDURE_RUN_CAP_RUPEES` (default 150): the most one Procedures generation run may spend.
+- `STAFF_DEMO_PIN` (default 2026, 4 to 8 digits): the demo staff PIN, set when the data volume is first created.
 
 ## Develop
 
@@ -82,4 +90,4 @@ npm run verify                 # typecheck, lint, test, build, guard
 | ESLint, typescript-eslint | 10.15.0, 8.72.2     |
 | Prettier                  | 3.10.1              |
 
-Demo data only. This prepares the consent conversation. It is not consent. Not for emergencies.
+Demo data only: City Hospital, Sunita R., Dr. Mehta and Ramesh Kumar are fictional. Not for emergencies.

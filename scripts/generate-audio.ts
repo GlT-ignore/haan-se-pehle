@@ -1,4 +1,4 @@
-// Makes Saathi's clips with Sarvam: node --env-file=.env scripts/generate-audio.ts [--dry-run]
+// Makes Saathi's clips, and Ramesh's for the demo tour, with Sarvam: node --env-file=.env scripts/generate-audio.ts [--dry-run]
 // A manifest of text hashes means a reviewed line regenerates only its own clips.
 import { createHash } from "node:crypto";
 import {
@@ -11,7 +11,9 @@ import {
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tts } from "../server/sarvam.ts";
+import { RAMESH_SPEAKER, rameshLines } from "../shared/ramesh.ts";
 import {
+  DemoSchema,
   forVoice,
   ProcedureSchema,
   SaathiSchema,
@@ -48,33 +50,51 @@ function spokenLines(): SpokenLine[] {
 
 type Clip = {
   key: string;
-  voice: Voice;
+  voice: string;
   language: Language;
   file: string;
   text: string;
   hash: string;
 };
 
-function plannedClips(): Clip[] {
-  const lines = spokenLines();
-  return VOICES.flatMap((voice) =>
-    LANGUAGES.flatMap((language) =>
-      lines.map((line) => {
-        const text = forVoice(line, voice)[language];
-        const key = [voice, language, line.audio].join("/");
-        return {
-          key,
-          voice,
-          language,
-          file: join(AUDIO, voice, language, line.audio + ".mp3"),
-          text,
-          hash: createHash("sha256")
-            .update([SETTINGS, key, text].join("\n"))
-            .digest("hex"),
-        };
-      }),
+function clip(voice: string, language: Language, name: string, text: string) {
+  const key = [
+    voice === RAMESH_SPEAKER ? "ramesh" : voice,
+    language,
+    name,
+  ].join("/");
+  return {
+    key,
+    voice,
+    language,
+    file: join(AUDIO, key + ".mp3"),
+    text,
+    hash: createHash("sha256")
+      .update([SETTINGS, key, text].join("\n"))
+      .digest("hex"),
+  };
+}
+
+// Ramesh's replies in the demo tour, in his own voice, under public/audio/ramesh.
+function rameshClips(): Clip[] {
+  const demo = DemoSchema.parse(readJson("demo-ramesh.json"));
+  return LANGUAGES.flatMap((language) =>
+    [...rameshLines(demo.replies[language])].map(([name, text]) =>
+      clip(RAMESH_SPEAKER, language, name, text),
     ),
   );
+}
+
+function plannedClips(): Clip[] {
+  const lines = spokenLines();
+  const saathi = VOICES.flatMap((voice: Voice) =>
+    LANGUAGES.flatMap((language) =>
+      lines.map((line) =>
+        clip(voice, language, line.audio, forVoice(line, voice)[language]),
+      ),
+    ),
+  );
+  return [...saathi, ...rameshClips()];
 }
 
 function saveManifest(manifest: Record<string, string>) {

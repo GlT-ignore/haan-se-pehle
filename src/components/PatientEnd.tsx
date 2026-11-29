@@ -118,6 +118,7 @@ export function PatientEnd({
         <div className="flex flex-col gap-3 rounded-3xl bg-surface p-5 lg:px-10 lg:py-8">
           <h1
             lang={language}
+            data-tour-stage="end"
             className="text-spoken-sm font-medium lg:text-spoken"
           >
             {(closed ? text.completeTitle : text.endTitle(name))[language]}
@@ -181,6 +182,7 @@ export function PatientEnd({
 
       {recap.questions.length > 0 && (
         <section
+          data-tour="end-questions"
           className={`${card} gap-3 border-[1.5px] border-saathi p-5 lg:p-6`}
         >
           <h2 className="flex items-center gap-2 font-semibold text-saathi">

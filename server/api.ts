@@ -4,6 +4,7 @@ import { procedureRoutes } from "./procedures-routes.ts";
 import { apiRoutes } from "./routes.ts";
 import { staffRoutes } from "./staff.ts";
 import { surgeonRoutes } from "./surgeon.ts";
+import { tourRoutes } from "./tour.ts";
 
 export type ApiSettings = {
   ttlDays: number;
@@ -19,6 +20,7 @@ export function api(db: Database.Database, settings: ApiSettings): Hono {
   const app = new Hono();
   app.route("/staff", staffRoutes(db, settings));
   app.route("/procedures", procedureRoutes(db, settings));
+  app.route("/demo", tourRoutes(db, settings));
   app.route("/", surgeonRoutes(db, settings));
   app.route("/", apiRoutes(db, settings));
   return app;

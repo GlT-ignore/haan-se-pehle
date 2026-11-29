@@ -141,7 +141,6 @@ export type RecordActions = {
   token: string;
   canAct: boolean;
   canListen: boolean;
-  scripted?: Record<string, string>;
   onSaved: () => void;
 };
 
@@ -226,7 +225,6 @@ function PointRow({
             language={language}
             name={name}
             canListen={actions.canListen}
-            scripted={actions.scripted?.[point.id]}
             open={active}
             onOpen={onActive}
             onSaved={actions.onSaved}

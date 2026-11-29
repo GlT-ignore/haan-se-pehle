@@ -28,6 +28,7 @@ export function DockButton({
   primary,
   pressed,
   disabled,
+  tour,
   onClick,
 }: {
   language: Language;
@@ -36,6 +37,8 @@ export function DockButton({
   primary?: boolean;
   pressed?: boolean;
   disabled?: boolean;
+  // What the demo tour taps.
+  tour?: string;
   onClick: () => void;
 }) {
   const circle = primary
@@ -49,6 +52,7 @@ export function DockButton({
       type="button"
       aria-pressed={pressed}
       disabled={disabled}
+      data-tour={tour}
       onClick={onClick}
       className={`flex cursor-pointer flex-col items-center gap-2 rounded-full disabled:cursor-default disabled:opacity-60 lg:flex-row lg:gap-2.5 ${pill} ${focus}`}
     >

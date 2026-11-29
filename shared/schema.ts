@@ -53,28 +53,49 @@ export const SaathiSchema = z.object({
   finalQuestion: SpokenText,
 });
 
-// What Ramesh says in the Play demo, in each language, in the order Saathi asks. {code} in identity is the code on
-// his screen, which is new for every session.
-const DemoReplies = z.object({
-  consent: z.string().min(1),
-  identity: z.string().includes("{code}"),
-  parts: z.record(z.string().min(1), z.array(z.string().min(1)).min(1)),
-  final: z.string().min(1),
+// What Ramesh says in the demo tour, in each language, in the order Saathi asks. `heard` is a mishearing the tour
+// shows before Ramesh taps "Not what I said"; his clip always says `said`. `en` is the English shown under his words.
+const DemoReply = z.object({
+  said: z.string().min(1),
+  heard: z.string().min(1).optional(),
+  en: z.string().min(1).optional(),
+});
+export const DemoRepliesSchema = z.object({
+  consent: DemoReply,
+  parts: z.record(z.string().min(1), z.array(DemoReply).min(1)),
+  final: DemoReply,
+  // What he says back on the surgeon's device when the open point is gone over in person.
+  recheck: DemoReply,
 });
 const DemoRepliesByLanguage = z.object({
-  hi: DemoReplies,
-  te: DemoReplies,
-  en: DemoReplies,
+  hi: DemoRepliesSchema,
+  te: DemoRepliesSchema,
+  en: DemoRepliesSchema,
 });
 
 export const DemoSchema = z.object({
   patientName: z.string().min(1),
+  details: z.object({
+    phone: z.string().regex(/^\d{10}$/),
+    age: z.number().int(),
+    sex: z.enum(["female", "male", "other"]),
+    mrn: z.string().min(1),
+    surgeryInDays: z.number().int().min(1),
+  }),
+  recheck: z.object({ partId: z.string().min(1), pointId: z.string().min(1) }),
   replies: DemoRepliesByLanguage,
 });
 
+export const DemoBody = z.object({
+  language: LanguageSchema.default("hi"),
+});
+
 export const DemoStartSchema = z.object({
+  id: z.string().min(1),
+  otp: z.string().regex(/^\d{6}$/),
   patientToken: z.string().min(1),
   summaryToken: z.string().min(1),
+  recheck: z.object({ partId: z.string().min(1), pointId: z.string().min(1) }),
   replies: DemoRepliesByLanguage,
 });
 
@@ -152,6 +173,8 @@ export const PatientViewSchema = z.object({
     identityDone: z.boolean(),
     ended: z.boolean(),
     closedAt: z.string().optional(),
+    // Demo sessions only: they hold nothing real, so "Try it as a patient" can open what the surgeon sees.
+    demoSummaryToken: z.string().optional(),
   }),
   procedure: ProcedureSchema,
   // The languages this operation is live in, the only ones the start screen offers.
@@ -671,6 +694,15 @@ export const EditLineBody = z.object({
 
 export type Point = z.infer<typeof PointSchema>;
 export type Procedure = z.infer<typeof ProcedureSchema>;
+// The demo tour's look at the hospital side: the seeded operations, the form lists and the hernia example's review.
+export const TourHospitalSchema = z.object({
+  hospital: z.string().min(1),
+  operations: z.array(OperationSchema),
+  surgeons: z.array(z.object({ id: z.number().int(), name: z.string() })),
+  live: z.array(LiveProcedureSchema),
+  exampleId: z.number().int(),
+});
+
 export type PatientView = z.infer<typeof PatientViewSchema>;
 export type SpokenLine = z.infer<typeof SpokenText>;
 export type Part = z.infer<typeof PartSchema>;
@@ -683,6 +715,8 @@ export type Undone = z.infer<typeof UndoneSchema>;
 export type ConsentHeard = z.infer<typeof ConsentHeardSchema>;
 export type Demo = z.infer<typeof DemoSchema>;
 export type DemoStart = z.infer<typeof DemoStartSchema>;
+export type DemoReply = z.infer<typeof DemoReply>;
+export type DemoReplies = z.infer<typeof DemoRepliesSchema>;
 export type StaffRole = z.infer<typeof StaffRoleSchema>;
 export type StaffPeople = z.infer<typeof StaffPeopleSchema>;
 export type StaffMe = z.infer<typeof StaffMeSchema>;
@@ -709,6 +743,7 @@ export type SheetInfo = z.infer<typeof SheetInfoSchema>;
 export type Run = z.infer<typeof RunSchema>;
 export type Review = z.infer<typeof ReviewSchema>;
 export type ReviewLine = z.infer<typeof ReviewLineSchema>;
+export type TourHospital = z.infer<typeof TourHospitalSchema>;
 
 export function forVoice<T extends { hi: string; hiMale?: string }>(
   text: T,

@@ -17,10 +17,12 @@ import {
   PatientViewSchema,
   RecheckHeardSchema,
   RecordViewSchema,
+  ReviewSchema,
   StaffMeSchema,
   StaffPeopleSchema,
   SurgeonSessionSchema,
   TappedSchema,
+  TourHospitalSchema,
   UndoneSchema,
   VerifySchema,
   type Config,
@@ -39,9 +41,11 @@ import {
   type PatientView,
   type RecheckHeard,
   type RecordView,
+  type Review,
   type StaffMe,
   type StaffPeople,
   type SurgeonSession,
+  type TourHospital,
   type Undone,
   type Verify,
   type Voice,
@@ -90,13 +94,13 @@ export class AlreadySavedError extends Error {
 // The server can take up to 8 s for speech to text, then 8 s for the check and the voice (server/sarvam.ts TIMEOUT_MS).
 const SPEECH_TIMEOUT_MS = 30_000;
 
-// The Play demo is a real session the server marks as a demo, so the same code runs and Sarvam is never called.
-export async function startDemo(): Promise<DemoStart> {
+// A demo session (the tour, Try it as a patient) is a real session the server marks as a demo, so the same code runs and Sarvam is never called.
+export async function startDemo(language: Language): Promise<DemoStart> {
   try {
     const res = await fetch("/api/demo", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: "{}",
+      body: JSON.stringify({ language }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (res.status === 429) {
@@ -634,4 +638,29 @@ export async function startAssisted(
       postJson({ helperName }),
     )
   ).patientToken;
+}
+
+// The demo tour's hospital step: read-only, no sign-in.
+export async function getTourHospital(
+  signal: AbortSignal,
+): Promise<TourHospital> {
+  return getJson("/api/demo/hospital", TourHospitalSchema, signal);
+}
+
+export async function getTourReview(
+  language: Language,
+  signal: AbortSignal,
+): Promise<Review> {
+  return getJson(`/api/demo/review/${language}`, ReviewSchema, signal);
+}
+
+export async function getTourDesk(
+  summaryToken: string,
+  signal: AbortSignal,
+): Promise<CounselorSession> {
+  return getJson(
+    `/api/demo/desk/${summaryToken}`,
+    CounselorSessionSchema,
+    signal,
+  );
 }

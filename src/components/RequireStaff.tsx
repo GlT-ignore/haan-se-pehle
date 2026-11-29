@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
 import type { StaffMe, StaffRole } from "../../shared/schema.ts";
 import { getStaffMe, signOut } from "../api.ts";
+import { InTour } from "../tour/context.ts";
 import { copy } from "../copy.ts";
 import { TopBar } from "./TopBar.tsx";
 
@@ -37,13 +38,14 @@ export function StaffTopBar({
   help?: readonly string[];
 }) {
   const leave = useSignOut();
+  const tour = useContext(InTour);
   return (
     <TopBar
       language="en"
       context={context}
       person={me.chip}
       hospital={me.hospital}
-      onSignOut={() => void leave()}
+      onSignOut={tour ? undefined : () => void leave()}
       help={help}
     />
   );

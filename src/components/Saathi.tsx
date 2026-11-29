@@ -73,14 +73,18 @@ function Avatar({
   language,
   welcome,
   patient = false,
+  name,
 }: {
   language: Language;
   welcome: boolean;
   patient?: boolean;
+  name?: string;
 }) {
   const initial = (
     <span className="pt-0.5 font-semibold text-surface">
-      {(patient ? text.youInitial : text.initial)[language]}
+      {patient && name
+        ? name.slice(0, 1)
+        : (patient ? text.youInitial : text.initial)[language]}
     </span>
   );
   if (welcome)
@@ -132,15 +136,17 @@ function YouListening({
   language,
   voice,
   note,
+  name,
 }: {
   language: Language;
   voice: Voice;
   note: Tri | undefined;
+  name: string | undefined;
 }) {
   return (
     <span className="min-w-0">
       <span className="block font-semibold text-ramesh">
-        {pair(text.you, language)}
+        {name ?? pair(text.you, language)}
       </span>
       <span className="block text-ink-2">
         {pair(note ?? forVoice(text.listeningTo, voice), language)}
@@ -187,25 +193,41 @@ export function SpeakerCard({
   voice,
   state,
   note,
+  patientName,
   children,
 }: {
   language: Language;
   voice: Voice;
   state: SpeakerState;
   note?: Tri;
+  // The demo tour names Ramesh; a real patient sees "You".
+  patientName?: string;
   children: ReactNode;
 }) {
   const patient = patientTurn(state);
   return (
-    <section className="rounded-[28px] bg-bezel p-1.5 shadow-speaker lg:rounded-[30px]">
+    <section
+      data-tour-speaker={state}
+      className="rounded-[28px] bg-bezel p-1.5 shadow-speaker lg:rounded-[30px]"
+    >
       <div className="overflow-hidden rounded-3xl bg-surface">
         <div
           className={`flex min-h-36 flex-col justify-center gap-3 bg-linear-to-r py-3.5 pr-4 pl-3.5 lg:min-h-[98px] lg:flex-row lg:items-center lg:gap-5 lg:py-[18px] lg:pr-7 lg:pl-5 ${patient ? "from-ramesh-deep to-ramesh-pale" : "from-saathi-deep to-saathi-pale"}`}
         >
           <div className="flex items-center gap-3 lg:contents">
-            <Avatar language={language} welcome={false} patient={patient} />
+            <Avatar
+              language={language}
+              welcome={false}
+              patient={patient}
+              name={patientName}
+            />
             {patient ? (
-              <YouListening language={language} voice={voice} note={note} />
+              <YouListening
+                language={language}
+                voice={voice}
+                note={note}
+                name={patientName}
+              />
             ) : (
               <Who language={language} split />
             )}
@@ -241,6 +263,7 @@ export function SpokenLine({
   voice,
   line,
   words,
+  gloss,
   state,
   art,
 }: {
@@ -248,6 +271,8 @@ export function SpokenLine({
   voice: Voice;
   line: Tri;
   words?: string;
+  // English under the patient's words, only where it is known (the demo tour's script).
+  gloss?: string;
   state: SpeakerState;
   art: string | undefined;
 }) {
@@ -276,6 +301,14 @@ export function SpokenLine({
             className="text-spoken-sm font-medium break-words lg:text-spoken"
           >
             {line[language]}
+          </p>
+        )}
+        {gloss !== undefined && language !== "en" && (
+          <p
+            lang="en"
+            className="text-xl leading-7 break-words text-ink-2 lg:text-spoken-en"
+          >
+            {gloss}
           </p>
         )}
         {words === undefined && language !== "en" && (

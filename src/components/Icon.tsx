@@ -10,6 +10,10 @@ const PATHS = {
     "M12 17H12.01",
   ],
   arrow: ["M5 12H19", "M12 5L19 12L12 19"],
+  // The arrow mirrored, for the tour's Back.
+  back: ["M19 12H5", "M12 19L5 12L12 5"],
+  // Skip: a play arrow up to a bar.
+  skip: ["M5 5L15 12L5 19V5Z", "M19 5V19"],
   play: ["M7 4L20 12L7 20V4Z"],
   stop: [
     "M8 6H16C17.1 6 18 6.9 18 8V16C18 17.1 17.1 18 16 18H8C6.9 18 6 17.1 6 16V8C6 6.9 6.9 6 8 6Z",

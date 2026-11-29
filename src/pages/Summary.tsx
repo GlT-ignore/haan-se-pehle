@@ -12,10 +12,15 @@ import {
   TranscriptCard,
   clipsInOrder,
 } from "../components/surgeon/Side.tsx";
-import { CloseCard, ClosedCard } from "../components/surgeon/Signing.tsx";
+import {
+  CloseCard,
+  ClosedCard,
+  type Stroke,
+} from "../components/surgeon/Signing.tsx";
 import { useClips } from "../components/surgeon/useClips.ts";
 import { TopBar } from "../components/TopBar.tsx";
 import { copy } from "../copy.ts";
+import { Notice } from "./Notice.tsx";
 
 const text = copy.surgeon;
 const CONTEXT = `${text.context} · ${text.contextNote}`;
@@ -34,8 +39,12 @@ export function useRecord(token: string) {
         setError(undefined);
       } catch (err) {
         if (controller.signal.aborted) return;
+        if (err instanceof RefusedError) {
+          setError(text.gone);
+          return;
+        }
         console.error("Could not load the record", err);
-        setError(err instanceof RefusedError ? text.gone : text.loadError);
+        setError(text.loadError);
       }
     };
     void load();
@@ -53,9 +62,11 @@ function partsOpenFirst(record: RecordView) {
   return [...record.parts].sort((a, b) => open(a) - open(b));
 }
 
-function useSignedIn(): StaffMe | undefined {
+// Skipped until it is needed, so a demo record makes no request that answers 401 in the console.
+function useSignedIn(skip: boolean): StaffMe | undefined {
   const [me, setMe] = useState<StaffMe | undefined>();
   useEffect(() => {
+    if (skip) return;
     const controller = new AbortController();
     const load = async () => {
       try {
@@ -67,21 +78,24 @@ function useSignedIn(): StaffMe | undefined {
     };
     void load();
     return () => controller.abort();
-  }, []);
+  }, [skip]);
   return me;
 }
 
-// The surgeon's screen for one conversation (Figma 6 to 9). The demo tour renders it with a demo session's token and,
-// to type for the patient, scripted words per point id.
+// The surgeon's screen for one conversation (Figma 6 to 9). The demo tour renders it with a demo session's token and
+// the signatures it draws.
 export function SurgeonRecord({
   token,
-  scripted,
+  tour,
 }: {
   token: string;
-  scripted?: Record<string, string>;
+  tour?: { autographs: { patient?: Stroke[]; surgeon?: Stroke[] } };
 }) {
   const { record, error, reload } = useRecord(token);
-  const me = useSignedIn();
+  // A demo session acts as its surgeon with no sign-in, so it makes no staff check either.
+  const me = useSignedIn(
+    tour !== undefined || record === undefined || record.session.demo,
+  );
   const clips = useClips();
   const [activePoint, setActivePoint] = useState<string | undefined>();
 
@@ -91,6 +105,10 @@ export function SurgeonRecord({
     <TopBar language="en" context={CONTEXT} hospital={record?.hospital} />
   );
 
+  if (error === text.gone)
+    return (
+      <Notice title={copy.badLink} text={text.goneLead} context={CONTEXT} />
+    );
   if (!record)
     return (
       <div className="min-h-dvh">
@@ -108,7 +126,6 @@ export function SurgeonRecord({
     token,
     canAct: record.canAct,
     canListen: !record.keyless && !record.session.demo,
-    scripted,
     onSaved: reload,
   };
   const hasClips = clipsInOrder(record).length > 0;
@@ -160,6 +177,7 @@ export function SurgeonRecord({
               record={record}
               token={token}
               surgeonName={record.actor ?? ""}
+              autographs={tour?.autographs}
               onClosed={reload}
             />
           )}

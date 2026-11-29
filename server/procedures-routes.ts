@@ -76,7 +76,7 @@ type VersionRow = {
   created_at: string;
 };
 
-function operations(db: Database.Database): Operation[] {
+export function operations(db: Database.Database): Operation[] {
   const procedures = db
     .prepare("SELECT id, name_en FROM procedures ORDER BY id")
     .all() as { id: number; name_en: string }[];
@@ -161,7 +161,7 @@ function clipPath(
   return undefined;
 }
 
-function review(
+export function review(
   db: Database.Database,
   procedureId: number,
   language: Language,
@@ -327,6 +327,24 @@ const id = (c: Context) => Number(c.req.param("id"));
 export type ProcedureSettings = { procedureRunCapRupees?: number };
 
 // Mounted at /api/procedures. Every route here is for signed-in staff.
+// The counselor form's operation list: every live language of every operation.
+export function liveProcedures(db: Database.Database): LiveProcedure[] {
+  return liveVersions(db).flatMap((v) =>
+    v.content
+      ? [
+          {
+            versionId: v.id,
+            slug: v.slug,
+            nameEn: v.nameEn,
+            language: v.language,
+            version: v.version,
+            title: v.content.title,
+          },
+        ]
+      : [],
+  );
+}
+
 export function procedureRoutes(
   db: Database.Database,
   settings: ProcedureSettings = {},
@@ -337,23 +355,7 @@ export function procedureRoutes(
   api.use("*", requireStaff(db));
   const counselor = requireStaff(db, "counselor");
 
-  api.get("/live", (c) => {
-    const live: LiveProcedure[] = liveVersions(db).flatMap((v) =>
-      v.content
-        ? [
-            {
-              versionId: v.id,
-              slug: v.slug,
-              nameEn: v.nameEn,
-              language: v.language,
-              version: v.version,
-              title: v.content.title,
-            },
-          ]
-        : [],
-    );
-    return c.json(live);
-  });
+  api.get("/live", (c) => c.json(liveProcedures(db)));
 
   api.get("/setup", (c) => c.json({ capPaise, mode: sarvamMode() }));
 

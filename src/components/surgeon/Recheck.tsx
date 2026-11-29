@@ -36,7 +36,6 @@ export function Recheck({
   language,
   name,
   canListen,
-  scripted,
   open,
   onOpen,
   onSaved,
@@ -47,7 +46,6 @@ export function Recheck({
   language: Language;
   name: string;
   canListen: boolean;
-  scripted?: string;
   open: boolean;
   onOpen: (open: boolean) => void;
   onSaved: () => void;
@@ -55,7 +53,8 @@ export function Recheck({
   const [phase, setPhase] = useState<Phase>({ kind: "ready" });
   const [listening, setListening] = useState(canListen);
   const [why, setWhy] = useState<string | undefined>();
-  const [typed, setTyped] = useState(scripted ?? "");
+  // In the demo tour the tour types Ramesh's words itself, as he says them.
+  const [typed, setTyped] = useState("");
   const listener = useListener((heard) => void onHeard(heard));
 
   const typeInstead = (reason: string) => {
@@ -137,6 +136,7 @@ export function Recheck({
       <button
         type="button"
         onClick={() => onOpen(true)}
+        data-tour="recheck"
         className={`${small} self-start`}
       >
         <Icon name="user" />
@@ -246,6 +246,7 @@ export function Recheck({
             onClick={() =>
               void send({ kind: "text", text: typed, source: "typed" })
             }
+            data-tour="recheck-done"
             className={strong}
           >
             <Icon name="stop" />

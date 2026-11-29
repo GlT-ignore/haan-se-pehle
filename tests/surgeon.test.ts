@@ -14,6 +14,7 @@ import {
 } from "../server/record.ts";
 import { seedStaff, staffList } from "../server/staff.ts";
 import {
+  DemoStartSchema,
   RecordViewSchema,
   SurgeonSessionSchema,
   VerifySchema,
@@ -270,18 +271,18 @@ describe("the record view", () => {
 
   it("shows the scripted English under a demo answer", async () => {
     const demo = await post("demo", {});
-    const { patientToken, summaryToken } = await demo.json();
+    const { patientToken, summaryToken, replies } = DemoStartSchema.parse(
+      await demo.json(),
+    );
+    const [said, asked] = replies.hi.parts.risks;
     await post(`s/${patientToken}/consent`, { recordOk: true });
-    await say(
-      patientToken,
-      "risks",
-      "खून बह सकता है और इन्फेक्शन हो सकता है। बाइल लीक क्या है?",
-    );
+    await say(patientToken, "risks", said.said);
+    await say(patientToken, "risks", asked.said);
     const record = await view(summaryToken);
-    expect(pointOf(record, "risks", "bleeding").words?.english).toBe(
-      "there can be bleeding and infection. what is a bile leak?",
+    expect(pointOf(record, "risks", "bleeding").words?.english).toBe(said.en);
+    expect(record.questions[0].english).toBe(
+      "Can I take my sugar medicine before the operation?",
     );
-    expect(record.questions[0].english).toBe("what is a bile leak?");
   });
 
   it("stores the English from a keyed check with the answer and shows it", async () => {

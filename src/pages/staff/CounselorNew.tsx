@@ -42,11 +42,21 @@ function indiaDay(daysAhead: number): string {
 
 type Surgeon = { id: number; name: string };
 
-export function CounselorNew({ me }: { me: StaffMe }) {
-  const [surgeons, setSurgeons] = useState<Surgeon[]>([]);
-  const [procedures, setProcedures] = useState<LiveProcedure[]>([]);
+// The demo tour fills the same form with the seeded lists and makes a demo session instead of a real one.
+export type TourForm = {
+  surgeons: Surgeon[];
+  procedures: LiveProcedure[];
+  create: (language: Language) => Promise<void>;
+};
+
+export function CounselorNew({ me, tour }: { me: StaffMe; tour?: TourForm }) {
+  const [loadedSurgeons, setSurgeons] = useState<Surgeon[]>([]);
+  const [loadedProcedures, setProcedures] = useState<LiveProcedure[]>([]);
+  const surgeons = tour?.surgeons ?? loadedSurgeons;
+  const procedures = tour?.procedures ?? loadedProcedures;
 
   useEffect(() => {
+    if (tour) return;
     const controller = new AbortController();
     const load = async () => {
       try {
@@ -63,7 +73,7 @@ export function CounselorNew({ me }: { me: StaffMe }) {
     };
     void load();
     return () => controller.abort();
-  }, []);
+  }, [tour]);
 
   return (
     <Shell
@@ -71,7 +81,11 @@ export function CounselorNew({ me }: { me: StaffMe }) {
       side={<HowItWorks />}
     >
       <Heading title={text.title} hi={text.titleHi} />
-      <SessionForm surgeons={surgeons} procedures={procedures} />
+      <SessionForm
+        surgeons={surgeons}
+        procedures={procedures}
+        create={tour?.create}
+      />
       <NotConsentLine />
     </Shell>
   );
@@ -121,7 +135,9 @@ function Pick<T extends string>({
   return (
     <fieldset className="flex min-w-0 flex-col gap-2">
       <legend className="mb-2 font-semibold">{legend}</legend>
-      <div className={`flex gap-2 ${column ? "flex-col" : "flex-row"}`}>
+      <div
+        className={`flex gap-2 ${column ? "flex-col" : "flex-col sm:flex-row"}`}
+      >
         {options.map((option) => {
           const chosen = value === option.id;
           return (
@@ -155,9 +171,11 @@ function Pick<T extends string>({
 function SessionForm({
   surgeons,
   procedures,
+  create,
 }: {
   surgeons: Surgeon[];
   procedures: LiveProcedure[];
+  create: TourForm["create"] | undefined;
 }) {
   const navigate = useNavigate();
   const [name, setName] = useState<string>(text.nameDefault);
@@ -195,6 +213,10 @@ function SessionForm({
     if (surgeon === undefined) return;
     setBusy(true);
     setError(undefined);
+    if (create) {
+      await create(language);
+      return;
+    }
     try {
       const created = await createDeskSession({
         patientName: name,
@@ -401,6 +423,7 @@ function SessionForm({
       <div className="flex flex-col gap-3">
         <button
           type="submit"
+          data-tour="create"
           disabled={busy || incomplete}
           className={`${pill.primary} w-full font-semibold lg:w-fit`}
         >

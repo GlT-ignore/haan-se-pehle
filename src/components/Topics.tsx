@@ -90,6 +90,7 @@ export function TopicCard({
   voice: Voice;
   topics: Topic[];
 }) {
+  const anyArt = topics.some((topic) => topic.art !== undefined);
   return (
     <section className={`${card} gap-1 px-6 py-5`}>
       <h2 className="flex flex-wrap gap-x-2 pb-2">
@@ -106,12 +107,17 @@ export function TopicCard({
             <span className="grid size-6 shrink-0 place-items-center">
               <Marker state={topic.state} size="size-5" />
             </span>
-            {topic.art && (
+            {topic.art ? (
               <span
                 className={`grid h-11 w-[38px] shrink-0 place-items-center rounded-xl border border-hairline ${active(topic.state) ? "bg-saathi-tint" : "bg-canvas"}`}
               >
                 <img src={topic.art} alt="" className="size-9" />
               </span>
+            ) : (
+              // A point with no drawing keeps the tile's room, so the names still start in one column.
+              anyArt && (
+                <span aria-hidden="true" className="w-[38px] shrink-0" />
+              )
             )}
             <span className="min-w-0 flex-1">
               <span className="block text-xl leading-[30px] font-medium">

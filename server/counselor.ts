@@ -43,6 +43,62 @@ function isCalendarDate(date: string): boolean {
   return !Number.isNaN(time) && new Date(time).toISOString().startsWith(date);
 }
 
+function procedureOf(db: Database.Database, session: SessionRow) {
+  const version = loadVersion(db, session.procedure_version_id);
+  if (!version?.content)
+    throw new Error(`Session ${session.id} has no procedure content`);
+  return { version, content: version.content };
+}
+
+const nameOf = (db: Database.Database, id: number | undefined) =>
+  id === undefined ? undefined : staffById(db, id)?.name;
+
+// The counselor's view of one conversation; the demo tour shows it for a demo session too.
+export function deskDetail(
+  db: Database.Database,
+  session: SessionRow,
+): CounselorSession {
+  const { version, content } = procedureOf(db, session);
+  const states = partStates(db, session, content);
+  return {
+    id: session.id,
+    patientName: session.patient_name,
+    phone: session.phone,
+    age: session.age,
+    sex: session.sex,
+    mrn: session.mrn,
+    surgeryDate: session.surgery_date,
+    surgeon: nameOf(db, session.surgeon_id),
+    language: session.language,
+    procedure: { nameEn: version.nameEn, title: content.title },
+    consentPath: session.consent_path,
+    pathReason: session.path_reason,
+    guardianName: session.guardian_name,
+    guardianRelation: session.guardian_relation,
+    patientToken: session.patient_token,
+    summaryToken: session.summary_token,
+    expiresAt: session.expires_at,
+    status: sessionStatus(db, session, content),
+    codeLocked: codeLocked(session),
+    codeEnteredAt: session.otp_verified_at,
+    assistedBy: session.assisted_by,
+    recordingStopped: session.recording_stopped_at !== undefined,
+    parts: content.parts.map((part, i) => {
+      const state = states[i];
+      return {
+        title: part.title,
+        state: state?.finished
+          ? "done"
+          : state?.reached
+            ? "in_progress"
+            : "not_reached",
+      };
+    }),
+    closedAt: session.closed_at,
+    closedBy: nameOf(db, session.closed_by),
+  };
+}
+
 // The counselor desk (S1 to S4, S14): create a conversation, see each one, read out the code, start it assisted.
 export function counselorRoutes(
   db: Database.Database,
@@ -52,61 +108,9 @@ export function counselorRoutes(
   api.onError(closedRace);
   const counselor = requireStaff(db, "counselor");
 
-  function procedureOf(session: SessionRow) {
-    const version = loadVersion(db, session.procedure_version_id);
-    if (!version?.content)
-      throw new Error(`Session ${session.id} has no procedure content`);
-    return { version, content: version.content };
-  }
-
-  const nameOf = (id: number | undefined) =>
-    id === undefined ? undefined : staffById(db, id)?.name;
-
   function staffSession(id: string): SessionRow | undefined {
     const session = sessionById(db, id);
     return session && session.is_demo === 0 ? session : undefined;
-  }
-
-  function detailOf(session: SessionRow): CounselorSession {
-    const { version, content } = procedureOf(session);
-    const states = partStates(db, session, content);
-    return {
-      id: session.id,
-      patientName: session.patient_name,
-      phone: session.phone,
-      age: session.age,
-      sex: session.sex,
-      mrn: session.mrn,
-      surgeryDate: session.surgery_date,
-      surgeon: nameOf(session.surgeon_id),
-      language: session.language,
-      procedure: { nameEn: version.nameEn, title: content.title },
-      consentPath: session.consent_path,
-      pathReason: session.path_reason,
-      guardianName: session.guardian_name,
-      guardianRelation: session.guardian_relation,
-      patientToken: session.patient_token,
-      summaryToken: session.summary_token,
-      expiresAt: session.expires_at,
-      status: sessionStatus(db, session, content),
-      codeLocked: codeLocked(session),
-      codeEnteredAt: session.otp_verified_at,
-      assistedBy: session.assisted_by,
-      recordingStopped: session.recording_stopped_at !== undefined,
-      parts: content.parts.map((part, i) => {
-        const state = states[i];
-        return {
-          title: part.title,
-          state: state?.finished
-            ? "done"
-            : state?.reached
-              ? "in_progress"
-              : "not_reached",
-        };
-      }),
-      closedAt: session.closed_at,
-      closedBy: nameOf(session.closed_by),
-    };
   }
 
   // A new code turns off every device that entered the old one, and clears the lock.
@@ -213,7 +217,7 @@ export function counselorRoutes(
         .all(LIST_LIMIT) as Record<string, unknown>[]
     ).map((row) => withoutNulls<SessionRow>(row));
     const list: CounselorSessionRow[] = rows.map((session) => {
-      const { version, content } = procedureOf(session);
+      const { version, content } = procedureOf(db, session);
       return {
         id: session.id,
         patientName: session.patient_name,
@@ -229,7 +233,7 @@ export function counselorRoutes(
   api.get("/sessions/:id", counselor, (c) => {
     const session = staffSession(c.req.param("id"));
     if (!session) return c.json(NO_SESSION, 404);
-    return c.json(detailOf(session));
+    return c.json(deskDetail(db, session));
   });
 
   api.post("/sessions/:id/code", counselor, requireJson, async (c) => {

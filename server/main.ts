@@ -41,6 +41,8 @@ app.route(
 );
 // Before the static files: generated clips live in the data volume, not in dist.
 app.route("/audio", procedureClips(db));
+// Browsers still ask for /favicon.ico; without this the page fallback below would answer it with HTML.
+app.get("/favicon.ico", (c) => c.redirect("/favicon.svg", 301));
 app.use("*", serveStatic({ root: DIST }));
 app.get("*", serveStatic({ root: DIST, path: "index.html" }));
 app.onError((error, c) => {

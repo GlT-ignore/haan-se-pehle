@@ -1,21 +1,23 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { SessionStatus, StaffMe } from "../../../shared/schema.ts";
 import { useSignOut } from "../../components/RequireStaff.tsx";
 import { card, pill } from "../../components/styles.ts";
 import { TopBar } from "../../components/TopBar.tsx";
 import { copy } from "../../copy.ts";
+import { InTour } from "../../tour/context.ts";
 
 const text = copy.counselor;
 
 export function CounselorTopBar({ me, task }: { me: StaffMe; task?: string }) {
   const leave = useSignOut();
+  const tour = useContext(InTour);
   return (
     <TopBar
       language="en"
       context={task ? `${text.context}  ·  ${task}` : text.context}
       person={me.chip}
       hospital={me.hospital}
-      onSignOut={() => void leave()}
+      onSignOut={tour ? undefined : () => void leave()}
       help={text.help}
     />
   );

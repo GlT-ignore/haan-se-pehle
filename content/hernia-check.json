@@ -1,0 +1,18 @@
+{
+  "hi": {
+    "risks.risks-l1": "Every operation has some risks.",
+    "risks.risks-l2": "There can be bleeding in the groin, or a bruise can form.",
+    "risks.risks-l3": "The wound can get an infection.",
+    "risks.risks-l4": "Some people may have trouble passing urine for a short time.",
+    "risks.risks-l5": "Some people may have pain or numbness in the groin for a long time.",
+    "risks.risks-l6": "Even after it is fixed well, the hernia can come back."
+  },
+  "te": {
+    "risks.risks-l1": "Every operation has some risks.",
+    "risks.risks-l2": "There may be bleeding or a bruised mark in the groin.",
+    "risks.risks-l3": "The wound may get an infection.",
+    "risks.risks-l4": "For some people, passing urine may be hard for some time.",
+    "risks.risks-l5": "For some people, pain or numbness in the groin may stay for a long time.",
+    "risks.risks-l6": "Even after a good repair, the hernia may come back."
+  }
+}

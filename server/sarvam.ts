@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Language, Mode, Part, Voice } from "../shared/schema.ts";
+import type { Language, Mode, Part } from "../shared/schema.ts";
 
 const BASE_URL = "https://api.sarvam.ai";
 const TIMEOUT_MS = 8_000;
@@ -109,9 +109,10 @@ export async function stt(
 const TtsResponse = z.object({ audios: z.array(z.string().min(1)).min(1) });
 
 // Field names and codecs from docs.sarvam.ai/api-reference-docs/text-to-speech/convert.
+// voice is any bulbul:v3 speaker: Saathi's two, or Ramesh's in the demo tour (scripts only).
 export async function tts(
   text: string,
-  speech: { language: Language; voice: Voice },
+  speech: { language: Language; voice: string },
 ): Promise<TtsResult> {
   const key = apiKey();
   if (!key) return { kind: "keyless" };
