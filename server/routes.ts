@@ -154,30 +154,46 @@ async function englishOf(
 
 // A failed, keyless or out-of-budget Sarvam check falls back to the keyword check, so an answer is never lost.
 // The model can only add Covered points the keyword check missed; questions are always the patient's own sentences.
-// paid spends one call from the day's budget each time it says yes.
+// paid spends one call from the day's budget each time it says yes. Hints are the model's quotes that are the
+// patient's words but hold no cue word of the point: shown to the surgeon on an open point, never Covered.
 export async function checkAnswer(
   part: Part,
   text: string,
   language: Language,
   paid: () => boolean,
+  procedure: Procedure,
 ) {
   const keyword = match(part.points, text);
   if (!paid())
-    return { kind: "keyword" as const, ...keyword, english: undefined };
+    return {
+      kind: "keyword" as const,
+      ...keyword,
+      english: undefined,
+      hints: [],
+    };
   const [keyed, english] = await Promise.all([
     check(part, text),
     englishOf(text, language, paid),
   ]);
   if (keyed.kind !== "ok")
-    return { kind: "keyword" as const, ...keyword, english };
-  const quoted = confirmQuoted(part.points, text, keyed.covered);
+    return { kind: "keyword" as const, ...keyword, english, hints: [] };
+  const quoted = confirmQuoted(
+    part.points,
+    text,
+    keyed.covered,
+    procedure.parts.flatMap((p) => (p.id === part.id ? [] : p.points)),
+  );
+  const covered = part.points
+    .map((p) => p.id)
+    .filter(
+      (id) => keyword.covered.includes(id) || quoted.covered.includes(id),
+    );
   return {
     kind: "sarvam" as const,
-    covered: part.points
-      .map((p) => p.id)
-      .filter((id) => keyword.covered.includes(id) || quoted.includes(id)),
+    covered,
     questions: keyword.questions,
     english,
+    hints: quoted.hints.filter((h) => !covered.includes(h.pointId)),
   };
 }
 
@@ -514,9 +530,8 @@ export function apiRoutes(
       if (!session) return c.json(GONE, 404);
       const closed = sealed(c, session);
       if (closed) return closed;
-      const part = procedureOf(session).parts.find(
-        (p) => p.id === c.req.param("partId"),
-      );
+      const procedure = procedureOf(session);
+      const part = procedure.parts.find((p) => p.id === c.req.param("partId"));
       if (!part) return c.json({ error: "No such part." }, 404);
       if (session.record_ok === undefined) return c.json(RECORD_FIRST, 409);
       const progress = partProgress(db, session.id, part.id);
@@ -546,6 +561,7 @@ export function apiRoutes(
         words.text,
         session.language,
         () => paidCall(session),
+        procedure,
       );
       const answer = {
         partId: part.id,
@@ -580,6 +596,7 @@ export function apiRoutes(
           english: checked.english,
           // Every English line saved is the translate model's; a line saved before this flag has no flag at all.
           machineEnglish: checked.english !== undefined,
+          hints: checked.hints.length > 0 ? checked.hints : undefined,
           assistedBy,
         });
         return answerId;

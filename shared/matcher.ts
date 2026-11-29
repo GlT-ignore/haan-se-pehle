@@ -570,16 +570,22 @@ function bare(text: string): string {
     .trim();
 }
 
+export type QuoteHint = { pointId: string; quote: string };
+
 // The model can name a point the patient never said, so a point counts only when its quote is the patient's own
 // whole words in a statement: not in a question (or the topic just before one), and not in an answer with a negator.
 // Live, the model gave "मुझे बेहोश करेंगे" (put to sleep) for warning signs and "एक हफ्ते में काम पर लौट सकता हूँ" (back
 // to work) for pain, so a quote counts only with a cue word of its own point, and not when given for another point too.
+// A quote that passes all but the cue word is a hint for the surgeon, unless it states a point here or in another part.
 export function confirmQuoted(
   points: Point[],
   text: string,
-  covered: { id: string; quote: string }[],
-): string[] {
-  if (NEGATOR.test(normalize(text))) return [];
+  claims: { id: string; quote: string }[],
+  elsewhere: Point[] = [],
+): { covered: string[]; hints: QuoteHint[] } {
+  const covered: string[] = [];
+  const hints: QuoteHint[] = [];
+  if (NEGATOR.test(normalize(text))) return { covered, hints };
   // Statements next to each other are joined, so a quote across a sentence end still counts.
   const runs: string[] = [];
   let run: string[] = [];
@@ -593,22 +599,37 @@ export function confirmQuoted(
       run = [];
     }
   }
-  return covered.flatMap(({ id, quote }) => {
+  for (const { id, quote } of claims) {
     const said = bare(quote);
     const point = points.find((p) => p.id === id);
-    if (!point || covered.some((c) => c.id !== id && bare(c.quote) === said))
-      return [];
+    if (
+      !point ||
+      !/\p{L}/u.test(said) ||
+      claims.some((c) => c.id !== id && bare(c.quote) === said)
+    )
+      continue;
     // The cue word is read in the answer, not in the quote alone: "blood" quoted out of "blood test" is no cue.
     const whole = new RegExp(`(?<!${EDGE})${escape(said)}(?!${EDGE})`, "gu");
-    return runs.some((r) => {
+    const spans = runs.flatMap((r) => {
       const open = blankExcluded(point, r);
-      return [...r.matchAll(whole)].some((m) =>
-        statesPoint(point, open.slice(m.index, m.index + m[0].length)),
+      return [...r.matchAll(whole)].map((m) =>
+        open.slice(m.index, m.index + m[0].length),
       );
-    })
-      ? [id]
-      : [];
-  });
+    });
+    if (spans.some((span) => statesPoint(point, span))) covered.push(id);
+    else if (
+      spans.length > 0 &&
+      !hints.some((h) => h.pointId === id) &&
+      ![...points, ...elsewhere].some(
+        (p) => p.id !== id && statesPoint(p, said),
+      )
+    )
+      hints.push({ pointId: id, quote: quote.trim() });
+  }
+  return {
+    covered,
+    hints: hints.filter((h) => !covered.includes(h.pointId)),
+  };
 }
 
 function readSentences(points: Point[], text: string) {

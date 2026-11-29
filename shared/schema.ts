@@ -468,6 +468,8 @@ const RecordPointSchema = z.object({
     })
     .optional(),
   note: z.object({ at: z.string(), by: z.string() }).optional(),
+  // An open point only: the model's quote of the patient's words that holds no cue word of the point.
+  hint: z.string().optional(),
 });
 
 const TranscriptEntrySchema = z.discriminatedUnion("kind", [

@@ -545,7 +545,7 @@ describe("confirmQuoted", () => {
     ["a Telugu joiner", "గాల్‌బ్లాడర్ తీసేస్తారు", "removal", "గాల్బ్లాడర్ తీసేస్తారు"],
     ["a sentence end", "Khoon. Beh sakta hai.", "bleeding", "khoon beh"],
   ])("finds the quote across %s", (_label, said, id, quote) => {
-    expect(confirmQuoted(points, said, [{ id, quote }])).toEqual([id]);
+    expect(confirmQuoted(points, said, [{ id, quote }]).covered).toEqual([id]);
   });
 });
 
@@ -588,6 +588,70 @@ describe("confirmQuoted needs the point's own cue word in its quote", () => {
     ],
   ])("refuses %s", (_label, points, said, claims) => {
     const covered = claims.map(([id, quote]) => ({ id, quote }));
-    expect(confirmQuoted(points, said, covered)).toEqual([]);
+    expect(confirmQuoted(points, said, covered).covered).toEqual([]);
+  });
+});
+
+// A quote that is the patient's own words but holds no cue word of its point is kept for the surgeon, never Covered.
+describe("confirmQuoted hints", () => {
+  const about = gallbladder.parts[0];
+  it("keeps a paraphrase as a hint, not as Covered", () => {
+    expect(
+      confirmQuoted(risks.points, "Ghaav pak sakta hai.", [
+        { id: "infection", quote: "ghaav pak sakta hai" },
+      ]),
+    ).toEqual({
+      covered: [],
+      hints: [{ pointId: "infection", quote: "ghaav pak sakta hai" }],
+    });
+  });
+
+  it.each([
+    [
+      "a quote the patient never said",
+      "ghaav pak sakta hai",
+      "the wound can fester",
+    ],
+    [
+      "a quote in a question",
+      "ghaav pak sakta hai kya?",
+      "ghaav pak sakta hai",
+    ],
+    [
+      "a denied quote",
+      "ghaav pak sakta hai, mujhe nahi lagta",
+      "ghaav pak sakta hai",
+    ],
+    [
+      "a quote with another point's cue",
+      "khoon beh sakta hai",
+      "khoon beh sakta hai",
+    ],
+  ])("gives no hint for %s", (_label, said, quote) => {
+    expect(
+      confirmQuoted(risks.points, said, [{ id: "infection", quote }]).hints,
+    ).toEqual([]);
+  });
+
+  it("gives no hint for one quote given for two points", () => {
+    const quote = "ghaav pak sakta hai";
+    expect(
+      confirmQuoted(risks.points, quote, [
+        { id: "infection", quote },
+        { id: "bile_leak", quote },
+      ]).hints,
+    ).toEqual([]);
+  });
+
+  it("gives no hint for words that state a point of another part", () => {
+    const said = "गॉलब्लैडर निकाल देंगे, छोटे छेद करके, और मुझे बेहोश करेंगे।";
+    const claims = [
+      { id: "pain", quote: "गॉलब्लैडर निकाल देंगे" },
+      { id: "back_to_work", quote: "छोटे छेद करके" },
+      { id: "warning_signs", quote: "मुझे बेहोश करेंगे" },
+    ];
+    expect(
+      confirmQuoted(recovery.points, said, claims, about.points).hints,
+    ).toEqual([]);
   });
 });

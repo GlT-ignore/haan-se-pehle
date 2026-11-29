@@ -632,6 +632,7 @@ export const copy = {
     englishKeyless: "English not available without a key.",
     englishMissing: "English not available.",
     machineEnglish: "Machine translation. The patient's own words are above.",
+    aiHint: "AI heard this in other words:",
     play: { hi: "सुनें", te: "వినండి", en: "Play" },
     stop: { hi: "रोकें", te: "ఆపండి", en: "Stop" },
     playAll: {

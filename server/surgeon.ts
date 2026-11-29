@@ -235,6 +235,13 @@ const IdentityChecked = z.object({
   clipSha256: z.string().optional(),
 });
 
+// The model's quotes kept as hints on an answer or a re-check; events from before hints have none.
+const SavedHints = z.object({
+  partId: z.string(),
+  answerId: z.number().optional(),
+  hints: z.array(z.object({ pointId: z.string(), quote: z.string() })),
+});
+
 function payloadOf(text: string): Record<string, unknown> | undefined {
   try {
     const value: unknown = JSON.parse(text);
@@ -354,6 +361,25 @@ export function surgeonRoutes(
     };
   }
 
+  // The latest hint per point, from answers that still count and from re-checks.
+  function hintsOf(session: SessionRow, answers: AnswerRecord[]) {
+    const kept = new Set(
+      answers.filter((a) => a.heard_right === 1).map((a) => a.id),
+    );
+    const hints = new Map<string, string>();
+    for (const event of sessionEvents(db, session.id)) {
+      if (event.type !== "answer.saved" && event.type !== "recheck.saved")
+        continue;
+      const saved = SavedHints.safeParse(payloadOf(event.payload));
+      if (!saved.success) continue;
+      const { partId, answerId, hints: quotes } = saved.data;
+      if (event.type === "answer.saved" && !kept.has(answerId ?? -1)) continue;
+      for (const h of quotes) hints.set(`${partId} ${h.pointId}`, h.quote);
+    }
+    return (partId: string, pointId: string) =>
+      hints.get(`${partId} ${pointId}`);
+  }
+
   function recordView(
     c: Context,
     session: SessionRow,
@@ -364,6 +390,7 @@ export function surgeonRoutes(
     const rechecks = rechecksOf(db, session.id);
     const questions = questionsOf(db, session.id);
     const english = englishOf(session);
+    const hintOf = hintsOf(session, answers);
     const language = session.language;
     const clip = (id: number | undefined) =>
       id === undefined ? undefined : `/api/record/${token}/clips/${id}`;
@@ -426,6 +453,8 @@ export function surgeonRoutes(
               resolved?.kind === "discussed"
                 ? { at: resolved.at, by: resolved.by_name }
                 : undefined,
+            hint:
+              status === "to_discuss" ? hintOf(part.id, point.id) : undefined,
           };
         }),
       };
@@ -844,10 +873,12 @@ export function surgeonRoutes(
         words.text,
         session.language,
         () => paidCall(session),
+        procedureOf(db, session),
       );
       const kind = checked.covered.includes(target.point.id)
         ? "said_back"
         : "ask_again";
+      const hints = checked.hints.filter((h) => h.pointId === target.point.id);
       const refused = saveOrRefuse(c, () =>
         db.transaction(() => {
           const clip =
@@ -886,6 +917,7 @@ export function surgeonRoutes(
             checkKind: checked.kind,
             english: checked.english,
             machineEnglish: checked.english !== undefined,
+            hints: hints.length > 0 ? hints : undefined,
             clipSha256: clip?.sha256,
             byStaffId: staff.id,
           });

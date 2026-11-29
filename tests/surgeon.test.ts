@@ -335,6 +335,106 @@ describe("the record view", () => {
   });
 });
 
+describe("the model's hints", () => {
+  let claims: { id: string; quote: string }[];
+
+  beforeEach(() => {
+    claims = [];
+    vi.stubEnv("SARVAM_API_KEY", "test-key");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.endsWith("/translate")
+          ? Response.json({ translated_text: "The wound can fester." })
+          : Response.json({
+              choices: [
+                { message: { content: JSON.stringify({ covered: claims }) } },
+              ],
+            }),
+      ),
+    );
+  });
+
+  async function hinted(isDemo = false) {
+    const session = newSession("hi", isDemo);
+    await post(`s/${session.patient_token}/consent`, { recordOk: false });
+    claims = [{ id: "infection", quote: "घाव पक सकता है" }];
+    const res = await post(`s/${session.patient_token}/answers/risks`, {
+      text: "घाव पक सकता है",
+      source: "typed",
+    });
+    return { session, reply: await res.json() };
+  }
+
+  it("shows a paraphrase as a hint on the open point, stored with the answer, never Covered", async () => {
+    const { session, reply } = await hinted();
+    expect(reply.covered).toEqual([]);
+    expect(reply).not.toHaveProperty("hints");
+    const point = pointOf(
+      await view(session.summary_token),
+      "risks",
+      "infection",
+    );
+    expect(point).toMatchObject({
+      status: "to_discuss",
+      hint: "घाव पक सकता है",
+    });
+    const body = await (
+      await get(`record/${session.summary_token}/export.json`)
+    ).json();
+    expect(
+      body.events.find((e: { type: string }) => e.type === "answer.saved")
+        .payload,
+    ).toContain('"hints":[{"pointId":"infection","quote":"घाव पक सकता है"}]');
+  });
+
+  it("keeps the latest hint for a point", async () => {
+    const { session } = await hinted();
+    claims = [{ id: "infection", quote: "टांके पक सकते हैं" }];
+    await say(session.patient_token, "risks", "टांके पक सकते हैं");
+    expect(
+      pointOf(await view(session.summary_token), "risks", "infection").hint,
+    ).toBe("टांके पक सकते हैं");
+  });
+
+  it("drops the hint once the point is Discussed in person", async () => {
+    const { session } = await hinted();
+    const cookie = await signIn("Dr. Mehta");
+    await post(
+      `record/${session.summary_token}/points/risks/infection/discussed`,
+      {},
+      cookie,
+    );
+    const point = pointOf(
+      await view(session.summary_token),
+      "risks",
+      "infection",
+    );
+    expect(point.status).toBe("discussed");
+    expect(point.hint).toBeUndefined();
+  });
+
+  it("drops the hint once a later answer covers the point", async () => {
+    const { session } = await hinted();
+    claims = [];
+    await say(session.patient_token, "risks", "इन्फेक्शन हो सकता है");
+    const point = pointOf(
+      await view(session.summary_token),
+      "risks",
+      "infection",
+    );
+    expect(point.status).toBe("covered");
+    expect(point.hint).toBeUndefined();
+  });
+
+  it("gives no hint on a demo without the real check", async () => {
+    const { session } = await hinted(true);
+    expect(
+      pointOf(await view(session.summary_token), "risks", "infection").hint,
+    ).toBeUndefined();
+  });
+});
+
 describe("in-person re-check", () => {
   it("saves the patient's words as Covered after the talk when the check hears the point", async () => {
     const session = await talked();

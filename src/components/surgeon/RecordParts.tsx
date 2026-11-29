@@ -228,6 +228,11 @@ function PointRow({
             {point.status === "to_discuss" ? text.tapped : text.tappedEarlier}
           </p>
         )}
+        {point.hint && (
+          <p className="text-sm text-ink-3">
+            {text.aiHint} <span lang={language}>“{point.hint}”</span>
+          </p>
+        )}
         {point.status === "to_discuss" && actions.canAct && (
           <Recheck
             token={actions.token}

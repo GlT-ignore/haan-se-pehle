@@ -183,6 +183,12 @@ export function RecordPrint() {
                       )}
                     </span>
                   )}
+                  {point.hint && (
+                    <span className="block pl-4 text-sm text-ink-3">
+                      {surgeon.aiHint}{" "}
+                      <span lang={language}>“{point.hint}”</span>
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
