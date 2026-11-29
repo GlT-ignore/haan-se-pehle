@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
 import { redirect, type RouteObject } from "react-router";
 import type { StaffMe, StaffRole } from "../shared/schema.ts";
 import { RequireStaff } from "./components/RequireStaff.tsx";
@@ -7,19 +7,66 @@ import { Demo } from "./pages/Demo.tsx";
 import { Landing } from "./pages/Landing.tsx";
 import { Notice } from "./pages/Notice.tsx";
 import { Patient } from "./pages/Patient.tsx";
-import { RecordPrint } from "./pages/RecordPrint.tsx";
-import { CounselorNew } from "./pages/staff/CounselorNew.tsx";
-import { CounselorSession } from "./pages/staff/CounselorSession.tsx";
-import { ProceduresList } from "./pages/staff/ProceduresList.tsx";
-import { ProceduresNew } from "./pages/staff/ProceduresNew.tsx";
-import { ProceduresReview } from "./pages/staff/ProceduresReview.tsx";
-import { SignIn } from "./pages/staff/SignIn.tsx";
-import { StaffHome } from "./pages/staff/StaffHome.tsx";
-import { Summary } from "./pages/Summary.tsx";
-import { Verify } from "./pages/Verify.tsx";
 
-function staff(Page: (props: { me: StaffMe }) => ReactNode, role?: StaffRole) {
-  return <RequireStaff role={role}>{(me) => <Page me={me} />}</RequireStaff>;
+// Staff and surgeon screens load on first visit, so the patient link and /demo download only the patient flow.
+// React.lazy needs a default export (react.dev/reference/react/lazy), so each named page is mapped to one.
+const RecordPrint = lazy(async () => ({
+  default: (await import("./pages/RecordPrint.tsx")).RecordPrint,
+}));
+const CounselorNew = lazy(async () => ({
+  default: (await import("./pages/staff/CounselorNew.tsx")).CounselorNew,
+}));
+const CounselorSession = lazy(async () => ({
+  default: (await import("./pages/staff/CounselorSession.tsx"))
+    .CounselorSession,
+}));
+const ProceduresList = lazy(async () => ({
+  default: (await import("./pages/staff/ProceduresList.tsx")).ProceduresList,
+}));
+const ProceduresNew = lazy(async () => ({
+  default: (await import("./pages/staff/ProceduresNew.tsx")).ProceduresNew,
+}));
+const ProceduresReview = lazy(async () => ({
+  default: (await import("./pages/staff/ProceduresReview.tsx"))
+    .ProceduresReview,
+}));
+const SignIn = lazy(async () => ({
+  default: (await import("./pages/staff/SignIn.tsx")).SignIn,
+}));
+const StaffHome = lazy(async () => ({
+  default: (await import("./pages/staff/StaffHome.tsx")).StaffHome,
+}));
+const Summary = lazy(async () => ({
+  default: (await import("./pages/Summary.tsx")).Summary,
+}));
+const Verify = lazy(async () => ({
+  default: (await import("./pages/Verify.tsx")).Verify,
+}));
+
+function Loading({ children }: { children: ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <main className="mx-auto max-w-xl p-4 text-lg lg:pt-16">
+          {copy.opening}
+        </main>
+      }
+    >
+      {children}
+    </Suspense>
+  );
+}
+
+function staff(Page: ComponentType<{ me: StaffMe }>, role?: StaffRole) {
+  return (
+    <RequireStaff role={role}>
+      {(me) => (
+        <Loading>
+          <Page me={me} />
+        </Loading>
+      )}
+    </RequireStaff>
+  );
 }
 
 export const routes: RouteObject[] = [
@@ -28,10 +75,38 @@ export const routes: RouteObject[] = [
   { path: "/new", loader: () => redirect("/staff/new") },
   { path: "/s/:token", element: <Patient /> },
   { path: "/demo", element: <Demo /> },
-  { path: "/summary/:token", element: <Summary /> },
-  { path: "/verify/:token", element: <Verify /> },
-  { path: "/record/:token/print", element: <RecordPrint /> },
-  { path: "/staff/sign-in", element: <SignIn /> },
+  {
+    path: "/summary/:token",
+    element: (
+      <Loading>
+        <Summary />
+      </Loading>
+    ),
+  },
+  {
+    path: "/verify/:token",
+    element: (
+      <Loading>
+        <Verify />
+      </Loading>
+    ),
+  },
+  {
+    path: "/record/:token/print",
+    element: (
+      <Loading>
+        <RecordPrint />
+      </Loading>
+    ),
+  },
+  {
+    path: "/staff/sign-in",
+    element: (
+      <Loading>
+        <SignIn />
+      </Loading>
+    ),
+  },
   { path: "/staff", element: staff(StaffHome) },
   { path: "/staff/new", element: staff(CounselorNew, "counselor") },
   {

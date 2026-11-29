@@ -17,8 +17,8 @@ export const PlayerStatus = {
 export type PlayerStatus = (typeof PlayerStatus)[keyof typeof PlayerStatus];
 
 const SLOW_RATE = 0.85;
-// A script version from Procedures can be live before its clips exist (the hernia example has none), so its lines
-// fall back to a caption that stays up about as long as reading it takes.
+// A script version from Procedures can be live before its clips exist (the hernia example has none), so a line with no
+// clip on the server shows as a caption that stays up about as long as reading it takes.
 const VERSION_CLIP = /^v\d+\//;
 const captionMs = (text: string, slow: boolean) =>
   Math.min(14_000, Math.max(2_500, 1_500 + 70 * text.length)) /
@@ -26,7 +26,13 @@ const captionMs = (text: string, slow: boolean) =>
 
 // src overrides the clip path for audio made per answer, such as the read-back of the patient's words.
 export type ScriptLine = SpokenLine & { id: string; src?: string };
-export type Speech = { language: Language; voice: Voice };
+// clips: the version's own clips the server has for this voice. Without it, a missing clip still falls back to the
+// caption after a failed load.
+export type Speech = {
+  language: Language;
+  voice: Voice;
+  clips?: ReadonlySet<string>;
+};
 
 // The first play() runs inside the Start tap, so phones let the same <audio> element play every later clip.
 // start() takes the voice with the script because a Listen tap picks a voice and plays it in the same tap.
@@ -37,6 +43,11 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
   const stopped = useRef(false);
   const afterEnd = useRef<() => void>(undefined);
   const caption = useRef<{ timer?: ReturnType<typeof setTimeout> }>(undefined);
+  // The timers and media events read the line from here: a caption's timer outlives the render that set it.
+  const at = useRef<{ script: ScriptLine[]; index: number }>({
+    script: [],
+    index: 0,
+  });
   const [lines, setLines] = useState<ScriptLine[]>([]);
   const [index, setIndex] = useState(0);
   const [status, setStatus] = useState<PlayerStatus>(PlayerStatus.idle);
@@ -53,16 +64,31 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
     }
   };
 
-  const load = (script: ScriptLine[], at: number) => {
+  const load = (script: ScriptLine[], position: number) => {
     const element = audio.current;
-    const line = script[at];
+    const line = script[position];
     if (!element || !line || !speech.current) return;
     retried.current = false;
     stopped.current = false;
     clearTimeout(caption.current?.timer);
     caption.current = undefined;
+    at.current = { script, index: position };
     setLines(script);
-    setIndex(at);
+    setIndex(position);
+    const clips = speech.current.clips;
+    if (
+      clips &&
+      line.src === undefined &&
+      VERSION_CLIP.test(line.audio) &&
+      !clips.has(line.audio)
+    ) {
+      // Marked as a caption before the pause, so the pause of the last clip is not taken for the patient's.
+      caption.current = {};
+      element.pause();
+      onLine(line);
+      showCaption();
+      return;
+    }
     setStatus(PlayerStatus.loading);
     element.src =
       line.src ??
@@ -79,8 +105,9 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
   };
 
   const advance = () => {
-    if (index + 1 < lines.length) {
-      load(lines, index + 1);
+    const { script, index: current } = at.current;
+    if (current + 1 < script.length) {
+      load(script, current + 1);
       return;
     }
     setStatus(PlayerStatus.done);
@@ -90,7 +117,7 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
   };
 
   const showCaption = () => {
-    const line = lines[index];
+    const line = at.current.script[at.current.index];
     if (!line || !speech.current) return;
     caption.current = {
       timer: setTimeout(
@@ -118,17 +145,17 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
     onEnded: () => advance(),
     onError: () => {
       const current = audio.current;
-      // pause() leaves the src loading, so a late error must not retry a clip the patient stopped.
-      if (!current || stopped.current) return;
-      if (retried.current && VERSION_CLIP.test(lines[index]?.audio ?? "")) {
+      // pause() leaves the src loading, so a late error must not retry a clip the patient stopped or one a caption
+      // replaced.
+      if (!current || stopped.current || caption.current) return;
+      const line = at.current.script[at.current.index];
+      if (retried.current && VERSION_CLIP.test(line?.audio ?? "")) {
         showCaption();
         return;
       }
       if (retried.current) {
         // The src of a read-back holds the patient link token, so the line id is logged instead.
-        console.error(
-          `Clip for line ${lines[index]?.id} did not load after a retry`,
-        );
+        console.error(`Clip for line ${line?.id} did not load after a retry`);
         setStatus(PlayerStatus.error);
         return;
       }

@@ -51,7 +51,8 @@ import {
   readBody,
   requireJson,
 } from "./http.ts";
-import { liveVersion, loadVersion } from "./procedures.ts";
+import { versionClips } from "./generate.ts";
+import { liveVersion, liveVersions, loadVersion } from "./procedures.ts";
 import {
   codeEntered,
   gateOf,
@@ -63,7 +64,7 @@ import {
   stopRecording,
   takeCodeTry,
 } from "./patient.ts";
-import { appendEvent, sealed } from "./record.ts";
+import { appendEvent, closedRace, sealed } from "./record.ts";
 import { pinMatches } from "./staff.ts";
 import { check, sarvamMode, stt } from "./sarvam.ts";
 
@@ -164,6 +165,7 @@ export function apiRoutes(
   },
 ): Hono {
   const api = new Hono();
+  api.onError(closedRace);
 
   // Only a keyed server spends from the day's budget; keyless calls cost nothing. The Play demo never spends, so
   // anyone can run it as often as they like.
@@ -346,6 +348,16 @@ export function apiRoutes(
         closedAt: row.closed_at,
       },
       procedure,
+      // The session's own language stays even when its version is no longer live; the start route has the last word.
+      languages: [
+        ...new Set([
+          row.language,
+          ...liveVersions(db)
+            .filter((v) => v.slug === row.procedure_id)
+            .map((v) => v.language),
+        ]),
+      ],
+      clips: versionClips(db, procedure),
       saathi,
     });
   });

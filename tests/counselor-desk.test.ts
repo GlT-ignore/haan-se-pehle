@@ -160,14 +160,67 @@ describe("creating a conversation", () => {
       { surgeryDate: `${inDays(400).slice(0, 4)}-02-31` },
       "Pick a surgery date from today to a year from now.",
     ],
-    [
-      { procedure: "hernia" },
-      "This operation is not ready in that language yet.",
-    ],
   ])("refuses %j", async (change, error) => {
     const res = await create(change);
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error });
+  });
+
+  const versionId = (slug: string, language: string) =>
+    (
+      db
+        .prepare(
+          "SELECT v.id FROM procedure_versions v JOIN procedures p ON p.id = v.procedure_id WHERE p.slug = ? AND v.language = ?",
+        )
+        .get(slug, language) as { id: number }
+    ).id;
+
+  it("starts on the live version the form showed", async () => {
+    const id = versionId("gallbladder", "hi");
+    const res = await create({ procedureVersionId: id });
+    expect(res.status).toBe(201);
+    const { id: sessionId } = await res.json();
+    expect(sessionById(db, sessionId)?.procedure_version_id).toBe(id);
+  });
+
+  it("refuses an operation with nothing live in that language", async () => {
+    const res = await create({ procedure: "hernia" });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error: "This operation is not ready in that language yet.",
+    });
+  });
+
+  it.each([
+    ["in review", "inguinal-hernia-repair", () => {}],
+    [
+      "retired since the form loaded",
+      "gallbladder",
+      () =>
+        db
+          .prepare(
+            "UPDATE procedure_versions SET status = 'retired' WHERE id = ?",
+          )
+          .run(versionId("gallbladder", "hi")),
+    ],
+  ])("refuses a version %s with 409", async (_label, slug, change) => {
+    const id = versionId(slug, "hi");
+    change();
+    const res = await create({ procedure: slug, procedureVersionId: id });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error:
+        "That script version is not live. Reload the form and pick the operation again.",
+    });
+  });
+
+  it.each([
+    ["another language", () => versionId("gallbladder", "te")],
+    ["another operation", () => versionId("inguinal-hernia-repair", "hi")],
+    ["no version at all", () => 99_999],
+  ])("refuses a version id for %s", async (label, id) => {
+    const res = await create({ procedureVersionId: id() });
+    expect(res.status).toBe(label === "no version at all" ? 409 : 400);
   });
 
   it.each([

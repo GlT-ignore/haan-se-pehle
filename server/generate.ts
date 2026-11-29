@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import type Database from "better-sqlite3";
 import { z } from "zod";
 import {
+  CHAT_TRIES,
   CHECK_MAX_TOKENS,
   STRUCTURE_MAX_TOKENS,
   chatPaise,
@@ -214,7 +215,6 @@ const ChatResponse = z.object({
 
 // Strict json_schema decoding ran away into whitespace on most tries in the 29 Nov probes (it hit max_tokens), so
 // the shape goes in the prompt as an example, json_object mode keeps the reply JSON, and zod checks the shape.
-const CHAT_TRIES = 2;
 
 async function chat<T>(
   meter: Meter,
@@ -230,9 +230,11 @@ async function chat<T>(
   const system = `${input.system}
 Answer with one JSON object in exactly this shape, with your own content in place of the example's:
 ${JSON.stringify(input.example)}`;
+  const prompt = system + input.user;
+  const indic = prompt.replace(/\p{ASCII}/gu, "").length;
   for (let attempt = 1; ; attempt++) {
     const reserved = chatPaise(
-      tokensFor(system.length + input.user.length),
+      tokensFor(prompt.length - indic, indic),
       input.maxTokens,
     );
     meter.reserve(reserved);
@@ -609,6 +611,23 @@ export function clipFile(
   const match = /^v(\d+)\/([a-z0-9-]+)$/.exec(audio);
   if (!match) return undefined;
   return join(clipsRoot(db), `v${match[1]}`, voice, `${match[2]}.mp3`);
+}
+
+// The version's own clips that are on disk, per voice. The patient player shows a caption for any other v<id>/ line
+// instead of asking for a clip that is not there.
+export function versionClips(
+  db: Database.Database,
+  content: Procedure,
+): Record<Voice, string[]> {
+  const own = textSlots(content).flatMap((slot) =>
+    slot.text.audio?.startsWith("v") ? [slot.text.audio] : [],
+  );
+  const present = (voice: Voice) =>
+    own.filter((audio) => {
+      const file = clipFile(db, audio, voice);
+      return file !== undefined && existsSync(file);
+    });
+  return { ishita: present("ishita"), ashutosh: present("ashutosh") };
 }
 
 const isTemplate = (slot: TextSlot) =>

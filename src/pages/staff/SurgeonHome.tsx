@@ -30,7 +30,7 @@ export function SurgeonHome({ me }: { me: StaffMe }) {
 
   return (
     <div className="min-h-dvh">
-      <StaffTopBar me={me} context={text.context} />
+      <StaffTopBar me={me} context={text.context} help={text.help} />
       <main className="mx-auto flex max-w-4xl flex-col gap-5 px-4 pt-4 pb-12 lg:px-8 lg:pt-8">
         <div className="flex flex-col gap-1">
           <h1 className="text-title-sm font-semibold lg:text-title">

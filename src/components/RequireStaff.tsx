@@ -26,7 +26,16 @@ export function useSignOut(): () => Promise<void> {
 }
 
 // The staff top bar: hospital from the server, "Sunita · Counselor" and Sign out.
-export function StaffTopBar({ me, context }: { me: StaffMe; context: string }) {
+// The help sheet is the staff one: the patient's lines are about talking to Saathi.
+export function StaffTopBar({
+  me,
+  context,
+  help = text.help,
+}: {
+  me: StaffMe;
+  context: string;
+  help?: readonly string[];
+}) {
   const leave = useSignOut();
   return (
     <TopBar
@@ -35,6 +44,7 @@ export function StaffTopBar({ me, context }: { me: StaffMe; context: string }) {
       person={me.chip}
       hospital={me.hospital}
       onSignOut={() => void leave()}
+      help={help}
     />
   );
 }

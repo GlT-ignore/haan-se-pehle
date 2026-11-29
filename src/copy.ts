@@ -35,6 +35,7 @@ export const copy = {
   notFound: "Page not found",
   notFoundText: "This address does not match any screen.",
   back: "Back to start",
+  opening: "Opening the page...",
   footer:
     "Demo data only. This prepares the consent conversation. It is not consent. Not for emergencies.",
   notConsent:
@@ -677,6 +678,12 @@ export const copy = {
     stoppedChip: (time: string) => `Recording stopped ${time}`,
     assistedStart: (name: string) =>
       `Started on the counselor's device with ${name}`,
+    help: [
+      "Open a conversation that is ready. Go over each To discuss point with the patient in person.",
+      "Covered comes only from the patient's own words, to Saathi or said back to you after your talk.",
+      "When everything is gone over, the patient signs, then you sign and close. A closed record cannot change.",
+      "Use demo data only. This prepares the consent conversation. It is not consent.",
+    ],
   },
   counselor: {
     context: "Counselor desk",
@@ -825,6 +832,7 @@ export const copy = {
       "Five codes that do not match lock the link. Open the conversation and make a new code.",
       "Use demo data only. This prepares the consent conversation. It is not consent.",
     ],
+    operations: "Operations",
   },
   staff: {
     context: "Staff",
@@ -850,6 +858,10 @@ export const copy = {
       `This screen is for the ${role}. You are signed in as ${chip}.`,
     notBuilt: "This screen is not built yet.",
     home: "Staff home",
+    help: [
+      "Sign out when you leave this device.",
+      "Use demo data only. This prepares the consent conversation. It is not consent.",
+    ],
   },
   record: {
     verifyContext: "Verify the record",
@@ -1074,6 +1086,13 @@ export const copy = {
     allOperations: "All operations",
     saveError:
       "Could not save. Check that the server is running, then try again.",
+    desk: "Conversations",
+    help: [
+      "Upload the hospital's English consent sheet. The cost shows before anything is spent.",
+      "Read every line against the master. A line marked changed stays blocked until it is edited or a doctor keeps it.",
+      "A version goes live for new conversations only. Conversations that started keep the version they heard.",
+      "Use demo data only. This prepares the consent conversation. It is not consent.",
+    ],
   },
   tour: {
     title: "The 3-step demo",

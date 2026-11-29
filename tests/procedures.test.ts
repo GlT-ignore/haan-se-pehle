@@ -28,6 +28,7 @@ import {
   insertVersion,
   loadVersion,
   procedureByName,
+  textSlots,
 } from "../server/procedures.ts";
 import { readSheet } from "../server/sheet.ts";
 import { seedStaff, staffList } from "../server/staff.ts";
@@ -40,11 +41,15 @@ import {
 } from "../shared/costs.ts";
 import {
   OperationSchema,
+  PatientViewSchema,
   ProcedureSchema,
   ReviewSchema,
   RunSchema,
   SheetInfoSchema,
+  type Language,
+  type Procedure,
   type Review,
+  type Voice,
 } from "../shared/schema.ts";
 
 const SHEET = readFileSync(
@@ -294,16 +299,17 @@ describe("estimate", () => {
     expect(chatPaise(0, 1_000_000)).toBeCloseTo(2950);
   });
 
-  it("adds translation, the check and clips per language and voice", () => {
+  it("adds translation, the back-translation, the check and clips per language and voice", () => {
     const both = estimateRun({
       sheetChars: 4000,
       languages: ["hi", "te", "en"],
       voices: ["ishita", "ashutosh"],
     });
-    // Script 2,000 characters: 4,000 translated each way; 1,700 spoken in 3 languages by 2 voices.
-    expect(both.script.chars).toBe(4000);
-    expect(both.check.chars).toBe(4000);
-    expect(both.clips.chars).toBe(1700 * 3 * 2);
+    // Script 4,900 characters: 9,800 translated out, 10,780 back (Hindi and Telugu at 1.1 times); 4,655 spoken per
+    // voice in English and 5,120.5 in each of Hindi and Telugu, by 2 voices.
+    expect(both.script.chars).toBe(9800);
+    expect(both.check.chars).toBe(10_780);
+    expect(both.clips.chars).toBe(Math.ceil((4655 + 4655 * 1.1 * 2) * 2));
     expect(both.totalPaise).toBe(
       Math.ceil(both.script.paise + both.check.paise + both.clips.paise),
     );
@@ -319,6 +325,50 @@ describe("estimate", () => {
       rupees(both.script.paise) +
         rupees(both.check.paise) +
         rupees(both.clips.paise),
+    );
+  });
+
+  // What the run's meter counts for a finished script: each own line out to every language and back, each spoken
+  // line per language and voice. Chat is left out: it settles to the tokens used, far under what the estimate holds.
+  function metered(content: Procedure, voices: number): number {
+    const own = textSlots(content).filter(
+      (s) => !s.key.endsWith(".title") && !s.key.endsWith(".ask"),
+    );
+    let paise = 0;
+    for (const language of ["hi", "te"] as const)
+      for (const slot of own)
+        paise +=
+          translatePaise(slot.text.en.length) +
+          translatePaise(slot.text[language].length);
+    for (const language of ["hi", "te", "en"] as const)
+      for (const slot of own.filter((s) => s.spoken))
+        paise += speechPaise(slot.text[language].length) * voices;
+    return paise;
+  }
+
+  it("never reads lower than the real run for the same sheet", () => {
+    const all = {
+      languages: ["hi", "te", "en"] as Language[],
+      voices: ["ishita", "ashutosh"] as Voice[],
+    };
+    // 29 Nov, the one full Generate: an 861-character sheet, 1,550 characters of script, Rs 44.26 spent.
+    const real = estimateRun({ sheetChars: 861, ...all });
+    expect(real.totalPaise).toBeGreaterThanOrEqual(4426);
+    expect(real.script.chars).toBeGreaterThanOrEqual(1550 * 2);
+    expect(real.check.chars).toBeGreaterThanOrEqual(1519 + 1583);
+    expect(real.clips.chars).toBeGreaterThanOrEqual(2716 + 2832 + 2782);
+    // The hand-written hernia script against its own sheet, priced the way the meter would.
+    const hernia = ProcedureSchema.parse(
+      JSON.parse(
+        readFileSync(
+          new URL("../content/hernia.json", import.meta.url),
+          "utf8",
+        ),
+      ),
+    );
+    const sheetChars = SHEET.toString("utf8").length;
+    expect(estimateRun({ sheetChars, ...all }).totalPaise).toBeGreaterThan(
+      metered(hernia, 2),
     );
   });
 });
@@ -538,8 +588,8 @@ describe("generate", () => {
   });
 
   it("stops in the middle when real spend would pass the cap, and keeps nothing", async () => {
-    // The estimate fits a Rs 6 cap, but the model writes a far longer script than the sheet suggests.
-    app = mount(6);
+    // The estimate fits a Rs 10 cap, but the model writes a far longer script than the sheet suggests.
+    app = mount(10);
     const who = await cookie("counselor");
     const info = SheetInfoSchema.parse(
       await (await upload(who, "hernia-new.txt", NEW_SHEET)).json(),
@@ -566,7 +616,7 @@ describe("generate", () => {
     expect(run.status).toBe("stopped");
     expect(run.error).toMatch(/cap/);
     expect(run.spentPaise).toBeLessThanOrEqual(run.capPaise);
-    expect(run.capPaise).toBe(600);
+    expect(run.capPaise).toBe(1000);
     expect(
       db
         .prepare(
@@ -963,6 +1013,52 @@ describe("clips", () => {
         )
       ).status,
     ).toBe(404);
+  });
+});
+
+describe("patient view", () => {
+  async function viewOf(versionId: number, language: Language) {
+    const session = createSession(db, {
+      patientName: "Ramesh Kumar",
+      language,
+      ttlDays: 7,
+      dailyCap: 100,
+      procedureVersionId: versionId,
+    });
+    return PatientViewSchema.parse(
+      await (await app.request(`/s/${session?.patient_token}`)).json(),
+    );
+  }
+
+  it("lists no clips for the hernia example, so the player asks for none, and offers only its live language", async () => {
+    const who = await cookie("counselor");
+    const hernia = procedureByName(db, EXAMPLE_NAME)?.id ?? 0;
+    const hi = (await reviewOf(who, hernia, "hi")).version.id;
+    await call(who, "POST", `/versions/${hi}/go-live`);
+    const view = await viewOf(hi, "hi");
+    expect(view.clips).toEqual({ ishita: [], ashutosh: [] });
+    expect(view.languages).toEqual(["hi"]);
+    const own = textSlots(view.procedure).filter((s) =>
+      s.text.audio?.startsWith(`v${hi}/`),
+    );
+    expect(own.length).toBeGreaterThan(0);
+  });
+
+  it("lists a generated version's clips per voice, and drops one that is removed", async () => {
+    const who = await cookie("counselor");
+    const { procedureId } = await generated(who, ["te"]);
+    const te = await reviewOf(who, procedureId, "te");
+    const view = await viewOf(te.version.id, "te");
+    const audio = `v${te.version.id}/about-l1`;
+    expect(view.clips.ishita).toContain(audio);
+    expect(view.clips.ashutosh).toContain(audio);
+    rmSync(clipFile(db, audio, "ishita") ?? "");
+    const after = await viewOf(te.version.id, "te");
+    expect(after.clips.ishita).not.toContain(audio);
+    expect(after.clips.ashutosh).toContain(audio);
+    const gallbladder = await viewOf(loadVersion(db, 1)?.id ?? 0, "hi");
+    expect(gallbladder.languages.toSorted()).toEqual(["en", "hi", "te"]);
+    expect(view.languages).toEqual(["te"]);
   });
 });
 

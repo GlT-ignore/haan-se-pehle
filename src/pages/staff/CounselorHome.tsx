@@ -40,10 +40,18 @@ export function CounselorHome({ me }: { me: StaffMe }) {
     <Shell top={<CounselorTopBar me={me} />} side={<HowItWorks />}>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Heading title={text.deskTitle} hi={text.deskTitleHi} />
-        <Link to="/staff/new" className={`${pill.primary} font-semibold`}>
-          <Icon name="arrow" />
-          {text.title}
-        </Link>
+        <div className="flex flex-wrap gap-3">
+          <Link
+            to="/staff/procedures"
+            className={`${pill.secondary} font-semibold`}
+          >
+            {text.operations}
+          </Link>
+          <Link to="/staff/new" className={`${pill.primary} font-semibold`}>
+            <Icon name="arrow" />
+            {text.title}
+          </Link>
+        </div>
       </div>
       {!rows ? (
         <p role={error ? "alert" : "status"} className="text-lg text-ink-2">

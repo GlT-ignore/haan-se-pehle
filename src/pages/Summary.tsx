@@ -86,7 +86,7 @@ export function SurgeonRecord({
   const [activePoint, setActivePoint] = useState<string | undefined>();
 
   const top = me ? (
-    <StaffTopBar me={me} context={CONTEXT} />
+    <StaffTopBar me={me} context={CONTEXT} help={copy.surgeon.help} />
   ) : (
     <TopBar language="en" context={CONTEXT} hospital={record?.hospital} />
   );

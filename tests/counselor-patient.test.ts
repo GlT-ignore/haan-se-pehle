@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../server/api.ts";
 import { createSession, openDb, sessionById } from "../server/db.ts";
 import { todayInIndia } from "../server/patient.ts";
-import { sessionEvents } from "../server/record.ts";
+import { CLOSED, closedRace, sessionEvents } from "../server/record.ts";
 import { seedStaff } from "../server/staff.ts";
 import {
   FinalHeardSchema,
@@ -588,5 +588,62 @@ describe("the patient's steps", () => {
         404,
       );
     });
+  });
+});
+
+describe("a close while a patient write waits on Sarvam", () => {
+  it("gets the seal's 409 and saves nothing", async () => {
+    const desk = await deskSession();
+    const cookie = await entered(desk);
+    expect(
+      (await post(`s/${desk.token}/consent`, { recordOk: false }, cookie))
+        .status,
+    ).toBe(204);
+    vi.stubEnv("SARVAM_API_KEY", "test-key-not-real");
+    let reply: () => void = () => {};
+    const asked = new Promise<void>((resolve) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn<typeof fetch>(async () => {
+          resolve();
+          await new Promise<void>((done) => (reply = done));
+          return new Response(
+            JSON.stringify({
+              choices: [
+                { message: { content: '{"covered":[],"questions":[]}' } },
+              ],
+            }),
+          );
+        }),
+      );
+    });
+    const answer = post(
+      `s/${desk.token}/answers/about`,
+      { text: "pitt ki thaili nikalenge", source: "typed" },
+      cookie,
+    );
+    await asked;
+    db.prepare(
+      "UPDATE sessions SET closed_at = ?, closed_by = 2 WHERE id = ?",
+    ).run(new Date().toISOString(), desk.id);
+    reply();
+    const res = await answer;
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual(CLOSED);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM answers").get()).toEqual({
+      n: 0,
+    });
+  });
+
+  it("leaves any other error to the app's handler", async () => {
+    const inner = new Hono();
+    inner.onError(closedRace);
+    inner.get("/boom", () => {
+      throw new Error("not a close");
+    });
+    const outer = new Hono();
+    outer.route("/", inner);
+    outer.onError((_error, c) => c.json({ error: "server" }, 500));
+    expect((await outer.request("/boom")).status).toBe(500);
   });
 });

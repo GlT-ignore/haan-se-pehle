@@ -139,7 +139,10 @@ export function ProceduresShell({
   children: ReactNode;
 }) {
   return (
-    <Shell top={<StaffTopBar me={me} context={text.context} />} side={side}>
+    <Shell
+      top={<StaffTopBar me={me} context={text.context} help={text.help} />}
+      side={side}
+    >
       {children}
       {sideOnPhone && (
         <div className="flex flex-col gap-4 xl:hidden">{side}</div>

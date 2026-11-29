@@ -24,7 +24,7 @@ import {
   todayInIndia,
 } from "./patient.ts";
 import { liveVersion, loadVersion } from "./procedures.ts";
-import { appendEvent, sealed } from "./record.ts";
+import { appendEvent, closedRace, sealed } from "./record.ts";
 import {
   hashPin,
   requireStaff,
@@ -49,6 +49,7 @@ export function counselorRoutes(
   settings: { dailySessionCap: number },
 ): Hono<StaffEnv> {
   const api = new Hono<StaffEnv>();
+  api.onError(closedRace);
   const counselor = requireStaff(db, "counselor");
 
   function procedureOf(session: SessionRow) {
@@ -149,11 +150,27 @@ export function counselorRoutes(
         { error: "Pick a surgery date from today to a year from now." },
         400,
       );
-    const version = liveVersion(db, body.procedure, body.language);
-    if (!version)
+    // The form sends the live version it showed; one retired since then is refused rather than swapped silently.
+    const version =
+      body.procedureVersionId === undefined
+        ? liveVersion(db, body.procedure, body.language)
+        : loadVersion(db, body.procedureVersionId);
+    if (
+      version &&
+      (version.slug !== body.procedure || version.language !== body.language)
+    )
       return c.json(
-        { error: "This operation is not ready in that language yet." },
+        { error: "That script version is for another operation or language." },
         400,
+      );
+    if (version?.status !== "live")
+      return c.json(
+        {
+          error: version
+            ? "That script version is not live. Reload the form and pick the operation again."
+            : "This operation is not ready in that language yet.",
+        },
+        409,
       );
     const otp = newCode();
     const otpHash = await hashPin(otp);

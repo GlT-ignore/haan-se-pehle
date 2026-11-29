@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import type { Operation, StaffMe } from "../../../shared/schema.ts";
 import { Icon } from "../../components/Icon.tsx";
-import { card, pill } from "../../components/styles.ts";
+import { card, focus, pill } from "../../components/styles.ts";
 import { copy } from "../../copy.ts";
 import { getOperations } from "../../procedures-api.ts";
 import {
@@ -135,6 +135,12 @@ export function ProceduresList({ me }: { me: StaffMe }) {
 
   return (
     <ProceduresShell me={me} side={<HowItGoesLive />}>
+      <Link
+        to="/staff"
+        className={`self-start font-semibold text-saathi underline-offset-4 hover:underline ${focus}`}
+      >
+        {text.desk}
+      </Link>
       <Heading en={text.listTitle} other={text.listTitleHi} />
       <Link
         to="/staff/procedures/new"

@@ -154,6 +154,13 @@ export const PatientViewSchema = z.object({
     closedAt: z.string().optional(),
   }),
   procedure: ProcedureSchema,
+  // The languages this operation is live in, the only ones the start screen offers.
+  languages: z.array(LanguageSchema).min(1),
+  // The script version's own clips on disk per voice; any other v<id>/ line is shown as a caption.
+  clips: z.object({
+    ishita: z.array(z.string()),
+    ashutosh: z.array(z.string()),
+  }),
   saathi: SaathiSchema,
 });
 
@@ -228,6 +235,7 @@ export const CounselorSessionBody = z
     surgeonId: z.number().int().positive(),
     language: LanguageSchema,
     procedure: z.string().min(1).max(80),
+    procedureVersionId: z.number().int().positive().optional(),
     consentPath: ConsentPathSchema,
     pathReason: plainText(200).optional(),
     guardianName: plainText(80).optional(),

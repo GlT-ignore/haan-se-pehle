@@ -20,34 +20,38 @@ function Marker() {
 export function LanguageChoice({
   value,
   onChange,
+  only,
 }: {
   value: Language;
   onChange: (language: Language) => void;
+  only?: Language[];
 }) {
   return (
     <div className={row}>
-      {copy.languages.map((option) => (
-        <label
-          key={option.id}
-          className={`${cardFrame} cursor-pointer gap-3 py-4 pr-5 pl-4`}
-        >
-          <input
-            type="radio"
-            name="language"
-            value={option.id}
-            checked={value === option.id}
-            onChange={() => onChange(option.id)}
-            className="sr-only"
-          />
-          <Marker />
-          <span>
-            <span className="block text-xl leading-[30px] font-medium">
-              {option.name}
+      {copy.languages
+        .filter((option) => !only || only.includes(option.id))
+        .map((option) => (
+          <label
+            key={option.id}
+            className={`${cardFrame} cursor-pointer gap-3 py-4 pr-5 pl-4`}
+          >
+            <input
+              type="radio"
+              name="language"
+              value={option.id}
+              checked={value === option.id}
+              onChange={() => onChange(option.id)}
+              className="sr-only"
+            />
+            <Marker />
+            <span>
+              <span className="block text-xl leading-[30px] font-medium">
+                {option.name}
+              </span>
+              <span className="block text-ink-2">{option.other}</span>
             </span>
-            <span className="block text-ink-2">{option.other}</span>
-          </span>
-        </label>
-      ))}
+          </label>
+        ))}
     </div>
   );
 }

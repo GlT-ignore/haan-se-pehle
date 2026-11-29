@@ -129,6 +129,13 @@ export const CLOSED = {
   error: "This conversation is closed. Its record can no longer change.",
 };
 
+// For a router's onError: a write that waited on Sarvam or a hash while the surgeon closed gets the seal's 409, not a
+// 500. Any other error goes on to the app's handler.
+export function closedRace(error: Error, c: Context): Response {
+  if (error instanceof SessionClosedError) return c.json(CLOSED, 409);
+  throw error;
+}
+
 // The seal: every write route calls this first, so nothing changes after the surgeon closes the conversation.
 export function sealed(
   c: Context,

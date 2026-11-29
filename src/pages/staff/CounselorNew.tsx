@@ -178,9 +178,10 @@ function SessionForm({
 
   const surgeon = surgeonId ?? surgeons[0]?.id;
   const operations = [...new Map(procedures.map((p) => [p.slug, p])).values()];
-  const ready = procedures.some(
+  const chosen = procedures.find(
     (p) => p.slug === procedure && p.language === language,
   );
+  const ready = chosen !== undefined;
   const minor = age !== "" && Number(age) < ADULT_AGE;
   const other = path !== "self";
 
@@ -205,6 +206,7 @@ function SessionForm({
         surgeonId: surgeon,
         language,
         procedure,
+        procedureVersionId: chosen?.versionId,
         consentPath: path,
         pathReason: other ? reason : undefined,
         guardianName: other ? guardianName : undefined,

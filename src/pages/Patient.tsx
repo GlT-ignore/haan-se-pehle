@@ -253,7 +253,13 @@ function Conversing({
   mode: Mode;
   demo: DemoStart | undefined;
 }) {
-  const { session, procedure, saathi } = view;
+  const { session, saathi } = view;
+  // Each language of a generated operation is its own version, so a new language at the start brings its own script.
+  const [script, setScript] = useState({
+    procedure: view.procedure,
+    clips: view.clips,
+  });
+  const procedure = script.procedure;
   const firstName = speakerName(view);
   const forOther = session.consentPath !== "self";
   const [mode, setMode] = useState(startMode);
@@ -289,7 +295,11 @@ function Conversing({
   // phase listen() set (a browser with no speech API answers at once), and a tap clears it so a late answer is dropped.
   const waiting = useRef<Turn>(undefined);
 
-  const speech: Speech = { language, voice };
+  const speech: Speech = {
+    language,
+    voice,
+    clips: new Set(script.clips[voice]),
+  };
   const seconds = () => Math.round((Date.now() - startedAt.current) / 1000);
   const player = useClipPlayer((line) => {
     if (line.id === SAMPLE_ID) return;
@@ -437,6 +447,12 @@ function Conversing({
     if (startSaved.current) return;
     await saveStartChoices(token, speech);
     startSaved.current = true;
+    if (language === session.language) return;
+    const fresh = await getPatientView(
+      token,
+      AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    );
+    setScript({ procedure: fresh.procedure, clips: fresh.clips });
   };
 
   const begin = async () => {
@@ -962,6 +978,7 @@ function Conversing({
                   <ChoiceGroup title={text.chooseLanguage} language={language}>
                     <LanguageChoice
                       value={language}
+                      only={view.languages}
                       onChange={(next) => choose(() => setLanguage(next))}
                     />
                   </ChoiceGroup>
