@@ -83,7 +83,8 @@ export function RecordHeader({
           {chips.map((chip) => (
             <li
               key={chip}
-              className="rounded-full border border-hairline bg-surface px-3 py-0.5 text-sm font-semibold whitespace-nowrap text-ink-2"
+              title={chip}
+              className="max-w-full truncate rounded-full border border-hairline bg-surface px-3 py-0.5 text-sm font-semibold text-ink-2"
             >
               {chip}
             </li>

@@ -47,9 +47,13 @@ export function SignaturePad({
   onChange: (image: string | undefined) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const drawing = useRef(false);
-  const last = useRef({ x: 0, y: 0 });
+  // The pointer that draws: a second finger or a palm on the pad is ignored until it lifts.
+  const drawing = useRef<number>(undefined);
+  // Where the pen last touched the pad; undefined while the captured pointer is off it.
+  const last = useRef<{ x: number; y: number }>(undefined);
   const inkLength = useRef(0);
+  // A stroke counts toward the minimum only once it ends with a lift, so a cancelled one adds nothing.
+  const strokeLength = useRef(0);
   const [inked, setInked] = useState(false);
   const [signedAt, setSignedAt] = useState<string | undefined>();
   const changed = useRef(onChange);
@@ -96,19 +100,22 @@ export function SignaturePad({
 
   const point = (event: PointerEvent<HTMLCanvasElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
-    return {
-      x: ((event.clientX - box.left) * WIDTH) / box.width,
-      y: ((event.clientY - box.top) * HEIGHT) / box.height,
-    };
+    const x = ((event.clientX - box.left) * WIDTH) / box.width;
+    const y = ((event.clientY - box.top) * HEIGHT) / box.height;
+    return x >= 0 && x <= WIDTH && y >= 0 && y <= HEIGHT ? { x, y } : undefined;
   };
 
+  // Only the main button of a mouse draws; a pen or a finger touching the pad is its main button too.
   const down = (event: PointerEvent<HTMLCanvasElement>) => {
     const pen = canvas.current?.getContext("2d");
-    if (disabled || !pen) return;
+    const at = point(event);
+    if (disabled || !pen || !at || drawing.current !== undefined) return;
+    if (event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    drawing.current = true;
-    const { x, y } = point(event);
-    last.current = { x, y };
+    drawing.current = event.pointerId;
+    strokeLength.current = 0;
+    const { x, y } = at;
+    last.current = at;
     setInked(true);
     startPen(pen);
     pen.beginPath();
@@ -119,17 +126,27 @@ export function SignaturePad({
 
   const move = (event: PointerEvent<HTMLCanvasElement>) => {
     const pen = canvas.current?.getContext("2d");
-    if (!drawing.current || !pen) return;
-    const { x, y } = point(event);
-    inkLength.current += Math.hypot(x - last.current.x, y - last.current.y);
-    last.current = { x, y };
-    pen.lineTo(x, y);
+    if (drawing.current !== event.pointerId || !pen) return;
+    // The captured pointer keeps reporting off the pad: nothing is drawn or counted there, and the line picks up
+    // again where it comes back.
+    const at = point(event);
+    const from = last.current;
+    last.current = at;
+    if (!at) return;
+    if (!from) {
+      pen.moveTo(at.x, at.y);
+      return;
+    }
+    strokeLength.current += Math.hypot(at.x - from.x, at.y - from.y);
+    pen.lineTo(at.x, at.y);
     pen.stroke();
   };
 
-  const up = () => {
-    if (!drawing.current || !canvas.current) return;
-    drawing.current = false;
+  const end = (event: PointerEvent<HTMLCanvasElement>, lifted: boolean) => {
+    if (drawing.current !== event.pointerId || !canvas.current) return;
+    drawing.current = undefined;
+    if (lifted) inkLength.current += strokeLength.current;
+    strokeLength.current = 0;
     if (inkLength.current < MIN_INK_LENGTH) return;
     setSignedAt(new Date().toISOString());
     onChange(canvas.current.toDataURL("image/png"));
@@ -157,8 +174,9 @@ export function SignaturePad({
           role="img"
           onPointerDown={down}
           onPointerMove={move}
-          onPointerUp={up}
-          onPointerCancel={up}
+          onPointerUp={(event) => end(event, true)}
+          onPointerCancel={(event) => end(event, false)}
+          onLostPointerCapture={(event) => end(event, false)}
           className={`block aspect-[3/1] w-full touch-none ${disabled ? "cursor-not-allowed" : "cursor-crosshair"}`}
         />
         <span
@@ -179,7 +197,8 @@ export function SignaturePad({
           <button
             type="button"
             onClick={clear}
-            className={`cursor-pointer font-semibold underline underline-offset-4 ${focus}`}
+            disabled={disabled}
+            className={`cursor-pointer font-semibold underline underline-offset-4 disabled:cursor-default disabled:opacity-50 ${focus}`}
           >
             <Both text={text.clear} language={language} />
           </button>

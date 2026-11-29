@@ -538,7 +538,7 @@ export const copy = {
     lead: "Saathi, the hospital's AI voice, explains a planned operation in Hindi, Telugu or English. The patient says each part back in their own words. Saathi explains again only what was missed, saves every question for the surgeon, and the surgeon goes over the rest in person.",
     watch: "Watch the 3-step demo",
     watchNote:
-      "About 2 to 3 minutes, with sound. Scripted, so no microphone or key is needed.",
+      "About 5 minutes, with sound. Scripted, so no microphone or key is needed.",
     staff: "Staff sign in",
     staffNote:
       "Sign in as Sunita, the counselor, or Dr. Mehta, the surgeon. Demo PIN 2026.",
@@ -1201,7 +1201,7 @@ export const copy = {
     error: "Could not start the demo. Reload to try again.",
     beginTitle: "The 3-step demo",
     beginLead:
-      "About 2 to 3 minutes, with sound. You see the real screens: the hospital, the patient and the surgeon. Ramesh's replies are scripted, so no microphone or key is used.",
+      "About 5 minutes, with sound. You see the real screens: the hospital, the patient and the surgeon. Ramesh's replies are scripted, so no microphone or key is used.",
     begin: (language: string) => `Play the tour in ${language}`,
     pause: "Pause",
     play: "Play",
@@ -1210,11 +1210,8 @@ export const copy = {
     replay: "Replay",
     language: "Language",
     paused: "Paused",
+    timeLeft: (time: string) => `${time} left`,
     scripted: "Scripted demo. Nothing here is real patient data.",
-    shortRecord:
-      "Shortened for the demo: Saathi's welcome and the recording note are skipped.",
-    shortPart: (n: number) =>
-      `Shortened for the demo: ${n} explanation ${n === 1 ? "line" : "lines"} of this part ${n === 1 ? "is" : "are"} skipped.`,
     captions: {
       operations:
         "City Hospital adds each operation once. Gallbladder removal is live; hernia repair waits for review.",

@@ -72,10 +72,8 @@ export function SurgeonRecord({
   tour?: { autographs: { patient?: Stroke[]; surgeon?: Stroke[] } };
 }) {
   const { record, error, reload } = useRecord(token);
-  // A demo session acts as its surgeon with no sign-in, so it makes no staff check either.
-  const me = useSignedIn(
-    tour !== undefined || record === undefined || record.session.demo,
-  );
+  // A signed-in surgeon gets the staff bar on any record, a demo one too, as on Verify; the tour shows no bar.
+  const me = useSignedIn(tour !== undefined);
   const clips = useClips();
   const [activePoint, setActivePoint] = useState<string | undefined>();
 

@@ -164,7 +164,8 @@ function Loaded({
           {chips.map((item) => (
             <li
               key={item}
-              className="rounded-full bg-canvas px-3 py-1 text-sm font-semibold whitespace-nowrap text-ink-2"
+              title={item}
+              className="max-w-full truncate rounded-full bg-canvas px-3 py-1 text-sm font-semibold text-ink-2"
             >
               {item}
             </li>

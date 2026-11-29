@@ -1,11 +1,18 @@
 import type { DemoStart, Language } from "../../shared/schema.ts";
 import {
+  getPatientView,
   hearConsent,
   saveStartChoices,
   sendAnswer,
+  REQUEST_TIMEOUT_MS,
+  sendIdentity,
   undoAnswer,
 } from "../api.ts";
 import type { Stroke } from "../components/surgeon/Signing.tsx";
+
+// Ramesh says who he is the way a patient reads the code off the screen, digit by digit.
+export const identityReply = (name: string, code: string) =>
+  `${name}, ${[...code].join(" ")}`;
 
 // Step 3 needs a finished conversation. When step 2 was skipped, Ramesh's replies go through the same patient routes
 // the screen uses, with "Not what I said" after the mishearing, so the record is the one step 2 would leave.
@@ -16,6 +23,15 @@ export async function talkThrough(demo: DemoStart, language: Language) {
   await hearConsent(token, {
     kind: "text",
     text: replies.consent.said,
+    source: "browser",
+  });
+  const { session } = await getPatientView(
+    token,
+    AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  );
+  await sendIdentity(token, {
+    kind: "text",
+    text: identityReply(session.patientName, session.idCode),
     source: "browser",
   });
   for (const [partId, lines] of Object.entries(replies.parts))

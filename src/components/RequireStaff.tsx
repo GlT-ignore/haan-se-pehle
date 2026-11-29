@@ -1,8 +1,7 @@
-import { useContext, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import type { StaffMe, StaffRole } from "../../shared/schema.ts";
 import { getStaffMe, signOut } from "../api.ts";
-import { InTour } from "../tour/context.ts";
 import { copy } from "../copy.ts";
 import { backLink } from "./styles.ts";
 import { TopBar } from "./TopBar.tsx";
@@ -28,8 +27,7 @@ export function useSignOut(): () => Promise<void> {
 }
 
 // The staff top bar: hospital from the server, "Sunita · Counselor", Sign out and a logo that goes to the staff home.
-// The help sheet is the staff one: the patient's lines are about talking to Saathi. The tour's visitor is not
-// signed in, so there the logo stays on the landing page.
+// The help sheet is the staff one: the patient's lines are about talking to Saathi.
 export function StaffTopBar({
   me,
   context,
@@ -40,16 +38,15 @@ export function StaffTopBar({
   help?: readonly string[];
 }) {
   const leave = useSignOut();
-  const tour = useContext(InTour);
   return (
     <TopBar
       language="en"
       context={context}
       person={me.chip}
       hospital={me.hospital}
-      onSignOut={tour ? undefined : () => void leave()}
+      onSignOut={() => void leave()}
       help={help}
-      home={tour ? "/" : "/staff"}
+      home="/staff"
     />
   );
 }

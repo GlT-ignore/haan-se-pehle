@@ -1,10 +1,54 @@
-import type { DemoStart } from "../../shared/schema.ts";
+import type { DemoStart, Language } from "../../shared/schema.ts";
 import { copy } from "../copy.ts";
 import { PatientSession } from "../pages/Patient.tsx";
-import type { Director } from "./director.ts";
+import { replyMs } from "../useScriptedListener.ts";
+import {
+  BREATH_MS,
+  readingMs,
+  SCROLL_MS,
+  TAP_MS,
+  type Director,
+} from "./director.ts";
+import { conversation, LAG_MS, rameshClip, saathiClip } from "./plan.ts";
 import { useStep, type StepProps } from "./step.ts";
 
 const say = copy.tour.captions;
+// How long the tour lets a finished part, the mishearing and the end card sit before it taps on.
+const SETTLE_MS = { about: 500, risks: 800, misheard: 1200, end: 1800 };
+
+// Step 2 in ms: the conversation with its pauses, plus the tour's own taps, each with its scroll.
+export function patientMs(
+  language: Language,
+  lengths: ReadonlyMap<string, number>,
+): number {
+  const tap = TAP_MS + SCROLL_MS;
+  const steps = conversation(language).map((said) => {
+    if (said.who === "saathi")
+      return (
+        LAG_MS +
+        (lengths.get(saathiClip(language, said.audio)) ?? 0) +
+        BREATH_MS
+      );
+    if (said.who === "ramesh")
+      return (
+        LAG_MS +
+        replyMs(
+          said.text,
+          said.clip === undefined
+            ? undefined
+            : lengths.get(rameshClip(language, said.clip)),
+        )
+      );
+    const settle = SETTLE_MS[said.after as keyof typeof SETTLE_MS];
+    return settle === undefined ? 0 : settle + tap;
+  });
+  return (
+    readingMs(say.start) +
+    tap +
+    steps.reduce((sum, ms) => sum + ms, 0) +
+    Math.max(readingMs(say.end), SETTLE_MS.end + SCROLL_MS)
+  );
+}
 
 const stage = () =>
   document.querySelector("[data-tour-stage]")?.getAttribute("data-tour-stage");
@@ -38,7 +82,7 @@ export function PatientStep({
     await d.say(say.about);
     await toSpeaker(d);
     await d.element('[data-tour="next-part"]');
-    await d.wait(500);
+    await d.wait(SETTLE_MS.about);
     await d.tap('[data-tour="next-part"]');
 
     await d.until(() => stage() === "risks");
@@ -49,7 +93,7 @@ export function PatientStep({
     await d.say(say.question);
     await d.element('[data-tour="next-part"]');
     await d.say(say.discuss);
-    await d.wait(800);
+    await d.wait(SETTLE_MS.risks);
     await d.tap('[data-tour="next-part"]');
 
     // The caption comes with Ramesh's misheard words, which stay on screen a moment before he takes them back.
@@ -58,16 +102,14 @@ export function PatientStep({
     await d.until(() => speaker() === "listening");
     await d.say(say.recovery);
     await d.element('[data-tour="not-what-i-said"][data-misheard]');
-    await d.wait(1200);
+    await d.wait(SETTLE_MS.misheard);
     await d.tap('[data-tour="not-what-i-said"]');
     await toSpeaker(d);
 
-    await d.until(() => stage() === "final");
-    await d.wait(700);
-    await d.tap('[data-tour="finish"]');
+    // Ramesh answers the last question himself, so Finish is never tapped over Saathi.
     await d.until(() => stage() === "end");
     await d.say(say.end);
-    await d.wait(1800);
+    await d.wait(SETTLE_MS.end);
     await d.scrollTo(await d.element('[data-tour="end-questions"]'), "center");
   });
 

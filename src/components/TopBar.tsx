@@ -1,12 +1,23 @@
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef, type MouseEvent } from "react";
 import { Link } from "react-router";
 import { forVoice, type Language, type Voice } from "../../shared/schema.ts";
 import { copy, pair } from "../copy.ts";
+import { InTour } from "../tour/context.ts";
 import { Icon } from "./Icon.tsx";
 import { chip, focus } from "./styles.ts";
 
 // min-h-11 lifts the 42 px Figma chip to a 44 px tap target.
 const topChip = `${chip} min-h-11 pr-3 pl-2.5 lg:pr-4 lg:pl-3`;
+
+// A press on the backdrop lands on the dialog itself, outside its box; one on its padding lands inside it.
+const onBackdrop = (event: MouseEvent<HTMLDialogElement>) => {
+  const box = event.currentTarget.getBoundingClientRect();
+  const { clientX: x, clientY: y } = event;
+  return (
+    event.target === event.currentTarget &&
+    (x < box.left || x > box.right || y < box.top || y > box.bottom)
+  );
+};
 
 export function TopBar({
   language,
@@ -33,6 +44,10 @@ export function TopBar({
 }) {
   const text = copy.patient;
   const help = useRef<HTMLDialogElement>(null);
+  const tour = useContext(InTour);
+  // A text selection dragged out of the sheet, or the second click of a double click on Help, ends on the backdrop
+  // too; only a press that also started there closes the sheet.
+  const pressedBackdrop = useRef(false);
 
   // The open sheet has a history entry of its own, so the browser Back button closes it instead of leaving the page.
   useEffect(() => {
@@ -48,6 +63,9 @@ export function TopBar({
   const dropHelpEntry = () => {
     if (history.state?.help) history.back();
   };
+
+  // The tour bar is the one header in the tour; a second brand bar under it would read as another page.
+  if (tour) return null;
 
   return (
     // On a screen wider than 1440 px the padding grows, so the bar lines up with the page column under it.
@@ -129,15 +147,13 @@ export function TopBar({
         ref={help}
         aria-labelledby="help-title"
         onClose={dropHelpEntry}
-        // A click on the backdrop lands on the dialog itself, outside its box; one on its padding lands inside it.
+        onPointerDown={(event) => {
+          pressedBackdrop.current = onBackdrop(event);
+        }}
         onClick={(event) => {
-          const box = event.currentTarget.getBoundingClientRect();
-          const { clientX: x, clientY: y } = event;
-          if (
-            event.target === event.currentTarget &&
-            (x < box.left || x > box.right || y < box.top || y > box.bottom)
-          )
+          if (pressedBackdrop.current && event.detail <= 1 && onBackdrop(event))
             event.currentTarget.close();
+          pressedBackdrop.current = false;
         }}
         className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-3xl bg-surface p-6 text-ink shadow-card backdrop:bg-ink/40"
       >
