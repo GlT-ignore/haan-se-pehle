@@ -468,6 +468,37 @@ describe("in-person re-check", () => {
     expect(payload.english).toBe("they may do open surgery");
   });
 
+  it("does not count a re-check quote that states another point of the part", async () => {
+    const session = await talked(true);
+    vi.stubEnv("SARVAM_API_KEY", "test-key");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.endsWith("/translate")
+          ? Response.json({ translated_text: "There can be bleeding." })
+          : Response.json({
+              choices: [
+                {
+                  message: {
+                    content: JSON.stringify({
+                      covered: [{ id: "open_cut", quote: "खून बह सकता है" }],
+                    }),
+                  },
+                },
+              ],
+            }),
+      ),
+    );
+    const cookie = await signIn("Dr. Mehta");
+    const res = await sayBack(
+      session.summary_token,
+      "open_cut",
+      "खून बह सकता है",
+      cookie,
+    );
+    expect(await res.json()).toMatchObject({ kind: "ask_again" });
+  });
+
   it("never spends Sarvam on a demo session", async () => {
     vi.stubEnv("SARVAM_API_KEY", "test-key");
     const fetchMock = vi.fn();

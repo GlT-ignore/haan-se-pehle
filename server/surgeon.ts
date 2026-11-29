@@ -321,7 +321,7 @@ export function surgeonRoutes(
       if (event.type === "recheck.saved" && typeof data.recheckId === "number")
         byRecheck.set(data.recheckId, data.english);
     }
-    // The demo tour never calls Sarvam, so its English comes from Ramesh's script, line for line.
+    // A demo answer with no translated line takes its English from Ramesh's script, line for line.
     const replies = demo.replies[session.language];
     const scripted = (lines: DemoReply[], text: string) =>
       session.is_demo === 1
@@ -562,7 +562,7 @@ export function surgeonRoutes(
       ),
     ].sort((a, b) => a.at.localeCompare(b.at));
 
-    // The model glosses the whole answer, so a question's English is the matching question sentence in that gloss.
+    // The English line translates the whole answer, so a question's English is the matching question sentence in it.
     const questionEnglish = (q: QuestionRecord) => {
       const answer = answers.find((a) => a.id === q.answer_id);
       const said = answer && english.answer(answer);
@@ -824,8 +824,9 @@ export function surgeonRoutes(
         return c.json(unheard);
       }
 
+      // The whole part goes, so a quote that states a neighbor point is refused; only the target is read back.
       const checked = await checkAnswer(
-        { ...target.part, points: [target.point] },
+        target.part,
         words.text,
         session.language,
         () => paidCall(session),

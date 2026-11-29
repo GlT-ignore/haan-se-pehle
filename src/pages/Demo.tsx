@@ -18,6 +18,7 @@ import { HospitalStep, Waiting } from "../tour/HospitalStep.tsx";
 import { PatientStep } from "../tour/PatientStep.tsx";
 import { talkThrough } from "../tour/script.ts";
 import { SurgeonStep } from "../tour/SurgeonStep.tsx";
+import { LANGUAGE_NAMES } from "./staff/ProceduresParts.tsx";
 
 const text = copy.tour;
 const STEPS = [0, 1, 2] as const;
@@ -42,11 +43,6 @@ const LANGUAGES: { id: Language; label: string; short: string }[] = [
   { id: "te", label: "తెలుగు", short: "తె" },
   { id: "en", label: "English", short: "En" },
 ];
-const LANGUAGE_NAME: Record<Language, string> = {
-  hi: "Hindi",
-  te: "Telugu",
-  en: "English",
-};
 
 // A double click is two clicks; only the first changes the step (detail counts the clicks, MDN UIEvent.detail).
 const once = (act: () => void) => (event: MouseEvent) => {
@@ -578,7 +574,7 @@ function Begin({
           className={`${pill.primary} font-semibold`}
         >
           <Icon name="play" />
-          {text.begin(LANGUAGE_NAME[language])}
+          {text.begin(LANGUAGE_NAMES[language].en)}
         </button>
         <Link to="/" className={`${pill.secondary} font-medium`}>
           {text.endHome}
@@ -614,7 +610,7 @@ function End({
           className={`${pill.primary} font-semibold`}
         >
           <Icon name="repeat" />
-          {text.endReplay(LANGUAGE_NAME[language])}
+          {text.endReplay(LANGUAGE_NAMES[language].en)}
         </button>
         <Link to="/staff/sign-in" className={`${pill.secondary} font-medium`}>
           {text.endStaff}

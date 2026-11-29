@@ -7,8 +7,8 @@ const Env = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(8740),
   DATA_DIR: z.string().min(1).default("./data"),
   SESSION_TTL_DAYS: z.coerce.number().positive().max(365).default(7),
-  // A spoken Hindi or Telugu answer costs three Sarvam calls (speech to text, the check and its English line), and an
-  // English or typed one two, so 240 is about 80 to 120 answers a day.
+  // A spoken Hindi or Telugu answer costs three Sarvam calls (speech to text, the check and its English line), a typed
+  // one or a spoken English one two, and a typed English one one, so 240 is at least 80 answers a day.
   SARVAM_DAILY_CALLS: z.coerce.number().int().min(1).default(240),
   HOSPITAL_NAME: z.string().trim().min(1).max(80).default("City Hospital"),
   STAFF_DEMO_PIN: z
