@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
-import { redirect, type RouteObject } from "react-router";
+import { replace, type RouteObject } from "react-router";
 import type { StaffMe, StaffRole } from "../shared/schema.ts";
 import { RequireStaff } from "./components/RequireStaff.tsx";
 import { copy } from "./copy.ts";
@@ -74,8 +74,8 @@ function staff(Page: ComponentType<{ me: StaffMe }>, role?: StaffRole) {
 
 export const routes: RouteObject[] = [
   { path: "/", element: <Landing /> },
-  // The counselor form moved under /staff; old links still land on it.
-  { path: "/new", loader: () => redirect("/staff/new") },
+  // The counselor form moved under /staff; old links still land on it. Replace, so Back skips the old address.
+  { path: "/new", loader: () => replace("/staff/new") },
   { path: "/s/:token", element: <Patient /> },
   {
     path: "/demo",

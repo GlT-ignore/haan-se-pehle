@@ -372,14 +372,20 @@ export function ProceduresReview({
     }
   };
 
+  // The list of operations is the counselor's, so the surgeon goes back to their own patients.
+  const back =
+    me.role === "surgeon"
+      ? { to: "/staff", label: copy.surgeon.homeTitle }
+      : { to: "/staff/procedures", label: text.allOperations };
+
   if (!language || failed || !review)
     return (
       <ProceduresShell me={me} side={undefined} sideOnPhone={false}>
         <p role={failed ? "alert" : "status"} className="text-lg">
           {failed ?? (language ? text.loading : text.notFound)}
         </p>
-        <Link to="/staff/procedures" className="text-saathi underline">
-          {text.allOperations}
+        <Link to={back.to} className="text-saathi underline">
+          {back.label}
         </Link>
       </ProceduresShell>
     );
@@ -438,11 +444,8 @@ export function ProceduresReview({
             {LANGUAGE_NAMES[l].native}
           </Link>
         ))}
-        <Link
-          to="/staff/procedures"
-          className={`${chip} px-4 text-ink-2 ${focus}`}
-        >
-          {text.allOperations}
+        <Link to={back.to} className={`${chip} px-4 text-ink-2 ${focus}`}>
+          {back.label}
         </Link>
       </nav>
       <section className={`${card} gap-4 p-4 lg:p-8`}>

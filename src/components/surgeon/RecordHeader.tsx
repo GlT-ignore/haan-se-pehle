@@ -2,7 +2,7 @@ import type { RecordView } from "../../../shared/schema.ts";
 import { copy } from "../../copy.ts";
 import { Icon } from "../Icon.tsx";
 import { focus } from "../styles.ts";
-import { clock, minutesBetween, surgeryDay } from "./format.tsx";
+import { clock, minutesBetween, surgeryDay, whole } from "./format.tsx";
 
 const text = copy.surgeon;
 
@@ -30,7 +30,7 @@ export function RecordHeader({
     !s.voiceKept &&
       s.recordingStoppedAt &&
       text.stoppedChip(clock(s.recordingStoppedAt)),
-    s.id,
+    `${copy.counselor.sessionLabel} ${s.id}`,
     s.startedAt && text.started(clock(s.startedAt)),
     s.startedAt &&
       s.finishedAt &&
@@ -55,16 +55,16 @@ export function RecordHeader({
         <h1 className="text-title-sm font-semibold lg:text-title">{name}</h1>
         <p className="text-ink-2">
           {dot([
-            s.mrn && text.mrn(s.mrn),
+            s.mrn && whole(text.mrn(s.mrn)),
             s.sex && text.sex[s.sex],
-            text.speaker[s.language],
+            whole(text.speaker[s.language]),
           ])}
         </p>
         <p className="text-ink-2">
           {dot([
             s.procedure.nameEn,
-            s.surgeryDate && text.surgery(surgeryDay(s.surgeryDate)),
-            s.surgeon,
+            s.surgeryDate && whole(text.surgery(surgeryDay(s.surgeryDate))),
+            s.surgeon && whole(s.surgeon),
           ])}
         </p>
         {path && (
@@ -83,7 +83,7 @@ export function RecordHeader({
           {chips.map((chip) => (
             <li
               key={chip}
-              className="rounded-full border border-hairline bg-surface px-3 py-0.5 text-sm font-semibold text-ink-2"
+              className="rounded-full border border-hairline bg-surface px-3 py-0.5 text-sm font-semibold whitespace-nowrap text-ink-2"
             >
               {chip}
             </li>

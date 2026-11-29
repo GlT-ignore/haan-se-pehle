@@ -31,6 +31,10 @@ export const copy = {
   notFound: "Page not found",
   notFoundText: "This address does not match any screen in Haan Se Pehle.",
   home: "Go to the home page",
+  noticeHelp: [
+    "Check that the address is exactly the one you were sent.",
+    "A patient link stops working after the surgery day. Ask the hospital for a new link.",
+  ],
   badLink: "This link does not open",
   opening: "Opening the page...",
   notConsent:
@@ -802,6 +806,8 @@ export const copy = {
       "Open this before the consent talk. It shows what to go over first.",
     copyLink: "Copy",
     copied: "Copied",
+    copyPatient: "Copy patient link",
+    copySurgeon: "Copy surgeon view link",
     openShort: "Open",
     openPatient: "Open patient link",
     openSurgeon: "Open surgeon view",
@@ -868,6 +874,8 @@ export const copy = {
     signInTask: "Staff sign in",
     signInTitle: "Staff sign in",
     signInLead: "Pick your name, then enter your PIN.",
+    backHome: "Back to home",
+    signedInAs: (chip: string) => `You are signed in as ${chip}.`,
     whoLabel: "Who is signing in",
     pinLabel: "PIN",
     pinHelp: "4 to 8 digits.",

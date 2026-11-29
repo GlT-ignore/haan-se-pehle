@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type ChangeEvent } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { estimateRun, rupees } from "../../../shared/costs.ts";
 import type {
   Language,
@@ -9,7 +9,7 @@ import type {
 } from "../../../shared/schema.ts";
 import { RefusedError } from "../../api.ts";
 import { Icon } from "../../components/Icon.tsx";
-import { card, focus, pill } from "../../components/styles.ts";
+import { card, chip, focus, pill } from "../../components/styles.ts";
 import { copy } from "../../copy.ts";
 import {
   generate,
@@ -303,6 +303,12 @@ export function ProceduresNew({ me }: { me: StaffMe }) {
 
   return (
     <ProceduresShell me={me} side={cost} sideOnPhone={false}>
+      <Link
+        to="/staff/procedures"
+        className={`${chip} self-start px-4 text-ink-2 ${focus}`}
+      >
+        {text.allOperations}
+      </Link>
       <Heading en={text.newTitle} other={text.newTitleHi} />
       <section className={`${card} gap-6 p-5 lg:p-8`}>
         <div className="flex flex-col gap-2">

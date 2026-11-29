@@ -5,7 +5,11 @@ import {
   finalQuestion,
   saidCode,
 } from "../shared/rules.ts";
-import { CounselorSessionBody } from "../shared/schema.ts";
+import {
+  CounselorSessionBody,
+  DESK_FIELD_MESSAGES,
+  deskProblems,
+} from "../shared/schema.ts";
 
 describe("asking to stop the recording", () => {
   it.each([
@@ -154,10 +158,7 @@ describe("who says it back", () => {
       },
       "A legal representative is for an adult patient.",
     ],
-    [
-      { consentPath: "legal_rep", guardianName: "Sita" },
-      "Add the reason, the name and the relation.",
-    ],
+    [{ consentPath: "legal_rep", guardianName: "Sita" }, "Add the reason."],
   ])("refuses %j", (change, message) => {
     const parsed = CounselorSessionBody.safeParse({ ...body, ...change });
     expect(parsed.success).toBe(false);
@@ -196,4 +197,56 @@ describe("who says it back", () => {
       );
     },
   );
+});
+
+describe("the new-conversation form's field messages", () => {
+  const body = {
+    patientName: "Ramesh Kumar",
+    phone: "90000 12345",
+    age: 58,
+    sex: "male",
+    surgeryDate: "2026-12-03",
+    surgeonId: 2,
+    language: "hi",
+    procedure: "gallbladder",
+    consentPath: "self",
+  };
+  const problems = (change: object) => {
+    const parsed = CounselorSessionBody.safeParse({ ...body, ...change });
+    return parsed.success ? {} : deskProblems(parsed.error);
+  };
+
+  it.each([
+    [{ phone: "1234567890" }, "phone"],
+    [{ phone: "98765432101" }, "phone"],
+    [{ phone: "987654321" }, "phone"],
+    [{ age: 150 }, "age"],
+    [{ age: undefined }, "age"],
+    [{ patientName: "   " }, "patientName"],
+    [{ mrn: "CH	0412" }, "mrn"],
+  ] as const)("names the field for %j", (change, field) => {
+    expect(problems(change)).toEqual({ [field]: DESK_FIELD_MESSAGES[field] });
+  });
+
+  it("names each missing field of the guardian path", () => {
+    expect(problems({ age: 15, consentPath: "guardian" })).toEqual({
+      pathReason: DESK_FIELD_MESSAGES.pathReason,
+      guardianName: DESK_FIELD_MESSAGES.guardianName,
+      guardianRelation: DESK_FIELD_MESSAGES.guardianRelation,
+    });
+  });
+
+  it("puts the who-says-it-back rule on that choice", () => {
+    expect(problems({ age: 15 })).toEqual({
+      consentPath: "A patient under 18 needs a guardian.",
+    });
+  });
+
+  it("drops hidden direction marks from names instead of refusing them", () => {
+    const parsed = CounselorSessionBody.parse({
+      ...body,
+      patientName: "‏Ramesh‎ Kumar‬",
+    });
+    expect(parsed.patientName).toBe("Ramesh Kumar");
+  });
 });

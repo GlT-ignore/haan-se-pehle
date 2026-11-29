@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import type { RecordView, StaffMe } from "../../shared/schema.ts";
-import { getRecord, getStaffMe, RefusedError } from "../api.ts";
-import { StaffTopBar } from "../components/RequireStaff.tsx";
-import { focus } from "../components/styles.ts";
+import type { RecordView } from "../../shared/schema.ts";
+import { getRecord, RefusedError } from "../api.ts";
+import { StaffTopBar, useSignedIn } from "../components/RequireStaff.tsx";
+import { backLink, focus } from "../components/styles.ts";
 import { RecordHeader } from "../components/surgeon/RecordHeader.tsx";
 import { PartCard } from "../components/surgeon/RecordParts.tsx";
 import {
@@ -62,26 +62,6 @@ function partsOpenFirst(record: RecordView) {
   return [...record.parts].sort((a, b) => open(a) - open(b));
 }
 
-// Skipped until it is needed, so a demo record makes no request that answers 401 in the console.
-function useSignedIn(skip: boolean): StaffMe | undefined {
-  const [me, setMe] = useState<StaffMe | undefined>();
-  useEffect(() => {
-    if (skip) return;
-    const controller = new AbortController();
-    const load = async () => {
-      try {
-        setMe(await getStaffMe(controller.signal));
-      } catch (err) {
-        if (!controller.signal.aborted)
-          console.error("Could not check the sign-in", err);
-      }
-    };
-    void load();
-    return () => controller.abort();
-  }, [skip]);
-  return me;
-}
-
 // The surgeon's screen for one conversation (Figma 6 to 9). The demo tour renders it with a demo session's token and
 // the signatures it draws.
 export function SurgeonRecord({
@@ -135,6 +115,11 @@ export function SurgeonRecord({
       {top}
       <div className="mx-auto flex max-w-[1440px] flex-col gap-4 px-4 pt-4 pb-8 lg:gap-6 lg:px-16 lg:py-8 xl:grid xl:grid-cols-[minmax(0,1fr)_400px] xl:grid-rows-[auto_1fr] xl:items-start xl:gap-x-8">
         <main className="order-1 flex min-w-0 flex-col gap-4 lg:gap-6">
+          {me && (
+            <Link to="/staff" className={backLink}>
+              {me.role === "surgeon" ? text.homeTitle : copy.counselor.back}
+            </Link>
+          )}
           <RecordHeader
             record={record}
             onRefresh={closed ? undefined : reload}

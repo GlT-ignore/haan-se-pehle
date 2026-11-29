@@ -1,23 +1,16 @@
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { SessionStatus, StaffMe } from "../../../shared/schema.ts";
-import { useSignOut } from "../../components/RequireStaff.tsx";
+import { StaffTopBar } from "../../components/RequireStaff.tsx";
 import { card, pill } from "../../components/styles.ts";
-import { TopBar } from "../../components/TopBar.tsx";
 import { copy } from "../../copy.ts";
-import { InTour } from "../../tour/context.ts";
 
 const text = copy.counselor;
 
 export function CounselorTopBar({ me, task }: { me: StaffMe; task?: string }) {
-  const leave = useSignOut();
-  const tour = useContext(InTour);
   return (
-    <TopBar
-      language="en"
+    <StaffTopBar
+      me={me}
       context={task ? `${text.context}  ·  ${task}` : text.context}
-      person={me.chip}
-      hospital={me.hospital}
-      onSignOut={tour ? undefined : () => void leave()}
       help={text.help}
     />
   );
@@ -84,16 +77,19 @@ export function NotConsentLine() {
   return <p className="font-semibold text-ink-2">{copy.notConsent}</p>;
 }
 
-// The link is shown on one line and copied whole; "Copied" shows on the button itself.
+// The link is shown on one line and copied whole; "Copied" shows on the button itself. The buttons have fixed widths
+// on a laptop, so both rows line up and the button does not move when its label changes.
 export function CopyLink({
   label,
   url,
   note,
+  copyLabel,
   openLabel,
 }: {
   label: string;
   url: string;
   note: string;
+  copyLabel: string;
   openLabel: string;
 }) {
   const [copied, setCopied] = useState(false);
@@ -134,7 +130,8 @@ export function CopyLink({
             type="button"
             onClick={() => void copyUrl()}
             aria-live="polite"
-            className={`${pill.secondary} min-w-28 flex-1 py-2.5 font-medium lg:flex-none`}
+            aria-label={copied ? undefined : copyLabel}
+            className={`${pill.secondary} min-w-28 flex-1 py-2.5 font-medium lg:w-32 lg:flex-none`}
           >
             {copied ? text.copied : text.copyLink}
           </button>
@@ -142,7 +139,8 @@ export function CopyLink({
             href={url}
             target="_blank"
             rel="noopener"
-            className={`${pill.secondary} flex-1 py-2.5 font-medium whitespace-nowrap lg:flex-none`}
+            aria-label={openLabel}
+            className={`${pill.secondary} flex-1 py-2.5 font-medium whitespace-nowrap lg:w-56 lg:flex-none`}
           >
             <span className="lg:hidden">{text.openShort}</span>
             <span className="hidden lg:inline">{openLabel}</span>

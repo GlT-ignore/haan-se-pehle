@@ -155,9 +155,10 @@ function lockedReply(c: Context, until: string): Response {
     1,
     Math.ceil((Date.parse(until) - Date.now()) / 1000),
   );
+  const minutes = Math.ceil(seconds / 60);
   return c.json(
     {
-      error: "Too many tries. Wait 5 minutes, then try again.",
+      error: `Too many tries. Wait ${minutes} ${minutes === 1 ? "minute" : "minutes"}, then try again.`,
       retryAfter: seconds,
     },
     429,
@@ -251,7 +252,11 @@ export function staffRoutes(
     return c.body(null, 204);
   });
 
-  api.get("/me", requireStaff(db), (c) => c.json(meOf(c.get("staff"))));
+  // Nobody signed in is an answer, not an error, so a page anyone may open logs no 401 in the console.
+  api.get("/me", (c) => {
+    const staff = signedInStaff(db, c);
+    return staff ? c.json(meOf(staff)) : c.body(null, 204);
+  });
   api.route("/", counselorRoutes(db, settings));
 
   return api;

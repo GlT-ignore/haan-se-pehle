@@ -275,7 +275,7 @@ export async function getStaffMe(
 ): Promise<StaffMe | undefined> {
   try {
     const res = await fetch("/api/staff/me", { signal });
-    if (res.status === 401) return undefined;
+    if (res.status === 204) return undefined;
     if (!res.ok) throw new Error(`GET /api/staff/me returned ${res.status}`);
     return StaffMeSchema.parse(await res.json());
   } catch (error) {

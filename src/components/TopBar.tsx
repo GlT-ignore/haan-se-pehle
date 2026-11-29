@@ -1,11 +1,12 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Link } from "react-router";
 import { forVoice, type Language, type Voice } from "../../shared/schema.ts";
 import { copy, pair } from "../copy.ts";
 import { Icon } from "./Icon.tsx";
 import { chip, focus } from "./styles.ts";
 
-const topChip = `${chip} pr-3 pl-2.5 lg:pr-4 lg:pl-3`;
+// min-h-11 lifts the 42 px Figma chip to a 44 px tap target.
+const topChip = `${chip} min-h-11 pr-3 pl-2.5 lg:pr-4 lg:pl-3`;
 
 export function TopBar({
   language,
@@ -16,6 +17,7 @@ export function TopBar({
   onSignOut,
   voice = "ishita",
   help: staffHelp,
+  home = "/",
 }: {
   language: Language;
   context: string;
@@ -26,16 +28,34 @@ export function TopBar({
   onSignOut?: () => void;
   voice?: Voice;
   help?: readonly string[];
+  // Where the logo goes: a signed-in staff member's own home, the landing page for everyone else.
+  home?: string;
 }) {
   const text = copy.patient;
   const help = useRef<HTMLDialogElement>(null);
 
+  // The open sheet has a history entry of its own, so the browser Back button closes it instead of leaving the page.
+  useEffect(() => {
+    const closeOnBack = () => help.current?.close();
+    window.addEventListener("popstate", closeOnBack);
+    return () => window.removeEventListener("popstate", closeOnBack);
+  }, []);
+  const openHelp = () => {
+    history.pushState({ ...history.state, help: true }, "");
+    help.current?.showModal();
+  };
+  // Closed by Close, Esc or the backdrop: drop that entry, so the next Back still leaves the page.
+  const dropHelpEntry = () => {
+    if (history.state?.help) history.back();
+  };
+
   return (
-    <header className="flex h-16 items-center gap-2.5 border-b border-hairline bg-canvas px-4 lg:h-18 lg:gap-4 lg:px-16">
+    // On a screen wider than 1440 px the padding grows, so the bar lines up with the page column under it.
+    <header className="flex h-16 items-center gap-2.5 border-b border-hairline bg-canvas px-4 lg:h-18 lg:gap-4 lg:px-[max(4rem,calc((100%_-_1440px)/2_+_4rem))]">
       <Link
-        to="/"
+        to={home}
         aria-label={copy.productName}
-        className={`flex items-center gap-3 rounded-xl ${focus}`}
+        className={`flex min-h-11 min-w-11 items-center justify-center gap-3 rounded-xl ${focus}`}
       >
         <span
           aria-hidden="true"
@@ -87,7 +107,7 @@ export function TopBar({
         {onSignOut && (
           <button
             type="button"
-            className={`${chip} cursor-pointer px-4`}
+            className={`${chip} min-h-11 cursor-pointer px-4 ${focus}`}
             onClick={onSignOut}
           >
             {copy.staff.signOut}
@@ -95,8 +115,8 @@ export function TopBar({
         )}
         <button
           type="button"
-          className={`${topChip} cursor-pointer`}
-          onClick={() => help.current?.showModal()}
+          className={`${topChip} cursor-pointer ${focus}`}
+          onClick={openHelp}
         >
           <Icon name="help" />
           <span className="lg:hidden">{copy.help.label[language]}</span>
@@ -108,6 +128,17 @@ export function TopBar({
       <dialog
         ref={help}
         aria-labelledby="help-title"
+        onClose={dropHelpEntry}
+        // A click on the backdrop lands on the dialog itself, outside its box; one on its padding lands inside it.
+        onClick={(event) => {
+          const box = event.currentTarget.getBoundingClientRect();
+          const { clientX: x, clientY: y } = event;
+          if (
+            event.target === event.currentTarget &&
+            (x < box.left || x > box.right || y < box.top || y > box.bottom)
+          )
+            event.currentTarget.close();
+        }}
         className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-3xl bg-surface p-6 text-ink shadow-card backdrop:bg-ink/40"
       >
         {/* Focusable, so showModal focuses the title and a long sheet opens at its top, not at Close. */}

@@ -149,6 +149,11 @@ describe("creating a conversation", () => {
     [{ age: 15 }, "A patient under 18 needs a guardian."],
     [{ surgeonId: 1 }, "Pick a surgeon from the list."],
     [
+      { phone: "1234567890" },
+      "Enter a 10-digit mobile number that starts with 6, 7, 8 or 9.",
+    ],
+    [{ age: 150 }, "Enter the age in years, from 0 to 120."],
+    [
       { surgeryDate: inDays(-1) },
       "Pick a surgery date from today to a year from now.",
     ],
@@ -243,11 +248,15 @@ describe("creating a conversation", () => {
   it.each([
     ["a name of 81 characters", "R".repeat(81)],
     ["a newline inside", "Ram\nesh"],
-    ["a right-to-left override", "Ram‮esh"],
     ["a lone surrogate", "Ram\uD800esh"],
     ["only spaces", "   "],
   ])("refuses %s", async (_label, patientName) => {
     expect((await create({ patientName })).status).toBe(400);
+  });
+
+  it("drops a right-to-left override instead of refusing the name", async () => {
+    const { id } = await (await create({ patientName: "Ram‮esh‏" })).json();
+    expect(sessionById(db, id)?.patient_name).toBe("Ramesh");
   });
 
   it("keeps Devanagari names", async () => {

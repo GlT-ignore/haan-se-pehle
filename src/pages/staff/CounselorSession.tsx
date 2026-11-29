@@ -12,7 +12,7 @@ import {
 } from "../../api.ts";
 import { Icon } from "../../components/Icon.tsx";
 import { Shell } from "../../components/Shell.tsx";
-import { card, focus, pill } from "../../components/styles.ts";
+import { backLink, card, focus, pill } from "../../components/styles.ts";
 import { copy } from "../../copy.ts";
 import { dayLabel, inBoth, timeLabel, whatsAppLink } from "../../whatsapp.ts";
 import {
@@ -65,10 +65,7 @@ export function CounselorSession({ me }: { me: StaffMe }) {
 
   return (
     <Shell top={<CounselorTopBar me={me} />} side={<HowItWorks />}>
-      <Link
-        to="/staff"
-        className={`self-start font-semibold text-saathi underline-offset-4 hover:underline ${focus}`}
-      >
+      <Link to="/staff" className={backLink}>
         {text.back}
       </Link>
       {!detail ? (
@@ -167,7 +164,7 @@ function Loaded({
           {chips.map((item) => (
             <li
               key={item}
-              className="rounded-full bg-canvas px-3 py-1 font-semibold text-ink-2"
+              className="rounded-full bg-canvas px-3 py-1 text-sm font-semibold whitespace-nowrap text-ink-2"
             >
               {item}
             </li>
@@ -200,12 +197,14 @@ function Loaded({
           label={text.patientLink}
           url={patientUrl}
           note={text.patientLinkNote(firstName, timeLabel(detail.expiresAt))}
+          copyLabel={text.copyPatient}
           openLabel={text.openPatient}
         />
         <CopyLink
           label={text.surgeonLink}
           url={surgeonUrl}
           note={text.surgeonLinkNote}
+          copyLabel={text.copySurgeon}
           openLabel={text.openSurgeon}
         />
         {!closed && (
