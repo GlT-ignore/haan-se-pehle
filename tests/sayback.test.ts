@@ -608,7 +608,7 @@ describe("with a Sarvam key", () => {
       input: "khoon beh sakta hai, ghaav pak sakta hai",
       source_language_code: "hi-IN",
       target_language_code: "en-IN",
-      model: "mayura:v1",
+      model: "sarvam-translate:v1",
     });
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });

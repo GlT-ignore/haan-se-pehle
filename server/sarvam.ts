@@ -223,27 +223,29 @@ export async function check(
   }
 }
 
-// mayura:v1 takes up to 1,000 characters per call (docs.sarvam.ai/api-reference-docs/text/translate).
+// mayura:v1 takes up to 1,000 characters per call (docs.sarvam.ai/api-reference-docs/text/translate); an answer's
+// English line keeps the same cap, so it stays one call.
 export const TRANSLATE_MAX_CHARS = 1000;
 
 const TranslateResponse = z.object({ translated_text: z.string() });
 
 // The English line under an answer for the surgeon. It comes from the translate model, not the check: asked for
-// both, the check model once wrote an English line the patient never said.
+// both, the check model once wrote an English line the patient never said. Live, mayura:v1 dropped a clause of a
+// Hindi answer and invented a sentence for a Telugu one, so answers use sarvam-translate:v1. It takes only the
+// formal mode and no output_script (docs.sarvam.ai/api-reference-docs/text/translate and
+// docs.sarvam.ai/api/api-guides-tutorials/models/sarvam-translate).
 export async function translateToEnglish(
   text: string,
   from: Language,
 ): Promise<TranslateResult> {
   const key = apiKey();
   if (!key) return { kind: "keyless" };
-  // Same body as the back-translation in server/generate.ts.
   const res = await post("/translate", key, {
     input: text,
     source_language_code: `${from}-IN`,
     target_language_code: "en-IN",
-    model: "mayura:v1",
+    model: "sarvam-translate:v1",
     mode: "formal",
-    speaker_gender: "Female",
     numerals_format: "international",
   });
   if (res.kind === "error") return res;

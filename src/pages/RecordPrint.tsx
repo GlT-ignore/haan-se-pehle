@@ -69,6 +69,9 @@ export function RecordPrint() {
   const speaker = firstName(
     s.consentPath !== "self" && s.guardianName ? s.guardianName : s.patientName,
   );
+  const machine = record.machineEnglish && (
+    <span className="block text-sm text-ink-3">{surgeon.machineEnglish}</span>
+  );
   let voice: string = surgeon.textOnly;
   if (s.voiceKept)
     voice = s.recordingStoppedAt
@@ -163,6 +166,7 @@ export function RecordPrint() {
                           “{point.words.english}”
                         </span>
                       )}
+                      {point.words.english && machine}
                     </span>
                   )}
                   {point.note && (
@@ -191,6 +195,7 @@ export function RecordPrint() {
             {q.answeredAt
               ? surgeon.answeredBy(q.answeredBy ?? "", clock(q.answeredAt))
               : surgeon.notAnswered(sinceStart(q.at, s.startedAt))}
+            {q.english && machine}
           </p>
         ))}
       </section>
@@ -220,6 +225,7 @@ export function RecordPrint() {
                   {entry.takenBack && ` ${surgeon.takenBack}`}
                   {entry.assistedBy &&
                     ` (${surgeon.assisted(entry.assistedBy)})`}
+                  {entry.english && machine}
                 </>
               )}
               {entry.kind === "identity" && (

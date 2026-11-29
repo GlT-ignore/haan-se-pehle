@@ -310,6 +310,7 @@ describe("the record view", () => {
     await say(session.patient_token, "risks", "खून बह सकता है");
     const record = await view(session.summary_token);
     expect(record.keyless).toBe(false);
+    expect(record.machineEnglish).toBe(true);
     expect(pointOf(record, "risks", "bleeding").words?.english).toBe(
       "Bleeding can happen.",
     );
@@ -707,6 +708,13 @@ describe("Verify", () => {
     );
   });
 
+  it("marks no English as machine-made on a demo without the real check", async () => {
+    const demo = newSession("hi", true);
+    expect((await view(demo.summary_token)).machineEnglish).toBe(false);
+    db.prepare("UPDATE sessions SET real_check = 1 WHERE id = ?").run(demo.id);
+    expect((await view(demo.summary_token)).machineEnglish).toBe(true);
+  });
+
   it("exports the events and the final hash as JSON", async () => {
     const token = await closedDemo();
     const res = await get(`record/${token}/export.json`);
@@ -726,6 +734,9 @@ describe("Verify", () => {
     const body = await (
       await get(`record/${session.summary_token}/export.json`)
     ).json();
+    expect(body.englishNote).toBe(
+      "Machine translation. The patient's own words are above.",
+    );
     expect(body.status).toBe(
       "Unsigned draft. The hospital consent form is signed separately.",
     );

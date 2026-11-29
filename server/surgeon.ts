@@ -87,6 +87,11 @@ const UNSIGNED =
   "Unsigned draft. The hospital consent form is signed separately.";
 const SIGNED =
   "Closed and signed by both. The hospital consent form is signed separately.";
+const MACHINE_ENGLISH =
+  "Machine translation. The patient's own words are above.";
+// A demo session that never turned on the real check has only Ramesh's written English, never a translation.
+const machineEnglish = (session: SessionRow) =>
+  session.is_demo === 0 || session.real_check === 1;
 // Two signatures of up to 200000 characters each, with room for the JSON around them.
 const closeLimit = limitBody(420 * 1024);
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -581,6 +586,7 @@ export function surgeonRoutes(
       canAct: !("error" in actor) && session.closed_at === undefined,
       actor: "error" in actor ? undefined : actor.name,
       keyless: sarvamMode() === "keyless",
+      machineEnglish: machineEnglish(session),
       session: {
         id: session.id,
         patientName: session.patient_name,
@@ -1089,6 +1095,7 @@ export function surgeonRoutes(
         closedAt: session.closed_at,
         status: session.closed_at ? SIGNED : UNSIGNED,
         note: HONEST_NOTE,
+        englishNote: machineEnglish(session) ? MACHINE_ENGLISH : undefined,
         unchanged:
           !steps.some((s) => s.changed) && !files.some((f) => f.changed),
         finalHash: steps.at(-1)?.hash,

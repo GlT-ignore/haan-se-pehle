@@ -610,6 +610,7 @@ export const copy = {
     tapped: "Tapped on the screen, not said. Still to discuss.",
     englishKeyless: "English not available without a key.",
     englishMissing: "English not available.",
+    machineEnglish: "Machine translation. The patient's own words are above.",
     play: { hi: "सुनें", te: "వినండి", en: "Play" },
     stop: { hi: "रोकें", te: "ఆపండి", en: "Stop" },
     playAll: {

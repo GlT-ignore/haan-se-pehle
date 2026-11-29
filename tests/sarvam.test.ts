@@ -210,9 +210,8 @@ describe("translateToEnglish", () => {
       input: TRANSCRIPT,
       source_language_code: "te-IN",
       target_language_code: "en-IN",
-      model: "mayura:v1",
+      model: "sarvam-translate:v1",
       mode: "formal",
-      speaker_gender: "Female",
       numerals_format: "international",
     });
   });
