@@ -8,6 +8,9 @@ describe("readEnv", () => {
       DATA_DIR: "./data",
       SESSION_TTL_DAYS: 7,
       SARVAM_DAILY_CALLS: 240,
+      HOSPITAL_NAME: "City Hospital",
+      STAFF_DEMO_PIN: "2026",
+      PROCEDURE_RUN_CAP_RUPEES: 150,
     });
   });
 
@@ -18,12 +21,18 @@ describe("readEnv", () => {
         DATA_DIR: "/data",
         SESSION_TTL_DAYS: "0.5",
         SARVAM_DAILY_CALLS: "50",
+        HOSPITAL_NAME: " Lake Clinic ",
+        STAFF_DEMO_PIN: "48213",
+        PROCEDURE_RUN_CAP_RUPEES: "80",
       }),
     ).toEqual({
       PORT: 9000,
       DATA_DIR: "/data",
       SESSION_TTL_DAYS: 0.5,
       SARVAM_DAILY_CALLS: 50,
+      HOSPITAL_NAME: "Lake Clinic",
+      STAFF_DEMO_PIN: "48213",
+      PROCEDURE_RUN_CAP_RUPEES: 80,
     });
   });
 
@@ -37,6 +46,12 @@ describe("readEnv", () => {
     ["PORT", "70000"],
     ["SARVAM_DAILY_CALLS", "0"],
     ["SARVAM_DAILY_CALLS", "2.5"],
+    ["HOSPITAL_NAME", "  "],
+    ["STAFF_DEMO_PIN", "123"],
+    ["STAFF_DEMO_PIN", "12a4"],
+    ["STAFF_DEMO_PIN", "123456789"],
+    ["PROCEDURE_RUN_CAP_RUPEES", "0"],
+    ["PROCEDURE_RUN_CAP_RUPEES", "abc"],
   ])("fails fast on %s=%j", (name, value) => {
     expect(() => readEnv({ [name]: value })).toThrow(/Bad environment/);
   });

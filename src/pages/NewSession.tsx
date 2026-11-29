@@ -1,30 +1,24 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import type { CreatedSession, Language } from "../../shared/schema.ts";
+import type { CreatedSession, Language, StaffMe } from "../../shared/schema.ts";
 import { createSession, RefusedError } from "../api.ts";
 import { Icon } from "../components/Icon.tsx";
 import { LanguageChoice } from "../components/Choices.tsx";
+import { StaffTopBar } from "../components/RequireStaff.tsx";
 import { Shell } from "../components/Shell.tsx";
 import { card, pill } from "../components/styles.ts";
-import { TopBar } from "../components/TopBar.tsx";
 import { copy } from "../copy.ts";
 
 const text = copy.counselor;
 
 type Created = { session: CreatedSession; name: string; language: Language };
 
-export function NewSession() {
+export function NewSession({ me }: { me: StaffMe }) {
   const [created, setCreated] = useState<Created | undefined>();
 
   return (
     <Shell
-      top={
-        <TopBar
-          language="hi"
-          context={`${text.context}  ·  ${text.task}`}
-          person={text.context}
-        />
-      }
+      top={<StaffTopBar me={me} context={`${text.context}  ·  ${text.task}`} />}
       side={<HowItWorks />}
     >
       {created ? (

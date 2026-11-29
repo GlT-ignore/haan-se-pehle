@@ -9,20 +9,29 @@ export type Finding = {
 };
 
 // "pass urine" and "passing gas" are recovery instructions, not a verdict.
-const PRODUCT_WORDS = new RegExp(
-  [
-    "\\b(?:pass(?:es|ed|ing)?\\b(?!\\s+(?:urine|stools?|gas|wind|motions?|water|flatus)\\b)",
-    "fail(?:s|ed|ing|ures?)?",
-    "approv(?:e|es|ed|ing|al)",
-    "understood",
-    "scor(?:e|es|ed|ing)",
-    "(?:in)?correct(?:ly|ness)?",
-    "wrong(?:ly)?)\\b",
-    "\\bconsent\\s+(?:(?:is|was|has\\s+been)\\s+)?given\\b",
-    "(?<![\\p{L}\\p{M}])(?:फ\\u093C?ेल|स्कोर|ग\\u093C?लत)(?![\\p{L}\\p{M}])",
-  ].join("|"),
-  "iu",
-);
+function productWords(approve: string): RegExp {
+  return new RegExp(
+    [
+      "\\b(?:pass(?:es|ed|ing)?\\b(?!\\s+(?:urine|stools?|gas|wind|motions?|water|flatus)\\b)",
+      "fail(?:s|ed|ing|ures?)?",
+      approve,
+      "understood",
+      "scor(?:e|es|ed|ing)",
+      "(?:in)?correct(?:ly|ness)?",
+      "wrong(?:ly)?)\\b",
+      "\\bconsent\\s+(?:(?:is|was|has\\s+been)\\s+)?given\\b",
+      "(?<![\\p{L}\\p{M}])(?:फ\\u093C?ेल|स्कोर|ग\\u093C?लत)(?![\\p{L}\\p{M}])",
+    ].join("|"),
+    "iu",
+  );
+}
+
+const PRODUCT_WORDS = productWords("approv(?:e|es|ed|ing|al)");
+// Staff approve a script version in Procedures, so there, and only there, "approve" and "approved" are allowed.
+const PROCEDURE_WORDS = productWords("approv(?:es|ing|al)");
+const PROCEDURE_SCREENS = /^src\/pages\/staff\/Procedures[^/]*\.tsx$/;
+const COPY_FILE = "src/copy.ts";
+const PROCEDURE_COPY = "procedures";
 
 const NUMBER = "\\p{Nd}+|one|two|three|four|five|six|seven|eight|nine|ten";
 const HINDI_NUMBER =
@@ -93,17 +102,30 @@ function productText(file: string, line: string): string[] {
   return pieces.map((p) => p.normalize("NFC"));
 }
 
+// The copy object is formatted by Prettier, so a key at two spaces of indent opens a namespace and the next line at
+// that indent (its closing brace or the next key) ends it.
+function copyNamespace(line: string, current: string | undefined) {
+  if (/^ {2}\S/.test(line)) return /^ {2}(\w+):/.exec(line)?.[1];
+  return /^\S/.test(line) ? undefined : current;
+}
+
 export function checkFile(file: string, content: string): Finding[] {
   const findings: Finding[] = [];
   const product = isProductFile(file);
+  let namespace: string | undefined;
   content.split(/\r?\n/).forEach((text, index) => {
     const add = (rule: string) =>
       findings.push({ file, line: index + 1, rule, text: text.trim() });
     if (AI_TRACES.test(text)) add("ai-trace");
     if (SECRETS.some((re) => re.test(text))) add("secret");
     if (!product) return;
+    if (file === COPY_FILE) namespace = copyNamespace(text, namespace);
+    const words =
+      PROCEDURE_SCREENS.test(file) || namespace === PROCEDURE_COPY
+        ? PROCEDURE_WORDS
+        : PRODUCT_WORDS;
     const pieces = productText(file, text);
-    if (pieces.some((p) => PRODUCT_WORDS.test(p))) add("product-word");
+    if (pieces.some((p) => words.test(p))) add("product-word");
     if (
       pieces.some((p) => X_OF_Y.some((re) => re.test(p))) ||
       X_OF_Y_IN_CODE.test(text)

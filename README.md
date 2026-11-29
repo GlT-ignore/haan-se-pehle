@@ -1,10 +1,10 @@
 # Haan Se Pehle
 
-Saathi explains a planned surgery in Hindi and asks the patient to say it back, so the surgeon knows what to go over before consent.
-Saathi reads back what it heard, explains again only the points that were missed, and saves the patient's questions for the surgeon.
+Saathi explains a planned surgery in Hindi, Telugu or English and asks the patient to say each part back in their own words, so the surgeon knows what to go over before the consent talk.
+Saathi explains again only the points that were missed and saves the patient's questions for the surgeon.
 The surgeon gets a short summary: what to discuss, the questions, and what was covered.
 
-Status: work in progress for Round 2. Built so far: the start screen, the setup strip, the session API and the keyword check. The talk and demo screens are being built.
+Status: Round 2 build. Built: the patient conversation (language and voice choice, the recording question, say-back with a keyword or Sarvam check, "Not what I said"), the surgeon summary with kept clips, the Play demo, staff sign-in, and a hash-linked record of every step. Being built on top: the counselor desk, the surgeon re-check and close, Verify, and Procedures.
 
 ## Run it
 
@@ -40,13 +40,19 @@ The setup strip on the start screen shows what each feature uses:
 
 | Feature          | Without a key         | With `SARVAM_API_KEY` |
 | ---------------- | --------------------- | --------------------- |
-| Saathi's voice   | Off                   | Sarvam text to speech |
 | Listening        | Off                   | Sarvam speech to text |
 | Teach-back check | A basic keyword check | Sarvam's model        |
 
 The key stays on the server. The browser only learns whether each feature is on.
 
-Other optional value: `SESSION_TTL_DAYS` (default 7, up to 365, after which sessions are deleted). The server stops at startup if it is not a positive number.
+Saathi's voice is stored clips in `public/audio`, so it plays with or without a key.
+
+Other optional values (the server stops at startup if one is not valid):
+
+- `SESSION_TTL_DAYS` (default 7, up to 365): an open session is deleted after this. A closed session is the record and is kept.
+- `HOSPITAL_NAME` (default City Hospital): shown in the staff top bar.
+- `STAFF_DEMO_PIN` (default 2026, 4 to 8 digits): the PIN of the seeded demo staff, Sunita R. (counselor) and Dr. Mehta (surgeon). It is set when the data volume is first created. Five PINs that do not match lock that person out for 5 minutes.
+- `PROCEDURE_RUN_CAP_RUPEES` (default 150): the most one Procedures generation run may spend.
 
 ## Develop
 

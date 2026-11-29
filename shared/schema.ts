@@ -180,14 +180,49 @@ export const SummarySchema = z.object({
   ),
 });
 
+const StaffRoleSchema = z.enum(["counselor", "surgeon"]);
+
+export const SignInBody = z.object({
+  staffId: z.number().int().positive(),
+  pin: z.string().regex(/^\d{4,8}$/),
+});
+
+const StaffPersonSchema = z.object({
+  id: z.number().int(),
+  name: z.string().min(1),
+  role: StaffRoleSchema,
+  title: z.string().min(1),
+});
+
+// demoPin is sent only while the server still uses the demo PIN, so a hospital's own PIN is never shown.
+export const StaffPeopleSchema = z.object({
+  hospital: z.string().min(1),
+  demoPin: z.string().optional(),
+  people: z.array(StaffPersonSchema),
+});
+
+export const StaffMeSchema = StaffPersonSchema.extend({
+  chip: z.string().min(1),
+  hospital: z.string().min(1),
+});
+
+export const LiveProcedureSchema = z.object({
+  versionId: z.number().int(),
+  slug: z.string().min(1),
+  nameEn: z.string().min(1),
+  language: LanguageSchema,
+  version: z.number().int(),
+  title: Text,
+});
+
 const ModeSchema = z.enum(["sarvam", "keyless"]);
 export const ConfigSchema = z.object({
   stt: ModeSchema,
-  tts: ModeSchema,
   check: ModeSchema,
 });
 
 export type Point = z.infer<typeof PointSchema>;
+export type Procedure = z.infer<typeof ProcedureSchema>;
 export type PatientView = z.infer<typeof PatientViewSchema>;
 export type SpokenLine = z.infer<typeof SpokenText>;
 export type Part = z.infer<typeof PartSchema>;
@@ -202,6 +237,10 @@ export type ConsentHeard = z.infer<typeof ConsentHeardSchema>;
 export type Demo = z.infer<typeof DemoSchema>;
 export type DemoStart = z.infer<typeof DemoStartSchema>;
 export type Summary = z.infer<typeof SummarySchema>;
+export type StaffRole = z.infer<typeof StaffRoleSchema>;
+export type StaffPeople = z.infer<typeof StaffPeopleSchema>;
+export type StaffMe = z.infer<typeof StaffMeSchema>;
+export type LiveProcedure = z.infer<typeof LiveProcedureSchema>;
 
 export function forVoice<T extends { hi: string; hiMale?: string }>(
   text: T,

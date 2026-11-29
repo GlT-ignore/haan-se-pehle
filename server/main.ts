@@ -3,9 +3,10 @@ import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
+import { api } from "./api.ts";
 import { openDb, purgeExpired } from "./db.ts";
-import { readEnv } from "./env.ts";
-import { apiRoutes } from "./routes.ts";
+import { DEMO_PIN, readEnv } from "./env.ts";
+import { seedStaff } from "./staff.ts";
 
 const env = readEnv(process.env);
 const DIST = fileURLToPath(new URL("../dist", import.meta.url));
@@ -13,6 +14,7 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAILY_SESSION_CAP = 500;
 
 const db = openDb(env.DATA_DIR);
+await seedStaff(db, env.STAFF_DEMO_PIN);
 purgeExpired(db);
 // A failed hourly purge (a full disk) is logged and retried next hour instead of stopping the server.
 const purge = setInterval(() => {
@@ -27,10 +29,12 @@ const app = new Hono();
 app.use(secureHeaders());
 app.route(
   "/api",
-  apiRoutes(db, {
+  api(db, {
     ttlDays: env.SESSION_TTL_DAYS,
     dailySessionCap: DAILY_SESSION_CAP,
     dailySarvamCalls: env.SARVAM_DAILY_CALLS,
+    hospitalName: env.HOSPITAL_NAME,
+    showDemoPin: env.STAFF_DEMO_PIN === DEMO_PIN ? DEMO_PIN : undefined,
   }),
 );
 app.use("*", serveStatic({ root: DIST }));

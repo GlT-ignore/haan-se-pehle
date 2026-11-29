@@ -80,6 +80,68 @@ describe("guard", () => {
     ).toEqual([]);
   });
 
+  describe("approve in Procedures", () => {
+    const COPY = [
+      "export const copy = {",
+      '  productName: "Approve",',
+      "  counselor: {",
+      '    approve: "Approve",',
+      "  },",
+      "  procedures: {",
+      '    approve: "Approve",',
+      "    approvedBy: (name: string) => `Approved by ${name}`,",
+      '    nested: { label: "Approved" },',
+      '    approval: "Waiting for approval",',
+      '    approving: "Approving",',
+      '    verdict: "This passed",',
+      "  },",
+      "  surgeon: {",
+      '    approved: "Approved",',
+      "  },",
+      "} as const;",
+    ].join("\n");
+
+    it("allows approve and approved only inside the procedures copy namespace", () => {
+      expect(
+        checkFile("src/copy.ts", COPY).map((f) => [f.line, f.rule]),
+      ).toEqual([
+        [2, "product-word"],
+        [4, "product-word"],
+        [10, "product-word"],
+        [11, "product-word"],
+        [12, "product-word"],
+        [15, "product-word"],
+      ]);
+    });
+
+    it("allows them in the staff Procedures screens", () => {
+      for (const file of [
+        "src/pages/staff/ProceduresReview.tsx",
+        "src/pages/staff/ProceduresList.tsx",
+      ])
+        expect(checkFile(file, '<button>Approve</button> "Approved"')).toEqual(
+          [],
+        );
+    });
+
+    it.each([
+      "src/pages/staff/CounselorHome.tsx",
+      "src/pages/Summary.tsx",
+      "src/pages/staff/procedures/Review.tsx",
+      "server/procedures-routes.ts",
+      "content/hernia.json",
+    ])("still flags them in %s", (file) => {
+      expect(checkFile(file, '"Approved"').map((f) => f.rule)).toEqual([
+        "product-word",
+      ]);
+    });
+
+    it("keeps the procedures namespace in copy.ts only", () => {
+      const other = checkFile("src/pages/Other.ts", COPY).map((f) => f.line);
+      expect(other).toEqual([2, 4, 7, 8, 9, 10, 11, 12, 15]);
+    });
+  });
+
   it("leaves the same text alone outside product files", () => {
     expect(
       checkFile("docs/bad.json", fixture("guard-bad/content/bad.json")),

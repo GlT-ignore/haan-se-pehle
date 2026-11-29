@@ -1,8 +1,6 @@
 import { readFileSync } from "node:fs";
 import { Hono, type Context } from "hono";
-import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
-import { routePath } from "hono/route";
 import type Database from "better-sqlite3";
 import { confirmCovered, match, topicOf } from "../shared/matcher.ts";
 import { isFinished, isUnheard, readYesNo } from "../shared/rules.ts";
@@ -12,12 +10,12 @@ import {
   DemoSchema,
   SpokenBody,
   StartBody,
-  ProcedureSchema,
   SaathiSchema,
   type AnswerSource,
   type Config,
   type Part,
   type Point,
+  type Procedure,
   type Summary,
 } from "../shared/schema.ts";
 import {
@@ -26,7 +24,7 @@ import {
   findByPatientToken,
   findBySummaryToken,
   partProgress,
-  readAudio,
+  readAnswerAudio,
   sarvamCallsLeft,
   saveAnswer,
   saveAudio,
@@ -40,6 +38,15 @@ import {
   takenBackAnswers,
   type SessionRow,
 } from "./db.ts";
+import {
+  jsonLimit,
+  limitBody,
+  mediaType,
+  readBody,
+  requireJson,
+} from "./http.ts";
+import { liveVersion, loadVersion } from "./procedures.ts";
+import { appendEvent } from "./record.ts";
 import { check, sarvamMode, stt } from "./sarvam.ts";
 
 function readContent(name: string): unknown {
@@ -48,7 +55,6 @@ function readContent(name: string): unknown {
   );
 }
 
-const procedure = ProcedureSchema.parse(readContent("gallbladder.json"));
 const saathi = SaathiSchema.parse(readContent("saathi.json"));
 const demo = DemoSchema.parse(readContent("demo-ramesh.json"));
 // A demo session is only for watching, so it lives a day.
@@ -60,7 +66,7 @@ const NOT_BUILT: Array<["POST" | "GET", string]> = [
   ["POST", "/verify/:token/tamper"],
 ];
 
-// A turn can cost three Sarvam calls (speech to text, check, voice), so one conversation gets enough turns for three
+// A spoken turn is speech to text, then the check, so one conversation gets enough turns for three
 // tries per part plus mishearings, then stops for good: the 429 has no Retry-After because the count never resets.
 const SPEECH_CALLS_PER_SESSION = 80;
 // From the third answer taken back in a part, the patient types instead of being misheard again.
@@ -75,24 +81,7 @@ const AUDIO_TYPES = new Map([
   ["audio/ogg", "ogg"],
 ]);
 
-function mediaType(c: Context): string {
-  return (c.req.header("content-type") ?? "")
-    .split(";")[0]
-    .trim()
-    .toLowerCase();
-}
-
 const isAudio = (c: Context) => AUDIO_TYPES.has(mediaType(c));
-
-// A cross-site HTML form can only send form or text/plain bodies, so requiring JSON also blocks those posts.
-const requireJson = createMiddleware(async (c, next) => {
-  if (mediaType(c) !== "application/json")
-    return c.json(
-      { error: "Send JSON with content-type application/json." },
-      415,
-    );
-  await next();
-});
 
 const requireJsonOrAudio = createMiddleware(async (c, next) => {
   if (mediaType(c) !== "application/json" && !isAudio(c))
@@ -111,30 +100,8 @@ const KEYLESS_TODAY = {
 const SPOKEN_HELP =
   "Send text (up to 2000 characters) and source (typed or browser).";
 
-// The parser's message can quote a patient name and the path holds the link token, so neither is logged.
-async function readBody(c: Context): Promise<unknown> {
-  try {
-    return await c.req.json();
-  } catch {
-    console.warn(`${c.req.method} ${routePath(c)}: body is not valid JSON`);
-    return undefined;
-  }
-}
-
-const jsonLimit = bodyLimit({
-  maxSize: 4 * 1024,
-  onError: (c) => c.json({ error: "Body is too large." }, 413),
-});
-
-const spokenJsonLimit = bodyLimit({
-  maxSize: MAX_SPOKEN_JSON_BYTES,
-  onError: (c) => c.json({ error: "Body is too large." }, 413),
-});
-
-const audioLimit = bodyLimit({
-  maxSize: MAX_AUDIO_BYTES,
-  onError: (c) => c.json({ error: "The recording is too large." }, 413),
-});
+const spokenJsonLimit = limitBody(MAX_SPOKEN_JSON_BYTES);
+const audioLimit = limitBody(MAX_AUDIO_BYTES, "The recording is too large.");
 
 const speechLimit = createMiddleware(async (c, next) =>
   isAudio(c) ? audioLimit(c, next) : spokenJsonLimit(c, next),
@@ -182,6 +149,14 @@ export function apiRoutes(
     sarvamMode() === "sarvam" &&
     spendSarvamCall(db, settings.dailySarvamCalls);
 
+  // Seeded on first start and kept while a session points at it, so a missing version is a broken database.
+  function procedureOf(session: SessionRow): Procedure {
+    const content = loadVersion(db, session.procedure_version_id)?.content;
+    if (!content)
+      throw new Error(`Session ${session.id} has no procedure content`);
+    return content;
+  }
+
   function outcomeOf(part: Part, session: SessionRow) {
     const progress = partProgress(db, session.id, part.id);
     const ids = part.points.map((p) => p.id);
@@ -203,11 +178,11 @@ export function apiRoutes(
         patientName: session.patient_name,
         language: session.language,
         recordOk:
-          session.record_ok === null ? undefined : session.record_ok === 1,
+          session.record_ok === undefined ? undefined : session.record_ok === 1,
         demo: session.is_demo === 1,
         createdAt: session.created_at,
       },
-      parts: procedure.parts.map((part) => {
+      parts: procedureOf(session).parts.map((part) => {
         const mine = answers.filter((a) => a.part_id === part.id);
         const right = mine.filter((a) => a.heard_right === 1);
         const covered = new Set(right.flatMap((a) => a.covered));
@@ -290,7 +265,7 @@ export function apiRoutes(
       sarvamCallsLeft(db, settings.dailySarvamCalls)
         ? "sarvam"
         : "keyless";
-    const config: Config = { stt: mode, tts: mode, check: mode };
+    const config: Config = { stt: mode, check: mode };
     return c.json(config);
   });
 
@@ -356,12 +331,7 @@ export function apiRoutes(
   api.get("/summary/:token/answers/:id/clip", (c) => {
     const session = findBySummaryToken(db, c.req.param("token"));
     if (!session) return c.json(GONE, 404);
-    const audio = readAudio(
-      db,
-      session.id,
-      Number(c.req.param("id")),
-      "patient",
-    );
+    const audio = readAnswerAudio(db, session.id, Number(c.req.param("id")));
     if (!audio) return c.json({ error: "No recording for this answer." }, 404);
     return c.body(new Uint8Array(audio.data), 200, {
       "content-type": audio.mime,
@@ -379,9 +349,9 @@ export function apiRoutes(
         language: row.language,
         voice: row.voice,
         procedureId: row.procedure_id,
-        recordOk: row.record_ok === null ? undefined : row.record_ok === 1,
+        recordOk: row.record_ok === undefined ? undefined : row.record_ok === 1,
       },
-      procedure,
+      procedure: procedureOf(row),
       saathi,
     });
   });
@@ -396,25 +366,50 @@ export function apiRoutes(
         400,
       );
     const token = c.req.param("token");
-    if (setStartChoices(db, token, parsed.data)) return c.body(null, 204);
-    if (!findByPatientToken(db, token)) return c.json(GONE, 404);
+    const session = findByPatientToken(db, token);
+    if (!session) return c.json(GONE, 404);
+    const version = liveVersion(db, session.procedure_id, parsed.data.language);
+    if (!version)
+      return c.json(
+        { error: "This operation is not ready in that language yet." },
+        409,
+      );
+    const choices = { ...parsed.data, procedureVersionId: version.id };
+    const saved = db.transaction(() => {
+      if (!setStartChoices(db, token, choices)) return false;
+      appendEvent(db, session.id, "session.started", choices);
+      return true;
+    })();
+    if (saved) return c.body(null, 204);
     return c.json({ error: "The conversation has already started." }, 409);
   });
 
   const ALREADY_CHOSEN = { error: "The recording choice is already saved." };
+
+  function chooseRecording(
+    session: SessionRow,
+    recordOk: boolean,
+    heard: { source: "tap" } | { source: AnswerSource; words: string },
+  ): boolean {
+    return db.transaction(() => {
+      if (!setRecordOk(db, session.patient_token, recordOk)) return false;
+      appendEvent(db, session.id, "recording.chosen", { recordOk, ...heard });
+      return true;
+    })();
+  }
 
   // A tap sends recordOk and gets 204; spoken words get the reading back, or understood false when no yes or no was heard.
   api.post("/s/:token/consent", requireJsonOrAudio, speechLimit, async (c) => {
     const token = c.req.param("token");
     const session = findByPatientToken(db, token);
     if (!session) return c.json(GONE, 404);
-    if (session.record_ok !== null) return c.json(ALREADY_CHOSEN, 409);
+    if (session.record_ok !== undefined) return c.json(ALREADY_CHOSEN, 409);
     let spoken: { text: string; source: "typed" | "browser" } | undefined;
     if (!isAudio(c)) {
       const body = await readBody(c);
       const tap = ConsentBody.safeParse(body);
       if (tap.success)
-        return setRecordOk(db, token, tap.data.recordOk)
+        return chooseRecording(session, tap.data.recordOk, { source: "tap" })
           ? c.body(null, 204)
           : c.json(ALREADY_CHOSEN, 409);
       const parsed = SpokenBody.safeParse(body);
@@ -429,7 +424,11 @@ export function apiRoutes(
     if (heard instanceof Response) return heard;
     const recordOk = yesOrNo(heard.text);
     if (recordOk === undefined) return c.json({ understood: false });
-    if (!setRecordOk(db, token, recordOk)) return c.json(ALREADY_CHOSEN, 409);
+    const chosen = chooseRecording(session, recordOk, {
+      source: heard.source,
+      words: heard.text,
+    });
+    if (!chosen) return c.json(ALREADY_CHOSEN, 409);
     return c.json({ understood: true, recordOk });
   });
 
@@ -440,9 +439,11 @@ export function apiRoutes(
     async (c) => {
       const session = findByPatientToken(db, c.req.param("token"));
       if (!session) return c.json(GONE, 404);
-      const part = procedure.parts.find((p) => p.id === c.req.param("partId"));
+      const part = procedureOf(session).parts.find(
+        (p) => p.id === c.req.param("partId"),
+      );
       if (!part) return c.json({ error: "No such part." }, 404);
-      if (session.record_ok === null)
+      if (session.record_ok === undefined)
         return c.json({ error: "Answer the recording question first." }, 409);
       const progress = partProgress(db, session.id, part.id);
       if (isFinished(part, progress.covered, progress.tries))
@@ -460,8 +461,7 @@ export function apiRoutes(
 
       // The answer counts at once; "Not what I said" takes it back without using a try.
       const checked = await checkAnswer(part, words.text, paidCall(session));
-      const id = saveAnswer(db, {
-        sessionId: session.id,
+      const answer = {
         partId: part.id,
         tryNo: progress.tries + 1,
         source: words.source,
@@ -472,9 +472,25 @@ export function apiRoutes(
           .map((p) => p.id)
           .filter((p) => !checked.covered.includes(p)),
         questions: checked.questions,
-      });
-      if (session.record_ok === 1 && words.audio)
-        saveAudio(db, id, "patient", words.audio);
+      };
+      const id = db.transaction(() => {
+        const answerId = saveAnswer(db, { sessionId: session.id, ...answer });
+        const clip =
+          session.record_ok === 1 && words.audio
+            ? saveAudio(db, {
+                sessionId: session.id,
+                answerId,
+                kind: "patient",
+                ...words.audio,
+              })
+            : undefined;
+        appendEvent(db, session.id, "answer.saved", {
+          answerId,
+          ...answer,
+          clipSha256: clip?.sha256,
+        });
+        return answerId;
+      })();
       return c.json({
         heard: true,
         id,
@@ -491,8 +507,17 @@ export function apiRoutes(
   api.post("/s/:token/answers/:id/undo", requireJson, jsonLimit, (c) => {
     const session = findByPatientToken(db, c.req.param("token"));
     if (!session) return c.json(GONE, 404);
-    const partId = takeBack(db, session.id, Number(c.req.param("id")));
-    const part = procedure.parts.find((p) => p.id === partId);
+    const answerId = Number(c.req.param("id"));
+    const partId = db.transaction(() => {
+      const taken = takeBack(db, session.id, answerId);
+      if (taken)
+        appendEvent(db, session.id, "answer.taken_back", {
+          answerId,
+          partId: taken,
+        });
+      return taken;
+    })();
+    const part = procedureOf(session).parts.find((p) => p.id === partId);
     if (!part)
       return c.json(
         { error: "Only the latest answer in a part can be taken back." },

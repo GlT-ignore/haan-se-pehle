@@ -3,7 +3,7 @@ import type { Config } from "../../shared/schema.ts";
 import { getConfig } from "../api.ts";
 import { copy } from "../copy.ts";
 
-const ROWS = ["tts", "stt", "check"] as const;
+const ROWS = ["stt", "check"] as const;
 
 export function KeyStrip() {
   const [config, setConfig] = useState<Config | undefined>();

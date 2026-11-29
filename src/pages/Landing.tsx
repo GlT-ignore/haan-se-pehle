@@ -10,7 +10,7 @@ export function Landing() {
         <p className="mt-2">{copy.tagline}</p>
         <div className="mt-6 flex flex-col gap-3">
           <Link
-            to="/new"
+            to="/staff/new"
             className="rounded border bg-black p-3 text-center text-white"
           >
             {copy.talk}

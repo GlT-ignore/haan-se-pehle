@@ -11,11 +11,15 @@ export function TopBar({
   context,
   person,
   recording,
+  hospital = copy.hospital,
+  onSignOut,
 }: {
   language: Language;
   context: string;
-  person: string;
+  person?: string;
   recording?: boolean;
+  hospital?: string;
+  onSignOut?: () => void;
 }) {
   const text = copy.patient;
   const help = useRef<HTMLDialogElement>(null);
@@ -35,7 +39,7 @@ export function TopBar({
         </p>
       </div>
       <p className="hidden flex-1 justify-center gap-2 xl:flex">
-        <span className="font-semibold">{copy.hospital}</span>
+        <span className="font-semibold">{hospital}</span>
         <span className="text-ink-2">·&nbsp; {context}</span>
       </p>
       <div className="ml-auto flex items-center gap-2.5 lg:gap-4">
@@ -55,10 +59,21 @@ export function TopBar({
             </span>
           </p>
         )}
-        <p className={`${topChip} hidden lg:flex`}>
-          <Icon name="user" />
-          {person}
-        </p>
+        {person !== undefined && (
+          <p className={`${topChip} hidden lg:flex`}>
+            <Icon name="user" />
+            {person}
+          </p>
+        )}
+        {onSignOut && (
+          <button
+            type="button"
+            className={`${chip} cursor-pointer px-4`}
+            onClick={onSignOut}
+          >
+            {copy.staff.signOut}
+          </button>
+        )}
         <button
           type="button"
           className={`${topChip} cursor-pointer`}

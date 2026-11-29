@@ -21,11 +21,6 @@ export const copy = {
   setupError:
     "Could not read the setup. The server may still be starting. Reload to try again.",
   setup: {
-    tts: {
-      label: "Saathi's live voice",
-      keyless: "key not set. Live voice is off.",
-      sarvam: "on. Using Sarvam's voice.",
-    },
     stt: {
       label: "Listening",
       keyless: "key not set. Sarvam speech recognition is off.",
@@ -414,5 +409,47 @@ export const copy = {
     start: "Start the conversation on this device",
     startShort: "Start on this device",
     again: "New conversation",
+  },
+  staff: {
+    context: "Staff",
+    signInTask: "Staff sign in",
+    signInTitle: "Staff sign in",
+    signInLead: "Pick your name, then enter your PIN.",
+    whoLabel: "Who is signing in",
+    pinLabel: "PIN",
+    pinHelp: "4 to 8 digits.",
+    signIn: "Sign in",
+    signingIn: "Signing in...",
+    signOut: "Sign out",
+    demoNote: (pin: string) => `Demo staff. PIN ${pin}.`,
+    triesLeft: (left: number) =>
+      `${left} ${left === 1 ? "try" : "tries"} left.`,
+    loading: "Loading the staff list...",
+    loadError: "Could not load the staff list. Reload to try again.",
+    signInError:
+      "Could not sign in. Check that the server is running, then try again.",
+    checking: "Checking your sign-in...",
+    checkError: "Could not check your sign-in. Reload to try again.",
+    otherRole: (role: string, chip: string) =>
+      `This screen is for the ${role}. You are signed in as ${chip}.`,
+    notBuilt: "This screen is not built yet.",
+    home: "Staff home",
+  },
+  record: {
+    verifyContext: "Verify the record",
+    verifyTitle: "Verify the record",
+    printTitle: "Conversation record",
+  },
+  procedures: {
+    context: "Procedures",
+    listTitle: "Operations",
+    newTitle: "Add an operation",
+    reviewTitle: "Review the script",
+    approve: "Approve",
+    approvedBy: (name: string, at: string) => `Approved by ${name}, ${at}`,
+  },
+  tour: {
+    title: "The 3-step demo",
+    steps: ["Hospital", "Patient", "Surgeon"],
   },
 } as const;

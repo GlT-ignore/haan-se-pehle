@@ -187,13 +187,11 @@ describe("api routes", () => {
     vi.stubEnv("SARVAM_API_KEY", undefined);
     expect(await (await app.request("/api/config")).json()).toEqual({
       stt: "keyless",
-      tts: "keyless",
       check: "keyless",
     });
     vi.stubEnv("SARVAM_API_KEY", "test-key-not-real");
     expect(await (await app.request("/api/config")).json()).toEqual({
       stt: "sarvam",
-      tts: "sarvam",
       check: "sarvam",
     });
   });

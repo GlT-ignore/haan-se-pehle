@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type Database from "better-sqlite3";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { openDb } from "../server/db.ts";
+import { openDb, saveAudio } from "../server/db.ts";
 import { apiRoutes } from "../server/routes.ts";
 import { SummarySchema } from "../shared/schema.ts";
 
@@ -148,9 +148,18 @@ describe("surgeon summary", () => {
   it("serves the patient's own clip only through the summary link", async () => {
     const { patientToken, summaryToken } = await session(true);
     const id = await sayBack(patientToken, "risks", "khoon beh sakta hai");
-    db.prepare(
-      "INSERT INTO audio (answer_id, kind, mime, data) VALUES (?, 'patient', 'audio/webm', ?)",
-    ).run(id, Buffer.from("clip"));
+    const sessionId = (
+      db.prepare("SELECT session_id FROM answers WHERE id = ?").get(id) as {
+        session_id: string;
+      }
+    ).session_id;
+    saveAudio(db, {
+      sessionId,
+      answerId: id,
+      kind: "patient",
+      mime: "audio/webm",
+      data: Buffer.from("clip"),
+    });
     const risks = (await (await summary(summaryToken)).json()).parts[1];
     expect(risks.answers[0].clip).toBe(true);
     const clip = await app.request(

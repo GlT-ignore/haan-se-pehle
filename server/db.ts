@@ -4,6 +4,13 @@ import { randomBytes, randomInt } from "node:crypto";
 import Database from "better-sqlite3";
 import { z } from "zod";
 import type { AnswerSource, Language, Voice } from "../shared/schema.ts";
+import {
+  DEFAULT_PROCEDURE,
+  liveVersion,
+  loadVersion,
+  seedProcedures,
+} from "./procedures.ts";
+import { appendEvent, sha256Hex } from "./record.ts";
 
 const MIGRATIONS = [
   `CREATE TABLE sessions (
@@ -64,7 +71,7 @@ const MIGRATIONS = [
   DROP TABLE sessions;
   ALTER TABLE sessions_new RENAME TO sessions;`,
   `ALTER TABLE sessions ADD COLUMN voice TEXT NOT NULL DEFAULT 'ishita' CHECK (voice IN ('ishita','ashutosh'));`,
-  // heard_right stays NULL until the patient says whether the read-back was right; only right answers use a try.
+  // heard_right is 1 for an answer that counts and 0 once the patient taps "Not what I said".
   `ALTER TABLE sessions ADD COLUMN speech_calls INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE answers ADD COLUMN heard_right INTEGER;
   ALTER TABLE answers ADD COLUMN questions TEXT NOT NULL DEFAULT '[]';
@@ -77,6 +84,181 @@ const MIGRATIONS = [
   );`,
   // A question points at its answer, so taking the answer back drops its questions too.
   `ALTER TABLE questions ADD COLUMN answer_id INTEGER REFERENCES answers(id) ON DELETE CASCADE;`,
+  // Staff sign in with a PIN; a sign-in is a random token whose sha256 is stored, never the token.
+  `CREATE TABLE staff (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('counselor','surgeon')),
+    title TEXT NOT NULL,
+    pin_hash TEXT NOT NULL,
+    pin_fails INTEGER NOT NULL DEFAULT 0,
+    locked_until TEXT
+  );
+  CREATE TABLE staff_sessions (
+    token_hash TEXT PRIMARY KEY,
+    staff_id INTEGER NOT NULL REFERENCES staff(id),
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  );`,
+  // Created before the sessions rebuild, which points at a version.
+  `CREATE TABLE procedures (
+    id INTEGER PRIMARY KEY,
+    slug TEXT UNIQUE NOT NULL,
+    name_en TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE procedure_versions (
+    id INTEGER PRIMARY KEY,
+    procedure_id INTEGER NOT NULL REFERENCES procedures(id),
+    language TEXT NOT NULL CHECK (language IN ('hi','te','en')),
+    version INTEGER NOT NULL,
+    master_version INTEGER NOT NULL,
+    source_name TEXT,
+    source_sha256 TEXT,
+    content TEXT,
+    status TEXT NOT NULL CHECK (status IN ('generating','review','live','retired')),
+    approved_by INTEGER REFERENCES staff(id),
+    approved_at TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE (procedure_id, language, version)
+  );
+  CREATE UNIQUE INDEX procedure_versions_one_live ON procedure_versions (procedure_id, language) WHERE status = 'live';
+  CREATE TABLE procedure_lines (
+    id INTEGER PRIMARY KEY,
+    version_id INTEGER NOT NULL REFERENCES procedure_versions(id) ON DELETE CASCADE,
+    line_key TEXT NOT NULL,
+    master_text TEXT NOT NULL,
+    text TEXT NOT NULL,
+    back_text TEXT,
+    meaning_check TEXT NOT NULL DEFAULT 'to_check' CHECK (meaning_check IN ('match','changed','to_check')),
+    note TEXT,
+    edited_by INTEGER REFERENCES staff(id),
+    edited_at TEXT,
+    with_doctor INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (version_id, line_key)
+  );
+  CREATE TABLE generation_runs (
+    id INTEGER PRIMARY KEY,
+    procedure_id INTEGER NOT NULL REFERENCES procedures(id),
+    estimate_paise INTEGER NOT NULL,
+    spent_paise INTEGER NOT NULL DEFAULT 0,
+    cap_paise INTEGER NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('running','done','stopped','error')),
+    error TEXT,
+    started_at TEXT NOT NULL,
+    finished_at TEXT
+  );`,
+  // consent_path replaces the unused path and needs a CHECK, so the table is rebuilt like migration 2.
+  `CREATE TABLE sessions_new (
+    id TEXT PRIMARY KEY,
+    patient_token TEXT UNIQUE NOT NULL,
+    summary_token TEXT UNIQUE NOT NULL,
+    patient_name TEXT NOT NULL,
+    language TEXT NOT NULL CHECK (language IN ('hi','en','te')),
+    voice TEXT NOT NULL DEFAULT 'ishita' CHECK (voice IN ('ishita','ashutosh')),
+    procedure_id TEXT NOT NULL DEFAULT 'gallbladder',
+    procedure_version_id INTEGER REFERENCES procedure_versions(id),
+    consent_path TEXT NOT NULL DEFAULT 'self' CHECK (consent_path IN ('self','guardian','legal_rep')),
+    path_reason TEXT,
+    guardian_name TEXT,
+    guardian_relation TEXT,
+    phone TEXT,
+    surgery_date TEXT,
+    age INTEGER,
+    sex TEXT CHECK (sex IN ('female','male','other')),
+    mrn TEXT,
+    counselor_id INTEGER REFERENCES staff(id),
+    surgeon_id INTEGER REFERENCES staff(id),
+    otp_hash TEXT,
+    otp_fails INTEGER NOT NULL DEFAULT 0,
+    otp_locked_until TEXT,
+    otp_verified_at TEXT,
+    id_code TEXT,
+    assisted_by TEXT,
+    record_ok INTEGER,
+    recording_stopped_at TEXT,
+    speech_calls INTEGER NOT NULL DEFAULT 0,
+    is_demo INTEGER NOT NULL DEFAULT 0,
+    closed_at TEXT,
+    closed_by INTEGER REFERENCES staff(id),
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  );
+  INSERT INTO sessions_new (id, patient_token, summary_token, patient_name, language, voice, procedure_id, consent_path,
+      record_ok, recording_stopped_at, speech_calls, is_demo, created_at, expires_at)
+    SELECT id, patient_token, summary_token, patient_name, language, voice, procedure_id, path,
+      record_ok, recording_stopped_at, speech_calls, is_demo, created_at, expires_at FROM sessions;
+  DROP TABLE sessions;
+  ALTER TABLE sessions_new RENAME TO sessions;
+  ALTER TABLE answers ADD COLUMN tapped TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE answers ADD COLUMN assisted_by TEXT;
+  ALTER TABLE questions ADD COLUMN answered_at TEXT;
+  ALTER TABLE questions ADD COLUMN answered_by INTEGER REFERENCES staff(id);`,
+  // Clips get their own id and session so identity and re-check clips fit too; read-back clips are no longer made.
+  `CREATE TABLE audio_new (
+    id INTEGER PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    answer_id INTEGER REFERENCES answers(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('patient','identity','recheck')),
+    mime TEXT NOT NULL,
+    data BLOB NOT NULL,
+    sha256 TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  INSERT INTO audio_new (session_id, answer_id, kind, mime, data, sha256, created_at)
+    SELECT answers.session_id, audio.answer_id, audio.kind, audio.mime, audio.data, sha256_hex(audio.data), answers.created_at
+    FROM audio JOIN answers ON answers.id = audio.answer_id WHERE audio.kind = 'patient';
+  DROP TABLE audio;
+  ALTER TABLE audio_new RENAME TO audio;
+  CREATE UNIQUE INDEX audio_one_per_answer ON audio (answer_id) WHERE answer_id IS NOT NULL;`,
+  // The cascade from a purge runs after its session row is gone, so only the events of a session that still exists
+  // are kept from deletion. A demo session's events can change, so Verify can show a simulated tamper.
+  `CREATE TABLE events (
+    id INTEGER PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    seq INTEGER NOT NULL,
+    type TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    payload_hash TEXT NOT NULL,
+    prev_hash TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    at TEXT NOT NULL,
+    UNIQUE (session_id, seq)
+  );
+  CREATE TRIGGER events_no_update BEFORE UPDATE ON events
+    WHEN NOT EXISTS (SELECT 1 FROM sessions WHERE id = OLD.session_id AND is_demo = 1)
+    BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
+  CREATE TRIGGER events_no_delete BEFORE DELETE ON events
+    WHEN EXISTS (SELECT 1 FROM sessions WHERE id = OLD.session_id)
+    BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
+  CREATE TRIGGER sessions_keep_closed BEFORE DELETE ON sessions
+    WHEN OLD.closed_at IS NOT NULL
+    BEGIN SELECT RAISE(ABORT, 'a closed session is kept'); END;
+  CREATE TRIGGER sessions_stay_closed BEFORE UPDATE OF closed_at, closed_by ON sessions
+    WHEN OLD.closed_at IS NOT NULL
+    BEGIN SELECT RAISE(ABORT, 'a closed session stays closed'); END;`,
+  `CREATE TABLE recheck (
+    id INTEGER PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    part_id TEXT NOT NULL,
+    point_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('said_back','discussed','ask_again')),
+    transcript TEXT,
+    audio_id INTEGER REFERENCES audio(id) ON DELETE SET NULL,
+    by_staff_id INTEGER NOT NULL REFERENCES staff(id),
+    at TEXT NOT NULL
+  );`,
+  // A 600 by 200 pen signature is about 20 KB as a PNG data URL, so 200000 characters leaves room and bounds the row.
+  `CREATE TABLE signatures (
+    id INTEGER PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    signer TEXT NOT NULL CHECK (signer IN ('patient','surgeon')),
+    signer_name TEXT NOT NULL,
+    image TEXT NOT NULL CHECK (image LIKE 'data:image/png;base64,%' AND length(image) <= 200000),
+    sha256 TEXT NOT NULL,
+    at TEXT NOT NULL,
+    UNIQUE (session_id, signer)
+  );`,
 ];
 
 const ID_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -84,6 +266,10 @@ const ID_LENGTH = 8;
 const ID_TRIES = 5;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+export type ConsentPath = "self" | "guardian" | "legal_rep";
+export type Sex = "female" | "male" | "other";
+
+// A sessions row with SQLite NULL read as undefined.
 export type SessionRow = {
   id: string;
   patient_token: string;
@@ -92,17 +278,66 @@ export type SessionRow = {
   language: Language;
   voice: Voice;
   procedure_id: string;
-  path: string;
-  record_ok: number | null;
+  procedure_version_id: number;
+  consent_path: ConsentPath;
+  path_reason: string | undefined;
+  guardian_name: string | undefined;
+  guardian_relation: string | undefined;
+  phone: string | undefined;
+  surgery_date: string | undefined;
+  age: number | undefined;
+  sex: Sex | undefined;
+  mrn: string | undefined;
+  counselor_id: number | undefined;
+  surgeon_id: number | undefined;
+  otp_hash: string | undefined;
+  otp_fails: number;
+  otp_locked_until: string | undefined;
+  otp_verified_at: string | undefined;
+  id_code: string | undefined;
+  assisted_by: string | undefined;
+  record_ok: number | undefined;
+  recording_stopped_at: string | undefined;
+  speech_calls: number;
   is_demo: number;
+  closed_at: string | undefined;
+  closed_by: number | undefined;
   created_at: string;
   expires_at: string;
 };
+
+export function withoutNulls<T>(row: Record<string, unknown>): T {
+  return Object.fromEntries(
+    Object.entries(row).map(([key, value]) => [key, value ?? undefined]),
+  ) as T;
+}
+
+function sessionWhere(
+  db: Database.Database,
+  where: string,
+  ...params: unknown[]
+): SessionRow | undefined {
+  const row = db
+    .prepare(`SELECT * FROM sessions WHERE ${where}`)
+    .get(...params) as Record<string, unknown> | undefined;
+  return row && withoutNulls<SessionRow>(row);
+}
+
+export function sessionById(
+  db: Database.Database,
+  id: string,
+): SessionRow | undefined {
+  return sessionWhere(db, "id = ?", id);
+}
 
 export function openDb(dataDir: string): Database.Database {
   mkdirSync(dataDir, { recursive: true });
   const db = new Database(join(dataDir, "hsp.db"));
   db.pragma("journal_mode = WAL");
+  // Only migration 9 calls it, to hash the clips saved before the sha256 column.
+  db.function("sha256_hex", { deterministic: true }, (data) =>
+    sha256Hex(data as Buffer),
+  );
   // With foreign keys on, dropping the old sessions table would cascade-delete every answer and question.
   db.pragma("foreign_keys = OFF");
   const version = db.pragma("user_version", { simple: true }) as number;
@@ -116,6 +351,7 @@ export function openDb(dataDir: string): Database.Database {
     })();
   }
   db.pragma("foreign_keys = ON");
+  seedProcedures(db);
   return db;
 }
 
@@ -161,6 +397,8 @@ export function createSession(
     ttlDays: number;
     dailyCap: number;
     isDemo?: boolean;
+    procedureVersionId?: number;
+    counselorId?: number;
   },
 ): SessionRow | undefined {
   return db.transaction(() => {
@@ -172,27 +410,41 @@ export function createSession(
       )
       .run(usageDay(now), input.dailyCap);
     if (counted.changes === 0) return undefined;
-    const row: SessionRow = {
-      id: freeDisplayId(db),
+    const version =
+      input.procedureVersionId === undefined
+        ? liveVersion(db, DEFAULT_PROCEDURE, input.language)
+        : loadVersion(db, input.procedureVersionId);
+    if (!version || version.language !== input.language)
+      throw new Error("No live procedure version for this session language");
+    const id = freeDisplayId(db);
+    db.prepare(
+      `INSERT INTO sessions (id, patient_token, summary_token, patient_name, language, procedure_id, procedure_version_id,
+         counselor_id, is_demo, created_at, expires_at)
+       VALUES (@id, @patient_token, @summary_token, @patient_name, @language, @procedure_id, @procedure_version_id,
+         @counselor_id, @is_demo, @created_at, @expires_at)`,
+    ).run({
+      id,
       patient_token: newToken(),
       summary_token: newToken(),
       patient_name: input.patientName,
       language: input.language,
-      voice: "ishita",
-      procedure_id: "gallbladder",
-      path: "self",
-      record_ok: null,
+      procedure_id: version.slug,
+      procedure_version_id: version.id,
+      counselor_id: input.counselorId ?? null,
       is_demo: input.isDemo ? 1 : 0,
       created_at: now.toISOString(),
       expires_at: new Date(
         now.getTime() + input.ttlDays * DAY_MS,
       ).toISOString(),
-    };
-    db.prepare(
-      `INSERT INTO sessions (id, patient_token, summary_token, patient_name, language, voice, procedure_id, path, is_demo, created_at, expires_at)
-       VALUES (@id, @patient_token, @summary_token, @patient_name, @language, @voice, @procedure_id, @path, @is_demo, @created_at, @expires_at)`,
-    ).run(row);
-    return row;
+    });
+    appendEvent(db, id, "session.created", {
+      patientName: input.patientName,
+      language: input.language,
+      procedureVersionId: version.id,
+      counselorId: input.counselorId,
+      demo: input.isDemo === true,
+    });
+    return sessionById(db, id);
   })();
 }
 
@@ -200,37 +452,44 @@ export function findByPatientToken(
   db: Database.Database,
   token: string,
 ): SessionRow | undefined {
-  return db
-    .prepare(
-      "SELECT * FROM sessions WHERE patient_token = ? AND expires_at > ?",
-    )
-    .get(token, new Date().toISOString()) as SessionRow | undefined;
+  return sessionWhere(
+    db,
+    "patient_token = ? AND expires_at > ?",
+    token,
+    new Date().toISOString(),
+  );
 }
 
 export function findBySummaryToken(
   db: Database.Database,
   token: string,
 ): SessionRow | undefined {
-  return db
-    .prepare(
-      "SELECT * FROM sessions WHERE summary_token = ? AND expires_at > ?",
-    )
-    .get(token, new Date().toISOString()) as SessionRow | undefined;
+  return sessionWhere(
+    db,
+    "summary_token = ? AND (expires_at > ? OR closed_at IS NOT NULL)",
+    token,
+    new Date().toISOString(),
+  );
 }
 
 // The choices stay open until the recording answer is saved, so a reload before then can still change them.
 export function setStartChoices(
   db: Database.Database,
   token: string,
-  choices: { language: Language; voice: Voice },
+  choices: { language: Language; voice: Voice; procedureVersionId: number },
 ): boolean {
   return (
     db
       .prepare(
-        "UPDATE sessions SET language = ?, voice = ? WHERE patient_token = ? AND record_ok IS NULL AND expires_at > ?",
+        "UPDATE sessions SET language = ?, voice = ?, procedure_version_id = ? WHERE patient_token = ? AND record_ok IS NULL AND expires_at > ?",
       )
-      .run(choices.language, choices.voice, token, new Date().toISOString())
-      .changes === 1
+      .run(
+        choices.language,
+        choices.voice,
+        choices.procedureVersionId,
+        token,
+        new Date().toISOString(),
+      ).changes === 1
   );
 }
 
@@ -359,32 +618,48 @@ export function saveAnswer(
   })();
 }
 
-type AudioKind = "patient" | "readback";
+export type AudioKind = "patient" | "identity" | "recheck";
 
+// The sha256 is taken as the clip arrives, so Verify can tell a clip changed after saving.
 export function saveAudio(
   db: Database.Database,
-  answerId: number,
-  kind: AudioKind,
-  audio: { mime: string; data: Buffer },
-): void {
-  db.prepare(
-    "INSERT OR REPLACE INTO audio (answer_id, kind, mime, data) VALUES (?, ?, ?, ?)",
-  ).run(answerId, kind, audio.mime, audio.data);
+  clip: {
+    sessionId: string;
+    answerId?: number;
+    kind: AudioKind;
+    mime: string;
+    data: Buffer;
+  },
+): { id: number; sha256: string } {
+  const sha256 = sha256Hex(clip.data);
+  const id = Number(
+    db
+      .prepare(
+        "INSERT INTO audio (session_id, answer_id, kind, mime, data, sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(
+        clip.sessionId,
+        clip.answerId ?? null,
+        clip.kind,
+        clip.mime,
+        clip.data,
+        sha256,
+        new Date().toISOString(),
+      ).lastInsertRowid,
+  );
+  return { id, sha256 };
 }
 
-export function readAudio(
+export function readAnswerAudio(
   db: Database.Database,
   sessionId: string,
   answerId: number,
-  kind: AudioKind,
 ): { mime: string; data: Buffer } | undefined {
   return db
     .prepare(
-      `SELECT audio.mime, audio.data FROM audio JOIN answers ON answers.id = audio.answer_id
-       WHERE audio.answer_id = ? AND audio.kind = ? AND answers.session_id = ?`,
+      "SELECT mime, data FROM audio WHERE answer_id = ? AND session_id = ? AND kind = 'patient'",
     )
-    .get(answerId, kind, sessionId) as
-    { mime: string; data: Buffer } | undefined;
+    .get(answerId, sessionId) as { mime: string; data: Buffer } | undefined;
 }
 
 // Takes back the latest counted answer of its part in this session and drops its questions. Returns the part, or
@@ -449,8 +724,13 @@ export function sessionQuestions(
     .all(sessionId) as { part_id: string; text: string }[];
 }
 
+// A closed session is the record, so it is never purged; an open one expires as before.
 export function purgeExpired(db: Database.Database): void {
-  db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(
-    new Date().toISOString(),
-  );
+  const now = new Date().toISOString();
+  db.transaction(() => {
+    db.prepare(
+      "DELETE FROM sessions WHERE expires_at <= ? AND closed_at IS NULL",
+    ).run(now);
+    db.prepare("DELETE FROM staff_sessions WHERE expires_at <= ?").run(now);
+  })();
 }

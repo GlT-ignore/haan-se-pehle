@@ -1,0 +1,252 @@
+import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import type Database from "better-sqlite3";
+import { Hono, type Context } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { createMiddleware } from "hono/factory";
+import {
+  SignInBody,
+  type StaffMe,
+  type StaffPeople,
+  type StaffRole,
+} from "../shared/schema.ts";
+import { jsonLimit, readBody, requireJson } from "./http.ts";
+import { sha256Hex } from "./record.ts";
+
+export type Staff = {
+  id: number;
+  name: string;
+  role: StaffRole;
+  title: string;
+};
+export type StaffEnv = { Variables: { staff: Staff } };
+
+export const STAFF_COOKIE = "hsp_staff";
+export const MAX_PIN_TRIES = 5;
+const LOCK_MS = 5 * 60 * 1000;
+const SIGN_IN_MS = 12 * 60 * 60 * 1000;
+const KEY_BYTES = 32;
+
+const SEED_STAFF: Omit<Staff, "id">[] = [
+  { name: "Sunita R.", role: "counselor", title: "Counselor" },
+  { name: "Dr. Mehta", role: "surgeon", title: "Surgeon" },
+];
+
+function scryptKey(pin: string, salt: Buffer): Promise<Buffer> {
+  return new Promise((resolve, reject) =>
+    scrypt(pin, salt, KEY_BYTES, (error, key) =>
+      error ? reject(error) : resolve(key),
+    ),
+  );
+}
+
+export async function hashPin(pin: string): Promise<string> {
+  const salt = randomBytes(16);
+  const key = await scryptKey(pin, salt);
+  return `scrypt$${salt.toString("base64")}$${key.toString("base64")}`;
+}
+
+export async function pinMatches(
+  pin: string,
+  stored: string,
+): Promise<boolean> {
+  const [scheme, salt, key] = stored.split("$");
+  if (scheme !== "scrypt" || !salt || !key) return false;
+  const expected = Buffer.from(key, "base64");
+  const actual = await scryptKey(pin, Buffer.from(salt, "base64"));
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+// Seeds only an empty table, so a later STAFF_DEMO_PIN applies to a fresh data volume.
+export async function seedStaff(
+  db: Database.Database,
+  pin: string,
+): Promise<void> {
+  const { n } = db.prepare("SELECT COUNT(*) AS n FROM staff").get() as {
+    n: number;
+  };
+  if (n > 0) return;
+  const rows = await Promise.all(
+    SEED_STAFF.map(async (s) => ({ ...s, pin_hash: await hashPin(pin) })),
+  );
+  const add = db.prepare(
+    "INSERT INTO staff (name, role, title, pin_hash) VALUES (@name, @role, @title, @pin_hash)",
+  );
+  db.transaction(() => rows.forEach((row) => add.run(row)))();
+}
+
+export function staffList(db: Database.Database): Staff[] {
+  return db
+    .prepare("SELECT id, name, role, title FROM staff ORDER BY id")
+    .all() as Staff[];
+}
+
+export function staffById(
+  db: Database.Database,
+  id: number,
+): Staff | undefined {
+  return db
+    .prepare("SELECT id, name, role, title FROM staff WHERE id = ?")
+    .get(id) as Staff | undefined;
+}
+
+// "Sunita R." shows as "Sunita · Counselor", the way the Figma top bar has it.
+export function staffChip(staff: Staff): string {
+  return `${staff.name.replace(/\s+\p{Lu}\.$/u, "")} · ${staff.title}`;
+}
+
+export function signedInStaff(
+  db: Database.Database,
+  c: Context,
+): Staff | undefined {
+  const token = getCookie(c, STAFF_COOKIE);
+  if (!token) return undefined;
+  return db
+    .prepare(
+      `SELECT staff.id, staff.name, staff.role, staff.title FROM staff_sessions
+       JOIN staff ON staff.id = staff_sessions.staff_id
+       WHERE staff_sessions.token_hash = ? AND staff_sessions.expires_at > ?`,
+    )
+    .get(sha256Hex(token), new Date().toISOString()) as Staff | undefined;
+}
+
+const SIGN_IN_FIRST = { error: "Sign in first." };
+
+// Any signed-in staff member, or only one role. The staff member is on c.get("staff") after it.
+export function requireStaff(db: Database.Database, role?: StaffRole) {
+  return createMiddleware<StaffEnv>(async (c, next) => {
+    const staff = signedInStaff(db, c);
+    if (!staff) return c.json(SIGN_IN_FIRST, 401);
+    if (role && staff.role !== role)
+      return c.json({ error: `This needs a ${role} sign-in.` }, 403);
+    c.set("staff", staff);
+    await next();
+  });
+}
+
+type Try =
+  | { kind: "refused"; until: string }
+  | { kind: "counted"; left: number; until: string | undefined };
+
+// The try is counted before the PIN is checked, so guesses sent in parallel cannot get past the limit. The try that
+// reaches the limit sets the lock; a right PIN on it still signs in and clears it. A lock that has run out starts over.
+function takeTry(db: Database.Database, staffId: number): Try {
+  return db.transaction((): Try => {
+    const now = new Date();
+    const row = db
+      .prepare("SELECT pin_fails, locked_until FROM staff WHERE id = ?")
+      .get(staffId) as { pin_fails: number; locked_until: string | null };
+    if (row.locked_until && row.locked_until > now.toISOString())
+      return { kind: "refused", until: row.locked_until };
+    const fails = (row.locked_until ? 0 : row.pin_fails) + 1;
+    const until =
+      fails >= MAX_PIN_TRIES
+        ? new Date(now.getTime() + LOCK_MS).toISOString()
+        : undefined;
+    db.prepare(
+      "UPDATE staff SET pin_fails = ?, locked_until = ? WHERE id = ?",
+    ).run(fails, until ?? null, staffId);
+    return { kind: "counted", left: MAX_PIN_TRIES - fails, until };
+  })();
+}
+
+function lockedReply(c: Context, until: string): Response {
+  const seconds = Math.max(
+    1,
+    Math.ceil((Date.parse(until) - Date.now()) / 1000),
+  );
+  return c.json(
+    {
+      error: "Too many tries. Wait 5 minutes, then try again.",
+      retryAfter: seconds,
+    },
+    429,
+    { "Retry-After": String(seconds) },
+  );
+}
+
+function isHttps(c: Context): boolean {
+  return (
+    new URL(c.req.url).protocol === "https:" ||
+    c.req.header("x-forwarded-proto") === "https"
+  );
+}
+
+export function staffRoutes(
+  db: Database.Database,
+  settings: { hospitalName: string; showDemoPin: string | undefined },
+): Hono<StaffEnv> {
+  const api = new Hono<StaffEnv>();
+
+  const meOf = (staff: Staff): StaffMe => ({
+    ...staff,
+    chip: staffChip(staff),
+    hospital: settings.hospitalName,
+  });
+
+  api.get("/people", (c) => {
+    const people: StaffPeople = {
+      hospital: settings.hospitalName,
+      demoPin: settings.showDemoPin,
+      people: staffList(db),
+    };
+    return c.json(people);
+  });
+
+  api.post("/sign-in", requireJson, jsonLimit, async (c) => {
+    const parsed = SignInBody.safeParse(await readBody(c));
+    if (!parsed.success)
+      return c.json({ error: "Send staffId and a PIN of 4 to 8 digits." }, 400);
+    const { staffId, pin } = parsed.data;
+    const staff = staffById(db, staffId);
+    if (!staff) return c.json({ error: "No such staff member." }, 404);
+    const counted = takeTry(db, staffId);
+    if (counted.kind === "refused") return lockedReply(c, counted.until);
+    const { pin_hash } = db
+      .prepare("SELECT pin_hash FROM staff WHERE id = ?")
+      .get(staffId) as { pin_hash: string };
+    if (!(await pinMatches(pin, pin_hash))) {
+      if (counted.until) return lockedReply(c, counted.until);
+      return c.json(
+        { error: "That PIN does not match.", triesLeft: counted.left },
+        401,
+      );
+    }
+    const token = randomBytes(32).toString("base64url");
+    const now = Date.now();
+    db.transaction(() => {
+      db.prepare(
+        "UPDATE staff SET pin_fails = 0, locked_until = NULL WHERE id = ?",
+      ).run(staffId);
+      db.prepare(
+        "INSERT INTO staff_sessions (token_hash, staff_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+      ).run(
+        sha256Hex(token),
+        staffId,
+        new Date(now).toISOString(),
+        new Date(now + SIGN_IN_MS).toISOString(),
+      );
+    })();
+    setCookie(c, STAFF_COOKIE, token, {
+      httpOnly: true,
+      sameSite: "Lax",
+      path: "/",
+      secure: isHttps(c),
+      maxAge: SIGN_IN_MS / 1000,
+    });
+    return c.json(meOf(staff));
+  });
+
+  api.post("/sign-out", requireJson, (c) => {
+    const token = getCookie(c, STAFF_COOKIE);
+    if (token)
+      db.prepare("DELETE FROM staff_sessions WHERE token_hash = ?").run(
+        sha256Hex(token),
+      );
+    deleteCookie(c, STAFF_COOKIE, { path: "/", secure: isHttps(c) });
+    return c.body(null, 204);
+  });
+
+  api.get("/me", requireStaff(db), (c) => c.json(meOf(c.get("staff"))));
+
+  return api;
+}

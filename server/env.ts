@@ -1,11 +1,20 @@
 import { z } from "zod";
 
+// The sign-in page shows this PIN only while the server still uses it.
+export const DEMO_PIN = "2026";
+
 const Env = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(8740),
   DATA_DIR: z.string().min(1).default("./data"),
   SESSION_TTL_DAYS: z.coerce.number().positive().max(365).default(7),
-  // A spoken turn costs up to three Sarvam calls, so 240 is about 80 turns a day before the app goes keyless.
+  // A spoken turn costs two Sarvam calls (speech to text and the check), so 240 is about 120 turns a day.
   SARVAM_DAILY_CALLS: z.coerce.number().int().min(1).default(240),
+  HOSPITAL_NAME: z.string().trim().min(1).max(80).default("City Hospital"),
+  STAFF_DEMO_PIN: z
+    .string()
+    .regex(/^\d{4,8}$/)
+    .default(DEMO_PIN),
+  PROCEDURE_RUN_CAP_RUPEES: z.coerce.number().positive().max(5000).default(150),
 });
 
 type Env = z.infer<typeof Env>;

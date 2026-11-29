@@ -5,7 +5,10 @@ import {
   CreatedSessionSchema,
   DemoStartSchema,
   HeardSchema,
+  LiveProcedureSchema,
   PatientViewSchema,
+  StaffMeSchema,
+  StaffPeopleSchema,
   SummarySchema,
   UndoneSchema,
   type Config,
@@ -14,7 +17,10 @@ import {
   type DemoStart,
   type Heard,
   type Language,
+  type LiveProcedure,
   type PatientView,
+  type StaffMe,
+  type StaffPeople,
   type Summary,
   type Undone,
   type Voice,
@@ -265,4 +271,98 @@ export async function hearConsent(
   speech: Spoken,
 ): Promise<ConsentHeard> {
   return postSpeech(token, "consent", speech, ConsentHeardSchema);
+}
+
+export async function getStaffPeople(
+  signal: AbortSignal,
+): Promise<StaffPeople> {
+  try {
+    const res = await fetch("/api/staff/people", { signal });
+    if (!res.ok)
+      throw new Error(`GET /api/staff/people returned ${res.status}`);
+    return StaffPeopleSchema.parse(await res.json());
+  } catch (error) {
+    throw new ApiError("Could not load the staff list", { cause: error });
+  }
+}
+
+// Undefined when nobody is signed in on this browser.
+export async function getStaffMe(
+  signal: AbortSignal,
+): Promise<StaffMe | undefined> {
+  try {
+    const res = await fetch("/api/staff/me", { signal });
+    if (res.status === 401) return undefined;
+    if (!res.ok) throw new Error(`GET /api/staff/me returned ${res.status}`);
+    return StaffMeSchema.parse(await res.json());
+  } catch (error) {
+    throw new ApiError("Could not check the sign-in", { cause: error });
+  }
+}
+
+const SignInRefused = z.object({
+  error: z.string().min(1),
+  triesLeft: z.number().int().optional(),
+});
+
+// The PIN did not match (triesLeft set) or the staff member is locked out for a while.
+export class SignInRefusedError extends Error {
+  name = "SignInRefusedError";
+  readonly triesLeft: number | undefined;
+  constructor(message: string, triesLeft: number | undefined) {
+    super(message);
+    this.triesLeft = triesLeft;
+  }
+}
+
+export async function signIn(input: {
+  staffId: number;
+  pin: string;
+}): Promise<StaffMe> {
+  try {
+    const res = await fetch("/api/staff/sign-in", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (res.status === 401 || res.status === 429) {
+      const body = SignInRefused.parse(await res.json());
+      throw new SignInRefusedError(body.error, body.triesLeft);
+    }
+    if (!res.ok)
+      throw new Error(`POST /api/staff/sign-in returned ${res.status}`);
+    return StaffMeSchema.parse(await res.json());
+  } catch (error) {
+    if (error instanceof SignInRefusedError) throw error;
+    throw new ApiError("Could not sign in", { cause: error });
+  }
+}
+
+export async function signOut(): Promise<void> {
+  try {
+    const res = await fetch("/api/staff/sign-out", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (!res.ok)
+      throw new Error(`POST /api/staff/sign-out returned ${res.status}`);
+  } catch (error) {
+    throw new ApiError("Could not sign out", { cause: error });
+  }
+}
+
+export async function getLiveProcedures(
+  signal: AbortSignal,
+): Promise<LiveProcedure[]> {
+  try {
+    const res = await fetch("/api/procedures/live", { signal });
+    if (!res.ok)
+      throw new Error(`GET /api/procedures/live returned ${res.status}`);
+    return z.array(LiveProcedureSchema).parse(await res.json());
+  } catch (error) {
+    throw new ApiError("Could not load the procedures", { cause: error });
+  }
 }

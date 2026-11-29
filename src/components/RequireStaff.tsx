@@ -1,0 +1,91 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { Navigate, useLocation, useNavigate } from "react-router";
+import type { StaffMe, StaffRole } from "../../shared/schema.ts";
+import { getStaffMe, signOut } from "../api.ts";
+import { copy } from "../copy.ts";
+import { TopBar } from "./TopBar.tsx";
+
+const text = copy.staff;
+
+type Check =
+  | { kind: "checking" }
+  | { kind: "error" }
+  | { kind: "signed-out" }
+  | { kind: "signed-in"; me: StaffMe };
+
+export function useSignOut(): () => Promise<void> {
+  const navigate = useNavigate();
+  return async () => {
+    try {
+      await signOut();
+    } catch (error) {
+      console.error(error);
+    }
+    navigate("/staff/sign-in");
+  };
+}
+
+// The staff top bar: hospital from the server, "Sunita · Counselor" and Sign out.
+export function StaffTopBar({ me, context }: { me: StaffMe; context: string }) {
+  const leave = useSignOut();
+  return (
+    <TopBar
+      language="en"
+      context={context}
+      person={me.chip}
+      hospital={me.hospital}
+      onSignOut={() => void leave()}
+    />
+  );
+}
+
+function Message({ children }: { children: ReactNode }) {
+  return (
+    <main className="mx-auto max-w-xl p-4 text-lg lg:pt-16">{children}</main>
+  );
+}
+
+// Renders its children only for a signed-in staff member (of one role, when given); otherwise sends them to sign in
+// and back here after.
+export function RequireStaff({
+  role,
+  children,
+}: {
+  role?: StaffRole;
+  children: (me: StaffMe) => ReactNode;
+}) {
+  const [check, setCheck] = useState<Check>({ kind: "checking" });
+  const location = useLocation();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        const me = await getStaffMe(controller.signal);
+        setCheck(me ? { kind: "signed-in", me } : { kind: "signed-out" });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        console.error(error);
+        setCheck({ kind: "error" });
+      }
+    };
+    void load();
+    return () => controller.abort();
+  }, []);
+
+  if (check.kind === "checking") return <Message>{text.checking}</Message>;
+  if (check.kind === "error") return <Message>{text.checkError}</Message>;
+  if (check.kind === "signed-out") {
+    const next = encodeURIComponent(location.pathname + location.search);
+    return <Navigate to={`/staff/sign-in?next=${next}`} replace />;
+  }
+  const { me } = check;
+  if (role && me.role !== role)
+    return (
+      <>
+        <StaffTopBar me={me} context={text.context} />
+        <Message>{text.otherRole(role, me.chip)}</Message>
+      </>
+    );
+  return children(me);
+}

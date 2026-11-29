@@ -5,6 +5,7 @@ import type Database from "better-sqlite3";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openDb } from "../server/db.ts";
+import { sha256Hex } from "../server/record.ts";
 import { apiRoutes } from "../server/routes.ts";
 import {
   ConsentHeardSchema,
@@ -455,11 +456,21 @@ describe("with a Sarvam key", () => {
     const token = await session("hi", ok);
     const heard = await (await sendAudio(token)).json();
     expect(heard).toMatchObject({ heard: true });
-    const rows = db.prepare("SELECT 1 FROM audio WHERE kind = 'patient'").all();
+    const rows = db
+      .prepare("SELECT sha256 FROM audio WHERE kind = 'patient'")
+      .all() as { sha256: string }[];
     expect(rows).toHaveLength(kept);
     expect(db.prepare("SELECT transcript FROM answers").all()).toEqual([
       { transcript: "khoon beh sakta hai" },
     ]);
+    // The record holds the clip's hash, so Verify can tell when a kept clip changes.
+    const saved = db
+      .prepare("SELECT payload FROM events WHERE type = 'answer.saved'")
+      .get() as { payload: string };
+    expect(JSON.parse(saved.payload).clipSha256).toBe(
+      ok ? sha256Hex(AUDIO) : undefined,
+    );
+    if (ok) expect(rows[0].sha256).toBe(sha256Hex(AUDIO));
   });
 
   it("answers 502 and saves nothing when speech to text fails", async () => {
@@ -519,7 +530,6 @@ describe("with a Sarvam key", () => {
     await sendAudio(token);
     expect(await config()).toEqual({
       stt: "keyless",
-      tts: "keyless",
       check: "keyless",
     });
     const refused = await sendAudio(token);
