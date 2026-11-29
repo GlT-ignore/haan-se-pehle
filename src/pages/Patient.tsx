@@ -344,7 +344,13 @@ function Conversing({
   const procedure = script.procedure;
   const firstName = speakerName(view);
   const forOther = session.consentPath !== "self";
-  const [mode, setMode] = useState(startMode);
+  const [mode, setModeState] = useState(startMode);
+  // A re-ask callback built in the same turn as a switch to keyless reads the ref, not the stale render's mode.
+  const modeRef = useRef(mode);
+  const setMode = (next: Mode) => {
+    modeRef.current = next;
+    setModeState(next);
+  };
   const [language, setLanguage] = useState<Language>(session.language);
   const [voice, setVoice] = useState<Voice>(session.voice);
   const [realCheck, setRealCheck] = useState(session.realCheck);
@@ -511,8 +517,7 @@ function Conversing({
     }
   };
 
-  // A callback made before a switch to keyless still holds the old mode, so the switch gives the new one.
-  const listen = (turn: Turn, using = mode) => {
+  const listen = (turn: Turn, using = modeRef.current) => {
     waiting.current = turn;
     setPhase({ kind: "wait", turn, listening: true });
     if (demo) {
