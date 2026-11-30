@@ -83,7 +83,7 @@ const STILL_OPEN = {
   error: "Go over every open point and question before closing.",
 };
 const HONEST_NOTE =
-  "Detects edits made outside the app. Not tamper-proof storage.";
+  "Verify finds edits made outside the app. The storage is not tamper-proof.";
 const UNSIGNED =
   "Unsigned draft. The hospital consent form is signed separately.";
 const SIGNED =

@@ -245,7 +245,7 @@ export const copy = {
     speakNow: {
       hi: "अब अपने शब्दों में बोलिए...",
       te: "ఇప్పుడు మీ మాటల్లో చెప్పండి...",
-      en: "Go ahead, say it in your own words...",
+      en: "Now say it in your own words...",
     },
     repeatQuestion: {
       hi: "सवाल दोहराएँ",
@@ -283,7 +283,7 @@ export const copy = {
     notSent: {
       hi: "जवाब नहीं पहुँचा, लिखकर भेजिए",
       te: "జవాబు చేరలేదు, రాసి పంపండి",
-      en: "Your answer did not go through. Please type it.",
+      en: "Your answer did not reach us. Please type it.",
     },
     typeHint: {
       hi: "हिंदी, अंग्रेज़ी या दोनों में लिखें।",
@@ -405,7 +405,7 @@ export const copy = {
     tapNote: {
       hi: "आप जिन बातों पर टैप करेंगे, उन पर आपके सर्जन आपसे बात करेंगे।",
       te: "మీరు నొక్కిన విషయాల గురించి మీ సర్జన్ మీతో మాట్లాడతారు.",
-      en: "Your surgeon will go over what you tap with you.",
+      en: "Your surgeon will talk with you about the points you tap.",
     },
     tapSave: {
       hi: "सेव करके आगे बढ़ें",
@@ -535,7 +535,7 @@ export const copy = {
   landing: {
     eyebrow: "Consent preparation for hospitals in India",
     title: "The patient says it back before the consent talk.",
-    lead: "Saathi, the hospital's AI voice, explains a planned operation in Hindi, Telugu or English. The patient says each part back in their own words. Saathi explains again only what was missed, saves every question for the surgeon, and the surgeon goes over the rest in person.",
+    lead: "Saathi, the hospital's AI voice, explains a planned operation in Hindi, Telugu or English. The patient says each part back in their own words. Saathi explains again only the points that the patient missed. Saathi saves every question for the surgeon. The surgeon goes over the rest in person.",
     watch: "Watch the 3-step demo",
     watchNote:
       "About 5 minutes, with sound. Scripted, so no microphone or key is needed.",
@@ -557,7 +557,7 @@ export const copy = {
       {
         title: "Patient",
         who: "At home, on a phone",
-        text: "Listens to Saathi in their own language and says each part back. A missed point is explained again; a question is saved for the surgeon, never answered by the AI.",
+        text: "Listens to Saathi in their own language and says each part back. Saathi explains a missed point again. Saathi saves each question for the surgeon and never answers it.",
       },
       {
         title: "Surgeon",
@@ -663,7 +663,7 @@ export const copy = {
     checking: "Checking the words...",
     typeLabel: (name: string) => `What ${name} says back`,
     recheckNote:
-      "Done saves the words as Covered after your talk when the check hears the point. Discussed in person is saved as your note, not as Covered.",
+      "Tap Done to save the words. If the check hears the point, it shows as Covered after your talk. Discussed in person saves your note. It does not count as Covered.",
     notHeardPoint: (name: string) =>
       `The check did not hear this point in the words of ${name}. The words are kept in the record. Ask again, or mark it Discussed in person.`,
     unheard: "No words heard. Ask again.",
@@ -772,7 +772,7 @@ export const copy = {
       `Started on the counselor's device with ${name}`,
     help: [
       "Open a conversation that is ready. Go over each To discuss point with the patient in person.",
-      "Covered comes only from the patient's own words, to Saathi or said back to you after your talk.",
+      "Only the patient's own words make a point Covered: their answers to Saathi, or what they say back to you after your talk.",
       "When everything is gone over, the patient signs, then you sign and close. A closed record cannot change.",
       "Use demo data only. Saathi gets the patient ready for the consent talk. The surgeon takes consent in person.",
     ],
@@ -972,7 +972,8 @@ export const copy = {
       `Changed after saving: ${step}, ${time}.`,
     unchanged: "Unchanged",
     changed: "Changed after saving",
-    honest: "Detects edits made outside the app. Not tamper-proof storage.",
+    honest:
+      "Verify finds edits made outside the app. The storage is not tamper-proof.",
     stepsTitle: "Every step, in order",
     filesTitle: "Clips and signatures",
     noFiles: "No clips or signatures saved.",
@@ -1071,7 +1072,7 @@ export const copy = {
     generate: (rupees: number) => `Generate · ₹${rupees}`,
     starting: "Starting...",
     generateNote:
-      "Takes about 5 minutes. You can leave this page; the operation shows “Needs review” when it is ready.",
+      "Takes about 5 minutes. You can leave this page. The operation shows “Needs review” when it is ready.",
     keyNotSet:
       "Key not set. Generate needs a Sarvam key on the server. The hernia example shows the review without one.",
     overCap: (cap: number) =>
@@ -1160,7 +1161,7 @@ export const copy = {
       `Meaning only: the ${language} says what the English master says, no more, no less.`,
       `Medical words may stay English, in ${language} letters (${sample}).`,
       "Anything new, like a number, a risk, a medicine or a promise, cannot be approved here. Send it to the doctor.",
-      "Play each line. AI wrote the first draft; you are the human check.",
+      "Play each line. AI wrote the first draft. You are the human check.",
     ],
     medicalSample: { hi: "बाइल, गॉलब्लैडर", te: "బైల్, గాల్‌బ్లాడర్", en: "bile" },
     versionCard: "Version",
@@ -1214,7 +1215,7 @@ export const copy = {
     scripted: "Scripted demo. Nothing here is real patient data.",
     captions: {
       operations:
-        "City Hospital adds each operation once. Gallbladder removal is live; hernia repair waits for review.",
+        "City Hospital adds each operation once. Gallbladder removal is live. Hernia repair waits for review.",
       review:
         "Each line is turned back into English, so staff check the meaning first.",
       desk: "Sunita, the counselor, makes Ramesh's session.",
@@ -1227,7 +1228,7 @@ export const copy = {
       risks:
         "Ramesh leaves out the bigger cut, so Saathi explains only that point again.",
       question:
-        "Ramesh asks about his sugar medicine. The question is saved for the surgeon; Saathi never answers a medical question.",
+        "Ramesh asks about his sugar medicine. Saathi saves the question for the surgeon. Saathi never answers a medical question.",
       discuss:
         "After three tries the bigger cut is still missing, so it is left for the surgeon to go over in person.",
       recovery:
@@ -1248,7 +1249,7 @@ export const copy = {
       "The hospital sets up a script once. The patient talks it through in their own language. The surgeon goes over what was missed in person, both sign, and anyone can check the record.",
     endSteps: [
       "Operations are translated, checked back in English and reviewed before they go live.",
-      "Saathi explains again only what was missed and saves every question for the surgeon.",
+      "Saathi explains again only the points that the patient missed. Saathi saves every question for the surgeon.",
       "The surgeon re-checks in person, both sign, and Verify shows any change to the record.",
     ],
     endReplay: (language: string) => `Replay the tour in ${language}`,
