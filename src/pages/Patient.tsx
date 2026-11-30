@@ -184,7 +184,8 @@ export function Patient() {
   return <PatientSession token={token} />;
 }
 
-type Gate = { kind: "none" } | { kind: "code"; locked: boolean };
+type Gate =
+  { kind: "none" } | { kind: "code"; locked: boolean; closed: boolean };
 
 // The demo tour runs this same page with Ramesh's scripted replies, keyless, so no microphone or key is needed.
 export function PatientSession({
@@ -211,7 +212,7 @@ export function PatientSession({
       } catch (err) {
         if (controller.signal.aborted) return;
         if (err instanceof CodeNeededError) {
-          setGate({ kind: "code", locked: err.locked });
+          setGate({ kind: "code", locked: err.locked, closed: err.closed });
           return;
         }
         if (err instanceof RefusedError) {
@@ -242,6 +243,7 @@ export function PatientSession({
       <CodeGate
         token={token}
         locked={gate.locked}
+        closed={gate.closed}
         onOpen={() => setOpened((n) => n + 1)}
       />
     );

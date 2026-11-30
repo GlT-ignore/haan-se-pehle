@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../server/api.ts";
 import { createSession, openDb, sessionById } from "../server/db.ts";
-import { todayInIndia } from "../server/patient.ts";
+import { MAX_CODE_TRIES, todayInIndia } from "../server/patient.ts";
 import { CLOSED, closedRace, sessionEvents } from "../server/record.ts";
 import { seedStaff } from "../server/staff.ts";
 import {
@@ -118,6 +118,7 @@ describe("the code on the patient link (S4)", () => {
     expect(gate).toEqual({
       error: "Enter the code your counselor gave you.",
       otp: "needed",
+      closed: false,
     });
     expect(JSON.stringify(gate)).not.toContain("Ramesh");
     expect(
@@ -177,6 +178,24 @@ describe("the code on the patient link (S4)", () => {
     );
     expect((await post(`s/${desk.token}/otp`, { code: otp })).status).toBe(204);
     expect(types(desk.id)).toContain("otp.reset");
+  });
+
+  it("tells a device without the code that the conversation is closed, also when locked", async () => {
+    const desk = await deskSession();
+    db.prepare(
+      "UPDATE sessions SET closed_at = ?, closed_by = 2 WHERE id = ?",
+    ).run(new Date().toISOString(), desk.id);
+    const needed = await request(`s/${desk.token}`);
+    expect(needed.status).toBe(401);
+    expect(await needed.json()).toMatchObject({ otp: "needed", closed: true });
+
+    const wrong = wrongCode(desk.otp);
+    for (let i = 0; i < MAX_CODE_TRIES; i++)
+      await post(`s/${desk.token}/otp`, { code: wrong });
+    const locked = await request(`s/${desk.token}`);
+    expect(locked.status).toBe(401);
+    expect(await locked.json()).toMatchObject({ otp: "locked", closed: true });
+    expect(types(desk.id)).not.toContain("otp.locked");
   });
 
   it("turns off a device that entered the old code when a new code is made", async () => {

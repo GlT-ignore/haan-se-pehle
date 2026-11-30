@@ -357,8 +357,10 @@ export function apiRoutes(
   const gate = createMiddleware(async (c, next) => {
     const session = findPatientLink(db, c.req.param("token") ?? "");
     const pass = session && gateOf(c, session);
-    if (pass === "needed") return c.json(CODE_NEEDED, 401);
-    if (pass === "locked") return c.json(CODE_LOCKED, 401);
+    // A closed session gets no new code, so the patient page shows that the talk is done instead of a dead end.
+    const closed = session?.closed_at !== undefined;
+    if (pass === "needed") return c.json({ ...CODE_NEEDED, closed }, 401);
+    if (pass === "locked") return c.json({ ...CODE_LOCKED, closed }, 401);
     await next();
   });
   api.use("/s/:token", gate);

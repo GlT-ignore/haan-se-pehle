@@ -122,8 +122,10 @@ export async function getPatientView(
 ): Promise<PatientView> {
   try {
     const res = await fetch(`/api/s/${token}`, { signal });
-    if (res.status === 401)
-      throw new CodeNeededError(OtpGateSchema.parse(await res.json()).otp);
+    if (res.status === 401) {
+      const gate = OtpGateSchema.parse(await res.json());
+      throw new CodeNeededError(gate.otp, gate.closed === true);
+    }
     if (res.status === 404) {
       const body = ErrorBody.safeParse(await res.json());
       if (body.success) throw new RefusedError(body.data.error);
@@ -486,9 +488,11 @@ export async function undoTamper(token: string): Promise<void> {
 export class CodeNeededError extends Error {
   name = "CodeNeededError";
   readonly locked: boolean;
-  constructor(otp: "needed" | "locked") {
+  readonly closed: boolean;
+  constructor(otp: "needed" | "locked", closed: boolean) {
     super(`The patient link needs its code (${otp})`);
     this.locked = otp === "locked";
+    this.closed = closed;
   }
 }
 

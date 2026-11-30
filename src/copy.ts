@@ -370,6 +370,12 @@ export const copy = {
       te: "ఈ లింక్ లాక్ అయింది. మీ కౌన్సెలర్‌ని కొత్త కోడ్ అడగండి.",
       en: "This link is locked. Ask your counselor for a new code.",
     },
+    thanks: { hi: "धन्यवाद।", te: "ధన్యవాదాలు.", en: "Thank you." },
+    closedHaveCode: {
+      hi: "कोड से आप देख सकते हैं कि आपने किन बातों पर बात की।",
+      te: "కోడ్‌తో మీరు ఏ విషయాలు మాట్లాడారో చూడవచ్చు.",
+      en: "With your code, you can see what you talked about.",
+    },
     codeError: {
       hi: "कोड नहीं देख पाए। इंटरनेट चेक करके फिर कोशिश कीजिए।",
       te: "కోడ్ చూడలేకపోయాం. ఇంటర్నెట్ చెక్ చేసి మళ్ళీ ప్రయత్నించండి.",

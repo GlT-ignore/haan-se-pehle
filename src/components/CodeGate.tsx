@@ -28,16 +28,21 @@ function AllThree({ line, className }: { line: Tri; className: string }) {
 export function CodeGate({
   token,
   locked: lockedAtStart,
+  closed,
   onOpen,
 }: {
   token: string;
   locked: boolean;
+  closed: boolean;
   onOpen: () => void;
 }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [locked, setLocked] = useState(lockedAtStart);
   const [message, setMessage] = useState<Tri | undefined>();
+  const [wantsCode, setWantsCode] = useState(false);
+  // A closed session gets no new code, so a lock there ends on the done screen, never on "ask for a new code".
+  const done = closed && (locked || !wantsCode);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -50,8 +55,11 @@ export function CodeGate({
         return;
       }
       setCode("");
-      if (result.kind === "locked") setLocked(true);
-      else setMessage(text.codeWrong(result.triesLeft));
+      if (result.kind === "locked") {
+        setLocked(true);
+        // The surgeon may have closed the session after this screen opened; reloading the gate learns that.
+        onOpen();
+      } else setMessage(text.codeWrong(result.triesLeft));
     } catch (error) {
       console.error("Could not check the code", error);
       setMessage(text.codeError);
@@ -65,10 +73,28 @@ export function CodeGate({
       <TopBar language="en" context={text.context.en} />
       <main className="mx-auto flex max-w-xl flex-col gap-5 px-4 pt-6 pb-8 lg:pt-12">
         <AllThree
-          line={text.codeTitle}
+          line={done ? text.completeTitle : text.codeTitle}
           className="text-title-sm font-semibold lg:text-title"
         />
-        {locked ? (
+        {done ? (
+          <section className={`${card} gap-4 p-5 lg:p-8`}>
+            <AllThree line={text.thanks} className="text-lg font-semibold" />
+            <AllThree line={text.formSigned} className="text-lg" />
+            {!locked && (
+              <>
+                <AllThree line={text.closedHaveCode} className="text-lg" />
+                <button
+                  type="button"
+                  onClick={() => setWantsCode(true)}
+                  className={`${pill.secondary} w-full font-semibold`}
+                >
+                  {text.codeTitle.hi} · {text.codeTitle.te} ·{" "}
+                  {text.codeTitle.en}
+                </button>
+              </>
+            )}
+          </section>
+        ) : locked ? (
           <section role="alert" className={`${card} gap-2 p-5 lg:p-8`}>
             <AllThree
               line={text.codeLocked}

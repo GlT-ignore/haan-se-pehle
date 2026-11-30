@@ -412,6 +412,7 @@ export const OtpGateSchema = z.object({
   error: z.string().min(1),
   otp: z.enum(["needed", "locked"]),
   triesLeft: z.number().int().optional(),
+  closed: z.boolean().optional(),
 });
 
 export const IdentityHeardSchema = z.discriminatedUnion("heard", [
