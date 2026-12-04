@@ -37,6 +37,50 @@ function writeVersionOneDb(path: string) {
   db.close();
 }
 
+describe("openDb migration for who sent a line to the doctor", () => {
+  it("keeps every script line and its hold, with no sender yet", () => {
+    dir = mkdtempSync(join(tmpdir(), "hsp-migrate-"));
+    openDb(dir).close();
+    const old = new Database(join(dir, "hsp.db"));
+    // Back to the procedure_lines of user_version 15, with one line already held.
+    old.exec(`
+      UPDATE procedure_lines SET with_doctor = 1 WHERE id = (SELECT min(id) FROM procedure_lines);
+      ALTER TABLE procedure_lines DROP COLUMN doctor_sent_by;
+      ALTER TABLE procedure_lines DROP COLUMN doctor_sent_at;
+      PRAGMA user_version = 15;`);
+    const lines = old
+      .prepare("SELECT * FROM procedure_lines ORDER BY id")
+      .all();
+    old.close();
+    const db = openDb(dir);
+    try {
+      expect(db.pragma("user_version", { simple: true })).toBe(16);
+      expect(
+        db
+          .prepare(
+            "SELECT * FROM procedure_lines WHERE doctor_sent_by IS NULL AND doctor_sent_at IS NULL ORDER BY id",
+          )
+          .all(),
+      ).toEqual(
+        lines.map((line) => ({
+          ...(line as object),
+          doctor_sent_by: null,
+          doctor_sent_at: null,
+        })),
+      );
+      expect(
+        db
+          .prepare(
+            "SELECT count(*) AS n FROM procedure_lines WHERE with_doctor = 1",
+          )
+          .get(),
+      ).toEqual({ n: 1 });
+    } finally {
+      db.close();
+    }
+  });
+});
+
 describe("openDb migrations to Telugu and the voice choice", () => {
   it("keeps old sessions and their answers, accepts te, and gives old sessions Ishita", () => {
     dir = mkdtempSync(join(tmpdir(), "hsp-migrate-"));

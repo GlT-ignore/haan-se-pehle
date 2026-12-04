@@ -1,9 +1,11 @@
 import { z } from "zod";
 import {
+  HeldLineSchema,
   OperationSchema,
   ReviewSchema,
   RunSchema,
   SheetInfoSchema,
+  type HeldLine,
   type Language,
   type Operation,
   type Review,
@@ -29,6 +31,11 @@ class ProceduresError extends Error {
   name = "ProceduresError";
 }
 
+// The line or version changed under the screen (sent, taken back, kept, made live), so the screen reloads it.
+export class ConflictError extends RefusedError {
+  name = "ConflictError";
+}
+
 // Every refusal from these routes carries words for the counselor, so they are shown as they are.
 async function call<T>(
   method: "GET" | "POST",
@@ -52,7 +59,10 @@ async function call<T>(
     });
     if (!res.ok) {
       const refused = await errorOf(res);
-      if (refused) throw new RefusedError(refused);
+      if (refused)
+        throw res.status === 409
+          ? new ConflictError(refused)
+          : new RefusedError(refused);
       throw new Error(
         `${method} /api/procedures${path} returned ${res.status}`,
       );
@@ -87,6 +97,9 @@ export const getProceduresSetup = (signal: AbortSignal) =>
 
 export const getOperations = (signal?: AbortSignal): Promise<Operation[]> =>
   required(call("GET", "", { signal, schema: z.array(OperationSchema) }));
+
+export const getHeldLines = (signal: AbortSignal): Promise<HeldLine[]> =>
+  required(call("GET", "/held", { signal, schema: z.array(HeldLineSchema) }));
 
 export const uploadSheet = (file: File): Promise<SheetInfo> =>
   required(
@@ -128,13 +141,15 @@ export const getRun = (runId: number): Promise<Run> =>
 export const getReview = (
   procedureId: string,
   language: Language,
+  version: string | undefined,
   signal?: AbortSignal,
 ): Promise<Review> =>
   required(
-    call("GET", ["", procedureId, language].join("/"), {
-      signal,
-      schema: ReviewSchema,
-    }),
+    call(
+      "GET",
+      `${["", procedureId, language].join("/")}${version ? `?${new URLSearchParams({ version })}` : ""}`,
+      { signal, schema: ReviewSchema },
+    ),
   );
 
 export const editLine = async (lineId: number, text: string) => {
@@ -146,6 +161,10 @@ export const editLine = async (lineId: number, text: string) => {
 
 export const sendToDoctor = async (lineId: number) => {
   await call("POST", `/lines/${lineId}/doctor`, json({}));
+};
+
+export const recallLine = async (lineId: number) => {
+  await call("POST", `/lines/${lineId}/recall`, json({}));
 };
 
 export const keepWords = async (lineId: number) => {

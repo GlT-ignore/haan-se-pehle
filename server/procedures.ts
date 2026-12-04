@@ -298,6 +298,12 @@ export function lineById(
   return row && toLine(row);
 }
 
+export function clearHold(db: Database.Database, lineId: number): void {
+  db.prepare(
+    "UPDATE procedure_lines SET with_doctor = 0, doctor_sent_by = NULL, doctor_sent_at = NULL WHERE id = ?",
+  ).run(lineId);
+}
+
 export function procedureByName(
   db: Database.Database,
   name: string,

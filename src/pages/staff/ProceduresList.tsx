@@ -1,13 +1,15 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link } from "react-router";
 import type { Operation, StaffMe } from "../../../shared/schema.ts";
 import { Icon } from "../../components/Icon.tsx";
 import { card, focus, pill } from "../../components/styles.ts";
 import { copy } from "../../copy.ts";
 import { getOperations } from "../../procedures-api.ts";
+import { useAutoRefresh } from "../../useAutoRefresh.ts";
 import {
   Chip,
   Heading,
+  LANGUAGE_NAMES,
   ProceduresShell,
   SideCard,
   StatusChip,
@@ -72,12 +74,21 @@ function OperationRow({ operation }: { operation: Operation }) {
         )}
         <div className="flex flex-wrap gap-2">
           {operation.languages.map((l) => (
-            <StatusChip
-              key={l.language}
-              language={l.language}
-              status={l.status}
-              version={l.version}
-            />
+            <Fragment key={l.language}>
+              <StatusChip
+                language={l.language}
+                status={l.status}
+                version={l.version}
+              />
+              {l.withDoctor > 0 && (
+                <Chip tone="review">
+                  {text.withDoctorCount(
+                    LANGUAGE_NAMES[l.language].native,
+                    l.withDoctor,
+                  )}
+                </Chip>
+              )}
+            </Fragment>
           ))}
           {run?.status === "running" && (
             <Chip tone="busy">{run.step ?? text.generatingNow}</Chip>
@@ -146,6 +157,16 @@ export function ProceduresList({
     };
   }, [running, given]);
 
+  // While a script is being made the faster check above already runs.
+  const refresh = useAutoRefresh(
+    given ? undefined : getOperations,
+    (fresh) => {
+      setOperations(fresh);
+      setFailed(false);
+    },
+    () => running === true,
+  );
+
   return (
     <ProceduresShell me={me} side={<HowItGoesLive />}>
       <Link
@@ -163,6 +184,9 @@ export function ProceduresList({
         {text.add}
       </Link>
       {failed && <p role="alert">{text.loadError}</p>}
+      {refresh.failed && !failed && (
+        <p className="text-ink-3">{copy.staff.refreshError}</p>
+      )}
       {!failed && !operations && <p role="status">{text.loading}</p>}
       {operations && operations.length > 0 && (
         <ul className={`${card} divide-y divide-hairline p-5 lg:p-8`}>

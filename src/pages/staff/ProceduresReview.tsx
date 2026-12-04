@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import type {
   Language,
   Review,
@@ -12,12 +12,15 @@ import { card, chip, focus, pill } from "../../components/styles.ts";
 import { copy } from "../../copy.ts";
 import { InTour } from "../../tour/context.ts";
 import {
+  ConflictError,
   editLine,
   getReview,
   keepWords,
   makeLive,
+  recallLine,
   sendToDoctor,
 } from "../../procedures-api.ts";
+import { useAutoRefresh } from "../../useAutoRefresh.ts";
 import {
   Chip,
   Heading,
@@ -29,6 +32,7 @@ import {
 } from "./ProceduresParts.tsx";
 
 const text = copy.procedures;
+const DONE_MS = 6000;
 const LANGUAGES: Language[] = ["hi", "te", "en"];
 
 const isLanguage = (value: string | undefined): value is Language =>
@@ -74,6 +78,7 @@ function Column({
 
 type LineActions = {
   role: StaffMe["role"];
+  surgeons: string[];
   open: boolean;
   playing: boolean;
   busy: boolean;
@@ -85,6 +90,7 @@ type LineActions = {
   onSave: () => void;
   onCancel: () => void;
   onDoctor: () => void;
+  onTakeBack: () => void;
   onKeep: () => void;
 };
 
@@ -92,21 +98,25 @@ function LineCard({
   line,
   language,
   scriptColumn,
+  target,
   actions,
 }: {
   line: ReviewLine;
   language: Language;
   scriptColumn: string;
+  target: boolean;
   actions: LineActions;
 }) {
   const blocked = line.check === "changed" || line.withDoctor;
   const flagged = blocked || line.check === "to_check";
   const names = LANGUAGE_NAMES[language];
   const editing = actions.editing !== undefined;
+  const waitingOnDoctor = line.withDoctor && actions.role === "counselor";
   return (
     <article
       data-line-key={line.key}
-      className={`flex flex-col gap-4 rounded-2xl p-4 lg:p-5 ${blocked ? "border-[1.5px] border-ramesh bg-ramesh-pale" : "bg-canvas"}`}
+      tabIndex={target ? -1 : undefined}
+      className={`flex flex-col gap-4 rounded-2xl p-4 lg:p-5 ${blocked ? "border-[1.5px] border-ramesh bg-ramesh-pale" : "bg-canvas"} ${target ? "ring-3 ring-saathi ring-offset-4 ring-offset-surface" : ""}`}
     >
       <header className="flex flex-wrap items-center gap-3">
         <h3 className="mr-auto font-semibold">{line.label}</h3>
@@ -164,19 +174,21 @@ function LineCard({
           {line.backText ?? text.noBack}
         </Column>
       </div>
-      {actions.open && (flagged || editing) && (
+      {actions.open && (flagged || editing || actions.error) && (
         <div className="flex flex-col gap-3 rounded-2xl bg-surface p-4 lg:flex-row lg:items-center">
-          <p
-            className={`flex-1 ${blocked ? "text-ramesh" : "text-ink-2"}`}
-            role={actions.error ? "alert" : undefined}
-          >
-            {actions.busy
-              ? text.checking
-              : (actions.error ??
-                (line.withDoctor && actions.role === "counselor"
-                  ? [line.note, text.doctorWaiting].filter(Boolean).join(" ")
-                  : line.note))}
-          </p>
+          {waitingOnDoctor && !actions.busy && !actions.error ? (
+            <div className="flex flex-1 flex-col gap-2 text-ramesh">
+              {line.note && <p>{line.note}</p>}
+              <p>{text.doctorWaiting(actions.surgeons)}</p>
+            </div>
+          ) : (
+            <p
+              className={`flex-1 ${blocked ? "text-ramesh" : "text-ink-2"}`}
+              role={actions.error ? "alert" : undefined}
+            >
+              {actions.busy ? text.checking : (actions.error ?? line.note)}
+            </p>
+          )}
           <div className="flex flex-col gap-3 sm:flex-row">
             {editing ? (
               <>
@@ -200,15 +212,27 @@ function LineCard({
               </>
             ) : (
               <>
-                <button
-                  type="button"
-                  disabled={actions.busy}
-                  onClick={actions.onEdit}
-                  className={`${pill.secondary} font-semibold`}
-                >
-                  <Icon name="arrow" />
-                  {text.editLine}
-                </button>
+                {waitingOnDoctor ? (
+                  <button
+                    type="button"
+                    disabled={actions.busy}
+                    onClick={actions.onTakeBack}
+                    className={`${pill.secondary} font-semibold`}
+                  >
+                    <Icon name="repeat" />
+                    {text.takeBack}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={actions.busy}
+                    onClick={actions.onEdit}
+                    className={`${pill.secondary} font-semibold`}
+                  >
+                    <Icon name="arrow" />
+                    {text.editLine}
+                  </button>
+                )}
                 {actions.role === "counselor" && !line.withDoctor && (
                   <button
                     type="button"
@@ -236,9 +260,10 @@ function LineCard({
           </div>
         </div>
       )}
-      {(!actions.open || !flagged) && line.note && !editing && (
-        <p className="text-ink-3">{line.note}</p>
-      )}
+      {(!actions.open || !flagged) &&
+        line.note &&
+        !editing &&
+        !actions.error && <p className="text-ink-3">{line.note}</p>}
     </article>
   );
 }
@@ -317,14 +342,25 @@ export function ProceduresReview({
   const [busy, setBusy] = useState<number | "live" | undefined>();
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [playing, setPlaying] = useState<number | undefined>();
+  const [done, setDone] = useState<string | undefined>();
   const audio = useRef<HTMLAudioElement>(null);
+  const loading = useRef(false);
+  // The surgeon's home links to one line of the version it was sent on, as ?version=<n>#<line key>.
+  const target = useLocation().hash.slice(1);
+  const versionParam = useSearchParams()[0].get("version");
+  // Matched against the version number the server sends back, so "01" and "1.0" read as 1.
+  const asked = versionParam ? String(Number(versionParam)) : undefined;
+  const scrolledTo = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     if (!language || given) return;
     const controller = new AbortController();
     const load = async () => {
+      loading.current = true;
       try {
-        setReview(await getReview(procedureId, language, controller.signal));
+        setReview(
+          await getReview(procedureId, language, asked, controller.signal),
+        );
         setFailed(undefined);
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -333,18 +369,70 @@ export function ProceduresReview({
           console.error(error);
           setFailed(text.loadError);
         }
+      } finally {
+        if (!controller.signal.aborted) loading.current = false;
       }
     };
     void load();
     return () => controller.abort();
-  }, [procedureId, language, reload, given]);
+  }, [procedureId, language, asked, reload, given]);
 
-  const act = async (key: number | "live", work: () => Promise<void>) => {
+  // Never while a line is open for editing or an action runs: a refresh would change the line under the person.
+  const refresh = useAutoRefresh(
+    language && !given
+      ? (signal) => getReview(procedureId, language, asked, signal)
+      : undefined,
+    (fresh) => {
+      const same =
+        String(fresh.procedure.id) === procedureId &&
+        fresh.version.language === language &&
+        (asked === undefined || String(fresh.version.version) === asked);
+      if (same) setReview(fresh);
+    },
+    () =>
+      !loaded || loading.current || editing !== undefined || busy !== undefined,
+  );
+
+  // The lines load after the first paint, so the browser's own jump to the hash finds nothing; this runs once they are in.
+  useEffect(() => {
+    const at = target && [procedureId, language, asked, target].join("/");
+    if (!at) {
+      scrolledTo.current = undefined;
+      return;
+    }
+    const shown =
+      review !== undefined &&
+      review.version.language === language &&
+      (asked === undefined || String(review.version.version) === asked);
+    if (!shown || scrolledTo.current === at) return;
+    const line = document.querySelector<HTMLElement>(
+      `[data-line-key="${CSS.escape(target)}"]`,
+    );
+    if (!line) return;
+    scrolledTo.current = at;
+    line.scrollIntoView({ block: "center" });
+    line.focus({ preventScroll: true });
+  }, [review, target, procedureId, language, asked]);
+
+  useEffect(() => {
+    if (!done) return;
+    const timer = setTimeout(() => setDone(undefined), DONE_MS);
+    return () => clearTimeout(timer);
+  }, [done]);
+
+  const act = async (
+    key: number | "live",
+    work: () => Promise<void>,
+    said?: string,
+  ) => {
+    refresh.cancel();
     setBusy(key);
+    setDone(undefined);
     setErrors((current) => ({ ...current, [key]: undefined }));
     try {
       await work();
       if (key === editing?.id) setEditing(undefined);
+      setDone(said);
       setReload((n) => n + 1);
     } catch (error) {
       if (!(error instanceof RefusedError)) console.error(error);
@@ -352,6 +440,11 @@ export function ProceduresReview({
         ...current,
         [key]: error instanceof RefusedError ? error.message : text.saveError,
       }));
+      // Someone else changed the line or version first, so the page shows what is true now.
+      if (error instanceof ConflictError) {
+        if (key === editing?.id) setEditing(undefined);
+        setReload((n) => n + 1);
+      }
     } finally {
       setBusy(undefined);
     }
@@ -396,6 +489,8 @@ export function ProceduresReview({
   const { version } = review;
   const names = LANGUAGE_NAMES[language];
   const open = version.status === "review";
+  // A version that went live while an action ran hides the line actions, so its refusal shows here instead.
+  const refused = Object.values(errors).find(Boolean);
   const count = (test: (line: ReviewLine) => boolean) =>
     review.lines.filter(test).length;
   const counts = {
@@ -423,6 +518,16 @@ export function ProceduresReview({
   return (
     <ProceduresShell me={me} side={<Side review={review} />}>
       <audio ref={audio} onEnded={() => setPlaying(undefined)} />
+      <div
+        role="status"
+        className="pointer-events-none fixed inset-x-4 bottom-4 z-10 flex justify-center"
+      >
+        {done && (
+          <p className="rounded-2xl bg-ink px-5 py-3 text-lg text-surface shadow-lg">
+            {done}
+          </p>
+        )}
+      </div>
       <Heading
         en={
           open
@@ -435,6 +540,14 @@ export function ProceduresReview({
       <p className="text-ink-3">
         {[review.procedure.nameEn, from, made].join(" · ")}
       </p>
+      {refresh.failed && (
+        <p className="text-ink-3">{copy.staff.refreshError}</p>
+      )}
+      {!open && refused && (
+        <p role="alert" className="text-ramesh">
+          {refused}
+        </p>
+      )}
       <nav aria-label={text.languagesNav} className="flex flex-wrap gap-2">
         {LANGUAGES.map((l) => (
           <Link
@@ -463,8 +576,10 @@ export function ProceduresReview({
             line={line}
             language={language}
             scriptColumn={scriptColumn}
+            target={line.key === target}
             actions={{
               role: me.role,
+              surgeons: review.surgeons,
               open,
               playing: playing === line.id,
               busy: busy === line.id,
@@ -478,8 +593,24 @@ export function ProceduresReview({
                 void act(line.id, () =>
                   editLine(line.id, editing?.draft.trim() ?? ""),
                 ),
-              onDoctor: () => void act(line.id, () => sendToDoctor(line.id)),
-              onKeep: () => void act(line.id, () => keepWords(line.id)),
+              onDoctor: () =>
+                void act(
+                  line.id,
+                  () => sendToDoctor(line.id),
+                  text.sentDone(line.label),
+                ),
+              onTakeBack: () =>
+                void act(
+                  line.id,
+                  () => recallLine(line.id),
+                  text.takenBackDone(line.label),
+                ),
+              onKeep: () =>
+                void act(
+                  line.id,
+                  () => keepWords(line.id),
+                  text.keptDone(line.label),
+                ),
             }}
           />
         ))}

@@ -661,6 +661,7 @@ export const OperationSchema = z.object({
       version: z.number().int(),
       status: VersionStatusSchema,
       liveVersion: z.number().int().optional(),
+      withDoctor: z.number().int(),
     }),
   ),
   run: z
@@ -752,7 +753,21 @@ export const ReviewSchema = z.object({
     approvedAt: z.string().optional(),
   }),
   liveVersion: z.number().int().optional(),
+  surgeons: z.array(z.string()),
   lines: z.array(ReviewLineSchema),
+});
+
+// A line sent to the doctor, as the surgeon's home lists it. Lines held before the sender was kept have none.
+export const HeldLineSchema = z.object({
+  lineId: z.number().int(),
+  key: z.string().min(1),
+  label: z.string().min(1),
+  procedureId: z.number().int(),
+  nameEn: z.string().min(1),
+  language: LanguageSchema,
+  version: z.number().int(),
+  sentBy: z.string().optional(),
+  sentAt: z.string().optional(),
 });
 
 export const EditLineBody = z.object({
@@ -816,6 +831,7 @@ export type SheetInfo = z.infer<typeof SheetInfoSchema>;
 export type Run = z.infer<typeof RunSchema>;
 export type Review = z.infer<typeof ReviewSchema>;
 export type ReviewLine = z.infer<typeof ReviewLineSchema>;
+export type HeldLine = z.infer<typeof HeldLineSchema>;
 export type TourHospital = z.infer<typeof TourHospitalSchema>;
 
 export function forVoice<T extends { hi: string; hiMale?: string }>(

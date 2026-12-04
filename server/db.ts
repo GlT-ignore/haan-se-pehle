@@ -270,6 +270,9 @@ const MIGRATIONS = [
   // The paid calls of the demo limits: per demo session in all, and for every demo together per day.
   `ALTER TABLE sessions ADD COLUMN real_check_calls INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE usage ADD COLUMN demo_calls INTEGER NOT NULL DEFAULT 0;`,
+  // Who sent a line to the doctor and when, for the surgeon's home. A line held before this has neither.
+  `ALTER TABLE procedure_lines ADD COLUMN doctor_sent_by INTEGER REFERENCES staff(id);
+  ALTER TABLE procedure_lines ADD COLUMN doctor_sent_at TEXT;`,
 ];
 
 const ID_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";

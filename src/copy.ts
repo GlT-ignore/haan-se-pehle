@@ -760,6 +760,16 @@ export const copy = {
       closed: "Closed",
     },
     open: "Open",
+    heldTitle: "Lines waiting for you",
+    heldLead:
+      "A counselor sent you these script lines. Keep the words or edit the line to send it back. The counselor makes the version live once no line is blocked.",
+    heldSent: (name: string, at: string) => `Sent by ${name}, ${at}`,
+    heldOpen: (operation: string, language: string, line: string) =>
+      `${operation}, ${language}, ${line}`,
+    heldShowAll: (count: number) => `Show all ${count}`,
+    heldShowFewer: "Show fewer",
+    heldLoadError:
+      "Could not load the lines waiting for you. Reload to try again.",
     tappedEarlier: "Tapped on the screen earlier, not said.",
     tappedLine: (count: number) =>
       count === 0
@@ -780,6 +790,7 @@ export const copy = {
       "Open a conversation that is ready. Go over each To discuss point with the patient in person.",
       "Only the patient's own words make a point Covered: their answers to Saathi, or what they say back to you after your talk.",
       "When everything is gone over, the patient signs, then you sign and close. A closed record cannot change.",
+      "Lines waiting for you are script lines a counselor sent you. Open one, then keep the words or edit the line.",
       "Use demo data only. Saathi gets the patient ready for the consent talk. The surgeon takes consent in person.",
     ],
   },
@@ -959,6 +970,7 @@ export const copy = {
     otherRole: (role: string, chip: string) =>
       `This screen is for the ${role}. You are signed in as ${chip}.`,
     notBuilt: "This screen is not built yet.",
+    refreshError: "Could not check for changes. This shows what loaded last.",
     home: "Staff home",
     help: [
       "Sign out when you leave this device.",
@@ -1127,13 +1139,21 @@ export const copy = {
     changed: "Blocked: meaning changed",
     toCheck: "To check",
     withDoctor: "With the doctor",
+    withDoctorCount: (language: string, lines: number) =>
+      `${language} · ${lines} with the doctor`,
     editLine: "Edit line",
     editLabel: (language: string) => `New ${language} words`,
     saveCheck: "Save and check",
     checking: "Checking the meaning...",
     cancel: "Cancel",
     sendDoctor: "Send to doctor",
-    doctorWaiting: "Waiting for the surgeon to read it.",
+    doctorWaiting: (surgeons: string[]) =>
+      `Sent to ${surgeons.length === 1 ? surgeons[0] : "the surgeon"}. It shows on their home page. This version can go live after they keep the words or edit the line.`,
+    takeBack: "Take back",
+    sentDone: (line: string) => `${line} is with the doctor now.`,
+    takenBackDone: (line: string) =>
+      `${line} is back with you. You can edit it now.`,
+    keptDone: (line: string) => `You kept the words of ${line}.`,
     keepWords: "Keep these words",
     approve: (language: string, version: number) =>
       `Approve ${language} version ${version}`,
@@ -1195,6 +1215,7 @@ export const copy = {
     help: [
       "Upload the hospital's English consent sheet. The cost shows before anything is spent.",
       "Read every line against the master. A line marked changed stays blocked until it is edited or a doctor keeps it.",
+      "A line sent to the doctor shows on the surgeon's home page. Take back brings it back to you to edit.",
       "A version goes live for new conversations only. Conversations that started keep the version they heard.",
       "Use demo data only. Saathi gets the patient ready for the consent talk. The surgeon takes consent in person.",
     ],

@@ -27,9 +27,11 @@ import {
   type Voice,
 } from "../shared/schema.ts";
 import {
+  clearHold,
   finishVersion,
   insertLines,
   insertVersion,
+  lineById,
   nextMasterVersion,
   saveContent,
   textSlots,
@@ -942,9 +944,11 @@ export async function editLine(
     text: string;
     staffId: number;
     capPaise: number;
+    // The surgeon's name when a surgeon edits: saving a line sent to them answers the hold.
+    surgeon?: string;
   },
 ): Promise<{ spentPaise: number }> {
-  const { line, version, text } = input;
+  const { line, version, text, surgeon } = input;
   const language = version.language;
   const content = structuredClone(version.content);
   const slot = textSlots(content).find((s) => s.key === line.key);
@@ -988,6 +992,10 @@ export async function editLine(
       .prepare("SELECT status FROM procedure_versions WHERE id = ?")
       .get(version.id) as { status: string } | undefined;
     if (still?.status !== "review") throw new LockedError();
+    // Read again: the line may have been sent to the doctor while its words were being checked.
+    const held = lineById(db, line.id)?.withDoctor;
+    if (held && !surgeon) throw new HeldError();
+    const answering = held ? surgeon : undefined;
     saveContent(db, version.id, content);
     db.prepare(
       `UPDATE procedure_lines SET text = ?, back_text = ?, meaning_check = ?, note = ?, edited_by = ?, edited_at = ?
@@ -995,12 +1003,16 @@ export async function editLine(
     ).run(
       text,
       backText ?? null,
-      verdict.check,
-      verdict.note ?? null,
+      // The surgeon is the one the line was sent to, so their words stand like a keep: read by hand, not blocked.
+      answering && verdict.check === "changed" ? "to_check" : verdict.check,
+      [verdict.note, answering && `${answering} changed this line.`]
+        .filter(Boolean)
+        .join(" ") || null,
       input.staffId,
       new Date().toISOString(),
       line.id,
     );
+    if (answering) clearHold(db, line.id);
   })();
   // Only after the words are saved: a clip with no new recording is removed, so the player shows the caption.
   for (const { file } of clipFiles) rmSync(file, { force: true });
@@ -1010,4 +1022,8 @@ export async function editLine(
 
 export class LockedError extends Error {
   name = "LockedError";
+}
+
+export class HeldError extends Error {
+  name = "HeldError";
 }

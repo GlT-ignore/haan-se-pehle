@@ -5,6 +5,7 @@ import { estimateRun } from "../shared/costs.ts";
 import {
   EditLineBody,
   GenerateBody,
+  type HeldLine,
   type Language,
   type LiveProcedure,
   type Operation,
@@ -16,6 +17,7 @@ import {
   CapReached,
   clipFile,
   editLine,
+  HeldError,
   LockedError,
   recoverRuns,
   runInProgress,
@@ -24,6 +26,7 @@ import {
 } from "./generate.ts";
 import { jsonLimit, limitBody, readBody, requireJson } from "./http.ts";
 import {
+  clearHold,
   createProcedure,
   EXAMPLE_SOURCE,
   insertLines,
@@ -45,7 +48,7 @@ import {
   readSheet,
   SheetError,
 } from "./sheet.ts";
-import { requireStaff, type StaffEnv } from "./staff.ts";
+import { requireStaff, staffList, type StaffEnv } from "./staff.ts";
 
 const DEFAULT_CAP_RUPEES = 150;
 const LANGUAGES: Language[] = ["hi", "te", "en"];
@@ -62,6 +65,9 @@ const KEY_NOT_SET = {
 const LOCKED = {
   error:
     "This version is live and locked. Upload the sheet again to make a new version.",
+};
+const WITH_DOCTOR = {
+  error: "This line is with the doctor. Take it back to edit it.",
 };
 
 type VersionRow = {
@@ -89,6 +95,11 @@ export function operations(db: Database.Database): Operation[] {
   const lastRun = db.prepare(
     "SELECT id, status, error FROM generation_runs WHERE procedure_id = ? ORDER BY id DESC LIMIT 1",
   );
+  // The same lines the surgeon's home lists: held on a version in review, never one still being made.
+  const heldOn = db.prepare(
+    `SELECT COUNT(*) AS n FROM procedure_lines l JOIN procedure_versions v ON v.id = l.version_id
+     WHERE v.procedure_id = ? AND v.language = ? AND v.status = 'review' AND l.with_doctor = 1`,
+  );
   return procedures.flatMap((procedure) => {
     const versions = versionsOf.all(procedure.id) as VersionRow[];
     const run = lastRun.get(procedure.id) as
@@ -110,6 +121,7 @@ export function operations(db: Database.Database): Operation[] {
           version: latest.version,
           status: latest.status,
           liveVersion: live && live.id !== latest.id ? live.version : undefined,
+          withDoctor: (heldOn.get(procedure.id, language) as { n: number }).n,
         },
       ];
     });
@@ -202,6 +214,9 @@ export function review(
       approvedAt: loaded.approvedAt,
     },
     liveVersion: rows.find((r) => r.status === "live")?.version,
+    surgeons: staffList(db)
+      .filter((s) => s.role === "surgeon")
+      .map((s) => s.name),
     lines: versionLines(db, row.id).map((line) => {
       const slot = slots.get(line.key);
       return {
@@ -223,6 +238,48 @@ export function review(
       };
     }),
   };
+}
+
+// Lines sent to the doctor on versions still in review, oldest first, for the surgeon's home.
+function heldLines(db: Database.Database): HeldLine[] {
+  const rows = db
+    .prepare(
+      `SELECT l.id, l.line_key, l.version_id, v.procedure_id, p.name_en, v.language, v.version,
+         s.name AS sent_by, l.doctor_sent_at
+       FROM procedure_lines l
+       JOIN procedure_versions v ON v.id = l.version_id
+       JOIN procedures p ON p.id = v.procedure_id
+       LEFT JOIN staff s ON s.id = l.doctor_sent_by
+       WHERE l.with_doctor = 1 AND v.status = 'review'
+       ORDER BY l.doctor_sent_at, l.id`,
+    )
+    .all() as {
+    id: number;
+    line_key: string;
+    version_id: number;
+    procedure_id: number;
+    name_en: string;
+    language: Language;
+    version: number;
+    sent_by: string | null;
+    doctor_sent_at: string | null;
+  }[];
+  return rows.map((row) => {
+    const content = loadVersion(db, row.version_id)?.content;
+    const slot =
+      content && textSlots(content).find((s) => s.key === row.line_key);
+    return {
+      lineId: row.id,
+      key: row.line_key,
+      label: slot?.label ?? row.line_key,
+      procedureId: row.procedure_id,
+      nameEn: row.name_en,
+      language: row.language,
+      version: row.version,
+      sentBy: row.sent_by ?? undefined,
+      sentAt: row.doctor_sent_at ?? undefined,
+    };
+  });
 }
 
 function goLive(
@@ -367,6 +424,8 @@ export function procedureRoutes(
   );
 
   api.get("/", (c) => c.json(operations(db)));
+
+  api.get("/held", requireStaff(db, "surgeon"), (c) => c.json(heldLines(db)));
 
   // The file comes as the raw body with its name in a header: no form parsing, and the size cap applies as it streams.
   api.post(
@@ -525,17 +584,23 @@ export function procedureRoutes(
     const version = line && loadVersion(db, line.versionId);
     if (!line || !version?.content) return c.json(NOT_FOUND, 404);
     if (version.status !== "review") return c.json(LOCKED, 409);
+    const { staff } = c.var;
+    // Refused before the paid check: the surgeon has this line until it is taken back.
+    if (line.withDoctor && staff.role !== "surgeon")
+      return c.json(WITH_DOCTOR, 409);
     try {
       const { spentPaise } = await editLine(db, {
         line,
         version: { ...version, content: version.content },
         text: parsed.data.text,
-        staffId: c.var.staff.id,
+        staffId: staff.id,
         capPaise,
+        surgeon: staff.role === "surgeon" ? staff.name : undefined,
       });
       return c.json({ spentPaise });
     } catch (error) {
       if (error instanceof LockedError) return c.json(LOCKED, 409);
+      if (error instanceof HeldError) return c.json(WITH_DOCTOR, 409);
       if (error instanceof CapReached)
         return c.json(
           { error: "This check would go over the cap for one run." },
@@ -555,28 +620,53 @@ export function procedureRoutes(
     }
   });
 
-  function holdLine(c: Context<StaffEnv>, change: (line: LineRow) => void) {
+  function holdLine(
+    c: Context<StaffEnv>,
+    change: (line: LineRow) => Response | undefined,
+  ) {
     return db.transaction(() => {
       const line = lineById(db, id(c));
       const version = line && loadVersion(db, line.versionId);
       if (!line || !version) return c.json(NOT_FOUND, 404);
       if (version.status !== "review") return c.json(LOCKED, 409);
-      change(line);
-      return c.body(null, 204);
+      return change(line) ?? c.body(null, 204);
     })();
   }
 
-  // Send to doctor holds the version back; only a surgeon clears the hold.
+  // Send to doctor holds the version back until a surgeon keeps or edits the line, or the counselor takes it back.
+  // A second send keeps the first sender and time, so the surgeon's home still shows how long the line has waited.
   api.post("/lines/:id{[0-9]+}/doctor", counselor, (c) =>
     holdLine(c, (line) => {
-      db.prepare("UPDATE procedure_lines SET with_doctor = 1 WHERE id = ?").run(
-        line.id,
-      );
+      db.prepare(
+        "UPDATE procedure_lines SET with_doctor = 1, doctor_sent_by = ?, doctor_sent_at = ? WHERE id = ? AND with_doctor = 0",
+      ).run(c.var.staff.id, new Date().toISOString(), line.id);
+      return undefined;
     }),
   );
 
+  api.post("/lines/:id{[0-9]+}/recall", counselor, (c) =>
+    holdLine(c, (line) => {
+      if (!line.withDoctor)
+        return c.json(
+          { error: "The surgeon already answered this line." },
+          409,
+        );
+      clearHold(db, line.id);
+      return undefined;
+    }),
+  );
+
+  // A page loaded before a take back still shows Keep; keeping words nobody sent would write a false note.
   api.post("/lines/:id{[0-9]+}/keep", requireStaff(db, "surgeon"), (c) =>
     holdLine(c, (line) => {
+      if (!line.withDoctor)
+        return c.json(
+          {
+            error:
+              "This line is no longer with the doctor. Its latest words are shown.",
+          },
+          409,
+        );
       const note = [
         line.note,
         `${c.var.staff.name} read this line and kept the words.`,
@@ -584,10 +674,12 @@ export function procedureRoutes(
         .filter(Boolean)
         .join(" ");
       db.prepare(
-        `UPDATE procedure_lines SET with_doctor = 0, note = ?,
+        `UPDATE procedure_lines SET note = ?,
            meaning_check = CASE meaning_check WHEN 'changed' THEN 'to_check' ELSE meaning_check END
          WHERE id = ?`,
       ).run(note, line.id);
+      clearHold(db, line.id);
+      return undefined;
     }),
   );
 
