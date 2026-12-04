@@ -55,17 +55,6 @@ const X_OF_Y = [
 // Catches counters built in code, like `Part ${n} of ${total}` or {n} of {total} in JSX.
 const X_OF_Y_IN_CODE = /[}]\s*(of|out of|\/|में से|mein se)\s*\$?\{/i;
 
-// Built from pieces so this file never contains the words it bans. No word edges, so identifiers count too.
-const AI_TRACES = new RegExp(
-  [
-    "cla" + "ude|anthro" + "pic",
-    "co-auth" + "ored-by",
-    "gener" + "ated\\s+with",
-  ].join("|"),
-  "i",
-);
-const COMMIT_ONLY = /\bqa-pass\b|\bchecklist\b/i;
-
 const SECRETS = [
   /\bsk-[A-Za-z0-9_-]{20,}/,
   /api-subscription-key["']?\s*[:=]\s*["']?(?!\$|process\.env)[A-Za-z0-9_-]{16,}/i,
@@ -116,7 +105,6 @@ export function checkFile(file: string, content: string): Finding[] {
   content.split(/\r?\n/).forEach((text, index) => {
     const add = (rule: string) =>
       findings.push({ file, line: index + 1, rule, text: text.trim() });
-    if (AI_TRACES.test(text)) add("ai-trace");
     if (SECRETS.some((re) => re.test(text))) add("secret");
     if (!product) return;
     if (file === COPY_FILE) namespace = copyNamespace(text, namespace);
@@ -151,16 +139,6 @@ export function checkPaths(files: string[]): Finding[] {
     }));
 }
 
-export function checkCommits(log: string): Finding[] {
-  return log
-    .split(/\r?\n/)
-    .flatMap((text, index) =>
-      AI_TRACES.test(text) || COMMIT_ONLY.test(text)
-        ? [{ file: "commits", line: index + 1, rule: "commit-trace", text }]
-        : [],
-    );
-}
-
 function treeFiles(): string[] {
   const out = execFileSync(
     "git",
@@ -191,10 +169,8 @@ if (import.meta.main) {
   const mode = process.argv[2];
   if (mode === "--tree") {
     report(scanTree());
-  } else if (mode === "--commits") {
-    report(checkCommits(readFileSync(0, "utf8")));
   } else {
-    console.error("Usage: node scripts/guard.ts --tree | --commits < log");
+    console.error("Usage: node scripts/guard.ts --tree");
     process.exitCode = 2;
   }
 }

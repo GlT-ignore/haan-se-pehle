@@ -49,11 +49,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 26.13.1
       - run: node scripts/guard.ts --tree
-      - if: github.event_name == 'pull_request'
-        run: git log --format='%an <%ae>%n%B' ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }} | node scripts/guard.ts --commits

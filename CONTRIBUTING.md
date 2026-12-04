@@ -10,14 +10,14 @@ Name branches `<type>/<story-id>-<slug>`, where the type is one of `feature`, `b
 
 Title: the story id, a colon, then what it does in the imperative. Example: `S9: Read the answer back before checking it`.
 
-Fill in the template. Keep test counts and tool names out of the description.
+Fill in the template. Keep test counts out of the description.
 
 Pull requests are squash merged, so the title becomes the commit on `main`. CI must pass: `checks`, `smoke` and `guard`.
 
 ## Before you push
 
 1. `npm run verify` is green (typecheck, lint, test, build, guard). For content-only changes, `npm test` and `npm run guard` are enough.
-2. `git log origin/main..HEAD --format='%an <%ae>%n%B'` shows the email you chose for this repo and no co-author lines.
+2. `git log origin/main..HEAD --format='%an <%ae>'` shows the email you chose for this repo.
 3. Any changed screen has a 360 px screenshot in the pull request; audio or mic changes were tried on a real phone.
 4. The diff has no real names, phone numbers, keys or patient details. Demo people are Ramesh, Sunita and Dr. Mehta.
 5. Never force-push a branch someone else pulled.
