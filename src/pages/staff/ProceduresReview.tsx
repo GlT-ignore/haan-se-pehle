@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import type {
   Language,
@@ -344,6 +344,7 @@ export function ProceduresReview({
   const [playing, setPlaying] = useState<number | undefined>();
   const [done, setDone] = useState<string | undefined>();
   const audio = useRef<HTMLAudioElement>(null);
+  const approveNote = useId();
   const loading = useRef(false);
   // The surgeon's home links to one line of the version it was sent on, as ?version=<n>#<line key>.
   const target = useLocation().hash.slice(1);
@@ -620,9 +621,13 @@ export function ProceduresReview({
               <button
                 type="button"
                 disabled={
-                  busy !== undefined || counts.blocked > 0 || counts.doctor > 0
+                  review.procedure.example ||
+                  busy !== undefined ||
+                  counts.blocked > 0 ||
+                  counts.doctor > 0
                 }
                 onClick={() => void act("live", () => makeLive(version.id))}
+                aria-describedby={approveNote}
                 className={`${pill.primary} w-full shrink-0 font-semibold disabled:bg-ink-3 lg:w-fit`}
               >
                 <Icon name="arrow" />
@@ -631,8 +636,9 @@ export function ProceduresReview({
                   : text.approve(names.en, version.version)}
               </button>
             )}
-            <p className="text-ink-3">
-              {text.counts(counts)} {text.opensWhen}
+            <p id={approveNote} className="text-ink-3">
+              {text.counts(counts)}{" "}
+              {review.procedure.example ? text.exampleStays : text.opensWhen}
             </p>
             {errors.live && (
               <p role="alert" className="text-ramesh">

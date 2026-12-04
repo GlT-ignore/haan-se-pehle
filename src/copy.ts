@@ -1173,6 +1173,8 @@ export const copy = {
         .filter(Boolean)
         .join(" · ") + ".",
     opensWhen: "Approve opens when nothing is blocked or with the doctor.",
+    exampleStays:
+      "This is the example. It stays in review so everyone can try it.",
     approvedBy: (name: string, at: string) => `Approved by ${name} · ${at}`,
     approvedDetail: (
       from: string,

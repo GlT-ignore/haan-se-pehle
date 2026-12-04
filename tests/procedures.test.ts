@@ -1,8 +1,18 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type Database from "better-sqlite3";
 import { Hono } from "hono";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router";
 import {
   afterEach,
   beforeEach,
@@ -26,6 +36,8 @@ import {
 import { procedureClips } from "../server/procedures-routes.ts";
 import {
   EXAMPLE_NAME,
+  EXAMPLE_SOURCE,
+  finishVersion,
   insertVersion,
   loadVersion,
   procedureByName,
@@ -53,6 +65,8 @@ import {
   type Review,
   type Voice,
 } from "../shared/schema.ts";
+import { copy } from "../src/copy.ts";
+import { ProceduresReview } from "../src/pages/staff/ProceduresReview.tsx";
 
 const SHEET = readFileSync(
   new URL("../content/hernia-sheet.txt", import.meta.url),
@@ -314,6 +328,15 @@ const sentFields = (lineId: number) =>
       "SELECT doctor_sent_by, doctor_sent_at FROM procedure_lines WHERE id = ?",
     )
     .get(lineId);
+
+// The example never goes live, so a test that needs a script to go live renames it into a hospital's own.
+function hospitalScript(): number {
+  const id = procedureByName(db, EXAMPLE_NAME)?.id ?? 0;
+  db.prepare(
+    "UPDATE procedures SET name_en = 'Hernia repair' WHERE id = ?",
+  ).run(id);
+  return id;
+}
 
 describe("estimate", () => {
   it("prices characters at the list prices with 18 percent GST", () => {
@@ -744,7 +767,7 @@ describe("review", () => {
   it("holds the version while a line is with the doctor, and only a surgeon clears it", async () => {
     const counselor = await cookie("counselor");
     const surgeon = await cookie("surgeon");
-    const hernia = procedureByName(db, EXAMPLE_NAME)?.id ?? 0;
+    const hernia = hospitalScript();
     const review = await reviewOf(counselor, hernia, "te");
     const line = lineOf(review, "risks.risks-l6");
     expect(
@@ -819,7 +842,7 @@ describe("review", () => {
   it("lets a counselor take a line back from the doctor, and nobody else", async () => {
     const counselor = await cookie("counselor");
     const surgeon = await cookie("surgeon");
-    const hernia = procedureByName(db, EXAMPLE_NAME)?.id ?? 0;
+    const hernia = hospitalScript();
     const review = await reviewOf(counselor, hernia, "te");
     const line = lineOf(review, "risks.risks-l6");
     await call(counselor, "POST", `/lines/${line.id}/doctor`);
@@ -893,7 +916,7 @@ describe("review", () => {
   it("clears the hold when the surgeon edits the held line, and notes who changed it", async () => {
     const counselor = await cookie("counselor");
     const surgeon = await cookie("surgeon");
-    const hernia = procedureByName(db, EXAMPLE_NAME)?.id ?? 0;
+    const hernia = hospitalScript();
     const review = await reviewOf(counselor, hernia, "te");
     const line = lineOf(review, "risks.risks-l6");
     await call(counselor, "POST", `/lines/${line.id}/doctor`);
@@ -927,7 +950,7 @@ describe("review", () => {
   it("takes the surgeon's edit as the answer even when the meaning check says changed", async () => {
     const counselor = await cookie("counselor");
     const surgeon = await cookie("surgeon");
-    const hernia = procedureByName(db, EXAMPLE_NAME)?.id ?? 0;
+    const hernia = hospitalScript();
     const review = await reviewOf(counselor, hernia, "te");
     const line = lineOf(review, "risks.risks-l6");
     await call(counselor, "POST", `/lines/${line.id}/doctor`);
@@ -1048,7 +1071,7 @@ describe("review", () => {
 
   it("locks a version once it is live and retires the old live version", async () => {
     const who = await cookie("counselor");
-    const hernia = procedureByName(db, EXAMPLE_NAME)?.id ?? 0;
+    const hernia = hospitalScript();
     const review = await reviewOf(who, hernia, "hi");
     expect(
       (await call(who, "POST", `/versions/${review.version.id}/go-live`))
@@ -1079,7 +1102,7 @@ describe("review", () => {
 
   it("keeps a started session on its version after a newer one goes live", async () => {
     const who = await cookie("counselor");
-    const hernia = procedureByName(db, EXAMPLE_NAME)?.id ?? 0;
+    const hernia = hospitalScript();
     const v1 = (await reviewOf(who, hernia, "te")).version.id;
     await call(who, "POST", `/versions/${v1}/go-live`);
     const session = createSession(db, {
@@ -1137,6 +1160,438 @@ describe("review", () => {
         .status,
     ).toBe(403);
     expect((await call(surgeon, "GET", "")).status).toBe(200);
+  });
+});
+
+describe("the example", () => {
+  const example = () => procedureByName(db, EXAMPLE_NAME)?.id ?? 0;
+
+  function restart() {
+    db.close();
+    db = openDb(dir);
+    app = mount();
+  }
+
+  // Every column of the seeded versions and their lines, but the line ids, which a start may renumber.
+  const seededRows = () => ({
+    versions: db
+      .prepare(
+        `SELECT id, language, version, master_version, source_name, source_sha256, content, status, approved_by,
+           approved_at FROM procedure_versions WHERE procedure_id = ? AND version = 1 ORDER BY id`,
+      )
+      .all(example()),
+    lines: db
+      .prepare(
+        `SELECT l.version_id, l.line_key, l.master_text, l.text, l.back_text, l.meaning_check, l.note, l.edited_by,
+           l.edited_at, l.with_doctor, l.doctor_sent_by, l.doctor_sent_at
+         FROM procedure_lines l JOIN procedure_versions v ON v.id = l.version_id
+         WHERE v.procedure_id = ? AND v.version = 1 ORDER BY l.version_id, l.line_key`,
+      )
+      .all(example()),
+  });
+
+  // What the server allowed before this guard: anyone with the demo PIN made the example live.
+  const madeLive = (versionId: number) =>
+    db
+      .prepare(
+        "UPDATE procedure_versions SET status = 'live', approved_by = ?, approved_at = ? WHERE id = ?",
+      )
+      .run(STAFF_IDS().counselor, new Date().toISOString(), versionId);
+
+  async function sessionOnLiveExample() {
+    const who = await cookie("counselor");
+    const hi = await reviewOf(who, example(), "hi");
+    madeLive(hi.version.id);
+    const session = createSession(db, {
+      patientName: "Ramesh Kumar",
+      language: "hi",
+      ttlDays: 7,
+      dailyCap: 100,
+      procedureVersionId: hi.version.id,
+    });
+    if (!session) throw new Error("No session");
+    return { hi, session };
+  }
+
+  const start = (token: string, language: Language) =>
+    app.request(`/s/${token}/start`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ language, voice: "ishita" }),
+    });
+
+  const exampleRowCounts = () =>
+    db
+      .prepare(
+        `SELECT (SELECT count(*) FROM procedure_versions WHERE procedure_id = @id) AS versions,
+           (SELECT count(*) FROM procedure_lines l JOIN procedure_versions v ON v.id = l.version_id
+            WHERE v.procedure_id = @id) AS lines`,
+      )
+      .get({ id: example() });
+
+  it("starts a session made on the live example", async () => {
+    const { session } = await sessionOnLiveExample();
+    expect((await start(session.patient_token, "hi")).status).toBe(204);
+  });
+
+  it("still starts that session on its own version after a start puts the example back in review", async () => {
+    const { hi, session } = await sessionOnLiveExample();
+    restart();
+    expect((await start(session.patient_token, "te")).status).toBe(409);
+    expect((await start(session.patient_token, "hi")).status).toBe(204);
+    expect(
+      db
+        .prepare("SELECT procedure_version_id FROM sessions WHERE id = ?")
+        .get(session.id),
+    ).toEqual({ procedure_version_id: hi.version.id });
+  });
+
+  it("keeps the words a session used, and puts a fresh seeded copy in review", async () => {
+    vi.stubEnv("SARVAM_API_KEY", undefined);
+    const counselor = await cookie("counselor");
+    const seeded = await reviewOf(counselor, example(), "hi");
+    const words = (r: Review) =>
+      r.lines.map((l) => [l.key, l.text, l.backText, l.check, l.note]);
+    for (const [key, text] of [
+      ["about.about-l1", "अनुमोदित शब्द"],
+      ["about.repair.label", "मरम्मत की बात"],
+    ])
+      expect(
+        (
+          await call(
+            counselor,
+            "POST",
+            `/lines/${lineOf(seeded, key).id}/edit`,
+            { text },
+          )
+        ).status,
+      ).toBe(200);
+    const { hi, session } = await sessionOnLiveExample();
+    expect((await start(session.patient_token, "hi")).status).toBe(204);
+
+    restart();
+
+    expect(loadVersion(db, hi.version.id)?.status).toBe("retired");
+    expect(
+      JSON.stringify(
+        await (await app.request(`/s/${session.patient_token}`)).json(),
+      ),
+    ).toContain("अनुमोदित शब्द");
+    expect(
+      JSON.stringify(
+        await (await app.request(`/s/${session.patient_token}/recap`)).json(),
+      ),
+    ).toContain("मरम्मत की बात");
+    const record = await app.request(`/record/${session.summary_token}`, {
+      headers: { cookie: await cookie("surgeon") },
+    });
+    expect(record.status).toBe(200);
+    expect(JSON.stringify(await record.json())).toContain("मरम्मत की बात");
+
+    const tour = ReviewSchema.parse(
+      await (await app.request("/demo/review/hi")).json(),
+    );
+    expect(tour.version).toMatchObject({ version: 2, status: "review" });
+    expect(tour.version.id).not.toBe(hi.version.id);
+    expect(words(tour)).toEqual(words(seeded));
+    const hospital = await (await app.request("/demo/hospital")).json();
+    expect(
+      OperationSchema.array()
+        .parse(hospital.operations)
+        .find((o) => o.id === example())
+        ?.languages.find((l) => l.language === "hi"),
+    ).toMatchObject({ versionId: tour.version.id, status: "review" });
+    expect(
+      (await call(counselor, "POST", `/versions/${tour.version.id}/go-live`))
+        .status,
+    ).toBe(409);
+  });
+
+  it("makes the fresh copy once, not on every start", async () => {
+    await sessionOnLiveExample();
+    restart();
+    const counts = exampleRowCounts();
+    const fresh = ReviewSchema.parse(
+      await (await app.request("/demo/review/hi")).json(),
+    ).version.id;
+    restart();
+    restart();
+    expect(exampleRowCounts()).toEqual(counts);
+    expect(
+      ReviewSchema.parse(await (await app.request("/demo/review/hi")).json())
+        .version,
+    ).toMatchObject({ id: fresh, status: "review" });
+  });
+
+  it("never writes the example over a generated copy of its sheet", async () => {
+    const who = await cookie("counselor");
+    const seeded = await reviewOf(who, example(), "hi");
+    const content = loadVersion(db, seeded.version.id)?.content;
+    // Before Generate refused the example's name, an edited copy of the example sheet could make a master 2 with clips.
+    const generated = insertVersion(db, {
+      procedureId: example(),
+      language: "hi",
+      masterVersion: 2,
+      sourceName: EXAMPLE_SOURCE,
+      sourceSha256: "1".repeat(64),
+      status: "review",
+      content,
+    });
+    const own = textSlots(content!).find((s) => s.text.audio?.startsWith("v"));
+    const file = clipFile(
+      db,
+      `v${generated}/${own?.text.audio?.split("/")[1]}`,
+      "ishita",
+    )!;
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, "old generated words");
+    restart();
+    const shown = await reviewOf(who, example(), "hi");
+    expect(shown.version.id).toBe(seeded.version.id);
+    expect(loadVersion(db, generated)?.status).toBe("retired");
+    expect(
+      shown.lines.filter((l) => l.clip?.includes(`/v${generated}/`)),
+    ).toEqual([]);
+  });
+
+  it("stays in review: go live answers 409 with a plain reason", async () => {
+    const who = await cookie("counselor");
+    const review = await reviewOf(who, example(), "hi");
+    const res = await call(
+      who,
+      "POST",
+      `/versions/${review.version.id}/go-live`,
+    );
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error: "The example stays in review so everyone can try it.",
+    });
+    expect(loadVersion(db, review.version.id)).toMatchObject({
+      status: "review",
+      approvedBy: undefined,
+      approvedAt: undefined,
+    });
+  });
+
+  it("still lets a hospital's own script go live", async () => {
+    const who = await cookie("counselor");
+    const review = await reviewOf(who, hospitalScript(), "hi");
+    expect(
+      (await call(who, "POST", `/versions/${review.version.id}/go-live`))
+        .status,
+    ).toBe(204);
+  });
+
+  it("keeps every line action on the example", async () => {
+    vi.stubEnv("SARVAM_API_KEY", undefined);
+    const counselor = await cookie("counselor");
+    const surgeon = await cookie("surgeon");
+    const review = await reviewOf(counselor, example(), "te");
+    const edited = lineOf(review, "about.about-l1");
+    const held = lineOf(review, "risks.risks-l6");
+    expect(
+      (
+        await call(counselor, "POST", `/lines/${edited.id}/edit`, {
+          text: "కొత్త మాటలు",
+        })
+      ).status,
+    ).toBe(200);
+    for (const [who, action] of [
+      [counselor, "doctor"],
+      [counselor, "recall"],
+      [counselor, "doctor"],
+      [surgeon, "keep"],
+    ])
+      expect(
+        (await call(who, "POST", `/lines/${held.id}/${action}`)).status,
+      ).toBe(204);
+  });
+
+  it("tells the review and the tour which operation is the example", async () => {
+    const who = await cookie("counselor");
+    expect((await reviewOf(who, example(), "te")).procedure.example).toBe(true);
+    const gallbladder = loadVersion(db, 1)?.procedureId ?? 0;
+    expect((await reviewOf(who, gallbladder, "te")).procedure.example).toBe(
+      false,
+    );
+    const tour = ReviewSchema.parse(
+      await (await app.request("/demo/review/hi")).json(),
+    );
+    expect(tour.procedure.example).toBe(true);
+  });
+
+  it("goes back to its seeded state on every start, and nothing else does", async () => {
+    vi.stubEnv("SARVAM_API_KEY", undefined);
+    const counselor = await cookie("counselor");
+    const surgeon = await cookie("surgeon");
+    const seeded = seededRows();
+    const hi = await reviewOf(counselor, example(), "hi");
+    const te = await reviewOf(counselor, example(), "te");
+    await call(
+      counselor,
+      "POST",
+      `/lines/${lineOf(hi, "about.about-l1").id}/edit`,
+      {
+        text: "नए शब्द",
+      },
+    );
+    await call(
+      counselor,
+      "POST",
+      `/lines/${lineOf(hi, "risks.risks-l6").id}/doctor`,
+    );
+    const kept = lineOf(te, "risks.risks-l6").id;
+    await call(counselor, "POST", `/lines/${kept}/doctor`);
+    await call(surgeon, "POST", `/lines/${kept}/keep`);
+    await call(
+      counselor,
+      "POST",
+      `/lines/${lineOf(te, "risks.risks-l3").id}/doctor`,
+    );
+    madeLive(hi.version.id);
+    const gallbladderLine = db
+      .prepare("SELECT id FROM procedure_lines WHERE version_id = 1 LIMIT 1")
+      .get() as { id: number };
+    db.prepare(
+      "UPDATE procedure_lines SET text = 'changed here', with_doctor = 1 WHERE id = ?",
+    ).run(gallbladderLine.id);
+    expect(seededRows()).not.toEqual(seeded);
+
+    restart();
+
+    expect(seededRows()).toEqual(seeded);
+    expect(
+      db
+        .prepare("SELECT text, with_doctor FROM procedure_lines WHERE id = ?")
+        .get(gallbladderLine.id),
+    ).toEqual({ text: "changed here", with_doctor: 1 });
+    expect(await heldList(surgeon)).toEqual([]);
+  });
+
+  it("drops a stopped run on the example at start, so its row shows no alert", async () => {
+    const who = await cookie("counselor");
+    db.prepare(
+      `INSERT INTO generation_runs (procedure_id, estimate_paise, cap_paise, status, error, started_at)
+       VALUES (?, 100, 15000, 'error', 'The run stopped.', ?)`,
+    ).run(example(), new Date().toISOString());
+    const runOf = async () =>
+      OperationSchema.array()
+        .parse(await (await call(who, "GET", "")).json())
+        .find((o) => o.id === example())?.run;
+    expect(await runOf()).toMatchObject({ error: "The run stopped." });
+
+    restart();
+
+    expect(await runOf()).toBeUndefined();
+  });
+
+  it("knows the example sheet again after start, even if its stored hash changed", async () => {
+    const who = await cookie("counselor");
+    db.prepare(
+      "UPDATE procedure_versions SET source_sha256 = ? WHERE procedure_id = ?",
+    ).run("0".repeat(64), example());
+
+    restart();
+
+    const info = SheetInfoSchema.parse(
+      await (await upload(who, "hernia-consent-sheet.txt", SHEET)).json(),
+    );
+    expect(info.existing?.procedureId).toBe(example());
+  });
+
+  it("refuses Generate under the example's name before any spend, and takes another name", async () => {
+    const who = await cookie("counselor");
+    const info = SheetInfoSchema.parse(
+      await (await upload(who, "hernia-new.txt", NEW_SHEET)).json(),
+    );
+    const res = await call(who, "POST", "/generate", {
+      sha256: info.sha256,
+      name: ` ${EXAMPLE_NAME.toUpperCase()} `,
+      languages: ["te"],
+      voices: ["ishita"],
+    });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error: "That name belongs to the example. Use another name.",
+    });
+    expect(
+      db.prepare("SELECT count(*) AS n FROM generation_runs").get(),
+    ).toEqual({ n: 0 });
+    expect(fetchMock).not.toHaveBeenCalled();
+    const { run, procedureId } = await generated(who);
+    expect(run.status).toBe("done");
+    expect(procedureId).not.toBe(example());
+  });
+
+  it("puts a later version of the example aside on start, so the seeded one is in review again", async () => {
+    const who = await cookie("counselor");
+    const seeded = await reviewOf(who, example(), "te");
+    const content = loadVersion(db, seeded.version.id)?.content;
+    const later = insertVersion(db, {
+      procedureId: example(),
+      language: "te",
+      masterVersion: 2,
+      sourceName: "hernia-v2.txt",
+      sourceSha256: "0".repeat(64),
+      status: "generating",
+      content,
+    });
+    finishVersion(db, later);
+    expect((await reviewOf(who, example(), "te")).version.id).toBe(later);
+
+    restart();
+
+    expect(loadVersion(db, later)?.status).toBe("retired");
+    expect((await reviewOf(who, example(), "te")).version).toMatchObject({
+      id: seeded.version.id,
+      status: "review",
+    });
+  });
+
+  it("disables Approve on the example and says why, in the tour too", async () => {
+    const review = ReviewSchema.parse(
+      await (await app.request("/demo/review/hi")).json(),
+    );
+    const me = {
+      id: STAFF_IDS().counselor,
+      name: "Sunita R.",
+      role: "counselor" as const,
+      title: "Counselor",
+      chip: "SR",
+      hospital: "City Hospital",
+    };
+    const render = (shown: Review) => {
+      const html = renderToStaticMarkup(
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(ProceduresReview, {
+            me,
+            given: { review: shown, language: "hi" },
+          }),
+        ),
+      );
+      const approve = html
+        .match(/<button[^>]*>.*?<\/button>/gs)
+        ?.find((b) => b.includes(copy.procedures.approve("Hindi", 1)));
+      return { html, approve };
+    };
+    const shown = render(review);
+    expect(shown.approve).toMatch(/ disabled=""/);
+    const describedBy = / aria-describedby="([^"]+)"/.exec(
+      shown.approve ?? "",
+    )?.[1];
+    expect(describedBy).toBeDefined();
+    expect(
+      shown.html.split(`id="${describedBy}"`)[1]?.split("</p>")[0],
+    ).toContain(copy.procedures.exampleStays);
+    const own = render({
+      ...review,
+      procedure: { ...review.procedure, example: false },
+    });
+    expect(own.approve).toBeDefined();
+    expect(own.approve).not.toMatch(/ disabled=""/);
+    expect(own.html).not.toContain(copy.procedures.exampleStays);
   });
 });
 
@@ -1347,7 +1802,7 @@ describe("patient view", () => {
 
   it("lists no clips for the hernia example, so the player asks for none, and offers only its live language", async () => {
     const who = await cookie("counselor");
-    const hernia = procedureByName(db, EXAMPLE_NAME)?.id ?? 0;
+    const hernia = hospitalScript();
     const hi = (await reviewOf(who, hernia, "hi")).version.id;
     await call(who, "POST", `/versions/${hi}/go-live`);
     const view = await viewOf(hi, "hi");

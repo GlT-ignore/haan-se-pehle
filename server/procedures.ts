@@ -448,7 +448,8 @@ const HAND_NOTE =
   "Written by hand before Procedures existed. Not checked line by line here.";
 
 // The hernia example is seeded in review with no clips, so the review screens work without a key and the player falls
-// back to captions. Versions from before Procedures (gallbladder v1) get their lines once, so every version opens.
+// back to captions. Anyone with the public demo PIN can change it, so it goes back to that state on every start.
+// Versions from before Procedures (gallbladder v1) get their lines once, so every version opens.
 export function seedExample(db: Database.Database): void {
   db.transaction(() => {
     const bare = db
@@ -473,7 +474,6 @@ export function seedExample(db: Database.Database): void {
         })),
       );
     }
-    if (procedureByName(db, EXAMPLE_NAME)) return;
     const sheet = readFileSync(
       new URL("../content/hernia-sheet.txt", import.meta.url),
     );
@@ -496,17 +496,9 @@ export function seedExample(db: Database.Database): void {
           ),
         ),
       );
-    const procedureId = createProcedure(db, EXAMPLE_NAME);
-    for (const language of SEED_LANGUAGES) {
+    const sheetSha = sha256Hex(sheet);
+    const write = (versionId: number, language: Language) => {
       const content = structuredClone(base);
-      const versionId = insertVersion(db, {
-        procedureId,
-        language,
-        masterVersion: 1,
-        sourceName: EXAMPLE_SOURCE,
-        sourceSha256: sha256Hex(sheet),
-        status: "review",
-      });
       const slots = textSlots(content);
       for (const { text } of slots)
         if (text.audio !== undefined && !SHARED_CLIPS.has(text.audio))
@@ -527,6 +519,55 @@ export function seedExample(db: Database.Database): void {
           };
         }),
       );
+    };
+    const add = (procedureId: number, language: Language) =>
+      write(
+        insertVersion(db, {
+          procedureId,
+          language,
+          masterVersion: 1,
+          sourceName: EXAMPLE_SOURCE,
+          sourceSha256: sheetSha,
+          status: "review",
+        }),
+        language,
+      );
+    const found = procedureByName(db, EXAMPLE_NAME);
+    if (!found) {
+      const procedureId = createProcedure(db, EXAMPLE_NAME);
+      for (const language of SEED_LANGUAGES) add(procedureId, language);
+      return;
+    }
+    // A session's record and recap read the words of its version, so a version a session used keeps them and only steps
+    // aside. The newest copy of the sheet that no session used is written again in place (nothing points at a line), or
+    // a new copy is made, so a start with nothing changed adds no rows. Its runs go, since a stopped one keeps an alert
+    // on the tour's list.
+    db.prepare("DELETE FROM generation_runs WHERE procedure_id = ?").run(
+      found.id,
+    );
+    db.prepare(
+      "UPDATE procedure_versions SET status = 'retired' WHERE procedure_id = ? AND status IN ('review', 'live')",
+    ).run(found.id);
+    const unused = db.prepare(
+      `SELECT id FROM procedure_versions v
+       WHERE procedure_id = ? AND language = ? AND source_name = ? AND master_version = 1 AND status = 'retired'
+         AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.procedure_version_id = v.id)
+       ORDER BY version DESC LIMIT 1`,
+    );
+    for (const language of SEED_LANGUAGES) {
+      const copy = unused.get(found.id, language, EXAMPLE_SOURCE) as
+        { id: number } | undefined;
+      if (!copy) {
+        add(found.id, language);
+        continue;
+      }
+      db.prepare(
+        "UPDATE procedure_versions SET status = 'review', approved_by = NULL, approved_at = NULL, source_sha256 = ? WHERE id = ?",
+      ).run(sheetSha, copy.id);
+      db.prepare("DELETE FROM procedure_lines WHERE version_id = ?").run(
+        copy.id,
+      );
+      write(copy.id, language);
     }
   })();
 }

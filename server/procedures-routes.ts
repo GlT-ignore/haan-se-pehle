@@ -28,6 +28,7 @@ import { jsonLimit, limitBody, readBody, requireJson } from "./http.ts";
 import {
   clearHold,
   createProcedure,
+  EXAMPLE_NAME,
   EXAMPLE_SOURCE,
   insertLines,
   insertVersion,
@@ -200,7 +201,11 @@ export function review(
   if (!row || !loaded?.content) return undefined;
   const slots = new Map(textSlots(loaded.content).map((s) => [s.key, s]));
   return {
-    procedure: { id: loaded.procedureId, nameEn: loaded.nameEn },
+    procedure: {
+      id: loaded.procedureId,
+      nameEn: loaded.nameEn,
+      example: loaded.procedureId === procedureByName(db, EXAMPLE_NAME)?.id,
+    },
     version: {
       id: loaded.id,
       language,
@@ -295,6 +300,12 @@ function goLive(
       .get(versionId) as
       { procedure_id: number; language: Language; status: string } | undefined;
     if (!version) return { ...NOT_FOUND, status: 404 as const };
+    // Anyone can sign in with the public demo PIN; a live example would break the tour for everyone after them.
+    if (version.procedure_id === procedureByName(db, EXAMPLE_NAME)?.id)
+      return {
+        error: "The example stays in review so everyone can try it.",
+        status: 409 as const,
+      };
     if (version.status !== "review")
       return {
         error: "Only a version in review can go live.",
@@ -474,6 +485,13 @@ export function procedureRoutes(
             "Send the sheet, an operation name, at least one language and one voice.",
         },
         400,
+      );
+    // Versions made under the example's name would land on the example, which never goes live.
+    const example = procedureByName(db, EXAMPLE_NAME);
+    if (example && procedureByName(db, parsed.data.name)?.id === example.id)
+      return c.json(
+        { error: "That name belongs to the example. Use another name." },
+        409,
       );
     if (sarvamMode() === "keyless") return c.json(KEY_NOT_SET, 503);
     const { sha256, name, languages, voices } = parsed.data;

@@ -428,7 +428,13 @@ export function apiRoutes(
     if (!session) return c.json(GONE, 404);
     const closed = sealed(c, session);
     if (closed) return closed;
-    const version = liveVersion(db, session.procedure_id, parsed.data.language);
+    const { language } = parsed.data;
+    const own = loadVersion(db, session.procedure_version_id);
+    // A session made on a version that is no longer live (the example goes back to review on every start) still
+    // starts on its own version in its own language.
+    const version =
+      liveVersion(db, session.procedure_id, language) ??
+      (own?.language === language ? own : undefined);
     if (!version)
       return c.json(
         { error: "This operation is not ready in that language yet." },

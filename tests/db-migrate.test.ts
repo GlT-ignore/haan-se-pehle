@@ -4,10 +4,15 @@ import { join } from "node:path";
 import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
 import { createSession, openDb } from "../server/db.ts";
+import { EXAMPLE_NAME } from "../server/procedures.ts";
 
 let dir: string;
 
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+// The example's lines are written again on every start, so only the other lines keep their rows.
+const NOT_EXAMPLE = `version_id NOT IN (SELECT v.id FROM procedure_versions v JOIN procedures p ON p.id = v.procedure_id
+  WHERE p.name_en = ?)`;
 
 // The tables as the first release created them, before Telugu was allowed.
 function writeVersionOneDb(path: string) {
@@ -49,8 +54,8 @@ describe("openDb migration for who sent a line to the doctor", () => {
       ALTER TABLE procedure_lines DROP COLUMN doctor_sent_at;
       PRAGMA user_version = 15;`);
     const lines = old
-      .prepare("SELECT * FROM procedure_lines ORDER BY id")
-      .all();
+      .prepare(`SELECT * FROM procedure_lines WHERE ${NOT_EXAMPLE} ORDER BY id`)
+      .all(EXAMPLE_NAME);
     old.close();
     const db = openDb(dir);
     try {
@@ -58,9 +63,10 @@ describe("openDb migration for who sent a line to the doctor", () => {
       expect(
         db
           .prepare(
-            "SELECT * FROM procedure_lines WHERE doctor_sent_by IS NULL AND doctor_sent_at IS NULL ORDER BY id",
+            `SELECT * FROM procedure_lines WHERE doctor_sent_by IS NULL AND doctor_sent_at IS NULL AND ${NOT_EXAMPLE}
+             ORDER BY id`,
           )
-          .all(),
+          .all(EXAMPLE_NAME),
       ).toEqual(
         lines.map((line) => ({
           ...(line as object),

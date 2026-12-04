@@ -739,7 +739,11 @@ const ReviewLineSchema = z.object({
 });
 
 export const ReviewSchema = z.object({
-  procedure: z.object({ id: z.number().int(), nameEn: z.string().min(1) }),
+  procedure: z.object({
+    id: z.number().int(),
+    nameEn: z.string().min(1),
+    example: z.boolean(),
+  }),
   version: z.object({
     id: z.number().int(),
     language: LanguageSchema,
