@@ -171,11 +171,11 @@ export function chunks(text: string, max = MAYURA_MAX_CHARS): string[] {
 const TranslateResponse = z.object({ translated_text: z.string() });
 
 // Translate can put a list mark before a short line ("- Temporary drain"), which the check then reads as a change.
-// The space after the dash keeps "-2" a negative number.
-const LIST_MARK = /^-\s+/;
+// A dash before a number may be its minus sign ("- 20 degrees"), so it stays.
+const LIST_MARK = /^-\s+(?=[^\s\p{N}])/u;
 
 export function withoutAddedMark(input: string, output: string): string {
-  return LIST_MARK.test(input) ? output : output.replace(LIST_MARK, "");
+  return /^-\s/.test(input) ? output : output.replace(LIST_MARK, "");
 }
 
 async function translate(

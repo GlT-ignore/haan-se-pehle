@@ -621,12 +621,19 @@ describe("generate", () => {
   });
 
   // Sarvam sent "- Temporary drain" back for a Telugu label that was the same English words (5 Dec, appendectomy).
-  it("drops a list mark the translator adds before the check sees it", async () => {
+  it("drops a list mark the translator adds before the check, the voice or an edit sees it", async () => {
     fetchMock.mockImplementation(async (input, init) => {
       const url = String(input);
       const body = JSON.parse(String(init?.body ?? "{}"));
-      if (url.endsWith("/translate") && body.input.includes("No heavy lifting"))
-        return reply({ translated_text: `- ${body.input}` });
+      if (
+        url.endsWith("/translate") &&
+        /No heavy lifting|Avoid lifting/.test(body.input)
+      ) {
+        const { translated_text } = await (
+          await sarvamStub(input, init)
+        ).json();
+        return reply({ translated_text: `- ${translated_text}` });
+      }
       if (
         url.endsWith("/v1/chat/completions") &&
         body.messages[0].content.includes("You check")
@@ -645,15 +652,32 @@ describe("generate", () => {
     });
     const who = await cookie("counselor");
     const { procedureId } = await generated(who, ["te"]);
-    expect(
-      lineOf(
-        await reviewOf(who, procedureId, "te"),
-        "recovery.no_heavy_lifting.label",
-      ),
-    ).toMatchObject({
+    let te = await reviewOf(who, procedureId, "te");
+    expect(lineOf(te, "recovery.no_heavy_lifting.label")).toMatchObject({
       check: "match",
-      text: "No heavy lifting",
+      text: "[te-IN] No heavy lifting",
       backText: "No heavy lifting",
+    });
+    const spoken = "[te-IN] Avoid lifting heavy things for a few weeks.";
+    expect(lineOf(te, "recovery.no_heavy_lifting.reexplain")).toMatchObject({
+      check: "match",
+      text: spoken,
+    });
+    const voiced = fetchMock.mock.calls
+      .filter(([url]) => String(url).endsWith("/text-to-speech"))
+      .map(([, init]) => JSON.parse(String(init?.body)).text);
+    expect(voiced).toContain(spoken);
+    expect(voiced.some((text) => text.startsWith("-"))).toBe(false);
+
+    const line = lineOf(te, "recovery.no_heavy_lifting.reexplain");
+    const res = await call(who, "POST", `/lines/${line.id}/edit`, {
+      text: "[te-IN] Avoid lifting heavy things for some weeks.",
+    });
+    expect(res.status).toBe(200);
+    te = await reviewOf(who, procedureId, "te");
+    expect(lineOf(te, "recovery.no_heavy_lifting.reexplain")).toMatchObject({
+      check: "match",
+      backText: "Avoid lifting heavy things for some weeks.",
     });
   });
 
@@ -1749,18 +1773,31 @@ describe("checks without the model", () => {
   });
 
   it("drops a dash the translator adds, and keeps a blank or a minus on a number", () => {
-    expect(withoutAddedMark("Temporary drain", "- Temporary drain")).toBe(
-      "Temporary drain",
-    );
+    for (const added of ["- Temporary drain", "-  Temporary drain"])
+      expect(withoutAddedMark("Temporary drain", added)).toBe(
+        "Temporary drain",
+      );
+    expect(withoutAddedMark("-2 degrees.", "- Keep cold.")).toBe("Keep cold.");
     expect(
       withoutAddedMark("Your surgeon is ____.", "____ is your surgeon."),
     ).toBe("____ is your surgeon.");
     expect(withoutAddedMark("Keep it at -2 degrees.", "-2 degrees.")).toBe(
       "-2 degrees.",
     );
+    for (const spaced of [
+      "- 20 degrees.",
+      "-  20 degrees.",
+      "- २० डिग्री।",
+      "- ౨౦ డిగ్రీలు.",
+      "- ½ degree.",
+    ])
+      expect(withoutAddedMark("Store it at -20 degrees.", spaced)).toBe(spaced);
     expect(withoutAddedMark("- Temporary drain", "- Temporary drain")).toBe(
       "- Temporary drain",
     );
+    expect(
+      withoutAddedMark("- 2 tablets after food.", "- two tablets after food."),
+    ).toBe("- two tablets after food.");
   });
 
   it("splits text for the 1,000 character translate cap on sentence ends", () => {
