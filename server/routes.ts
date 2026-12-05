@@ -45,6 +45,7 @@ import {
   takeBack,
   takenBackAnswers,
   type PaidUse,
+  type SarvamCaps,
   type SessionRow,
 } from "./db.ts";
 import {
@@ -200,10 +201,9 @@ export async function checkAnswer(
 
 // Only a keyed server spends from the day's budget; keyless calls cost nothing.
 export const paidCaller =
-  (db: Database.Database, dailySarvamCalls: number) =>
+  (db: Database.Database, caps: SarvamCaps) =>
   (session: SessionRow, use: PaidUse = "check") =>
-    sarvamMode() === "sarvam" &&
-    spendSarvamCall(db, dailySarvamCalls, session, use);
+    sarvamMode() === "sarvam" && spendSarvamCall(db, caps, session, use);
 
 type Words = {
   text: string;
@@ -213,23 +213,18 @@ type Words = {
 
 export function apiRoutes(
   db: Database.Database,
-  settings: {
-    ttlDays: number;
-    dailySessionCap: number;
-    dailySarvamCalls: number;
-  },
+  settings: SarvamCaps & { ttlDays: number; dailySessionCap: number },
 ): Hono {
   const api = new Hono();
   api.onError(closedRace);
 
-  const paidCall = paidCaller(db, settings.dailySarvamCalls);
+  const paidCall = paidCaller(db, settings);
 
   // A demo session's real check as the patient sees it: "used_up" once it was on and its calls ran out.
   function realCheckOf(session: SessionRow): RealCheckState | undefined {
     if (session.is_demo !== 1) return undefined;
     const open =
-      sarvamMode() === "sarvam" &&
-      sarvamCallsLeft(db, settings.dailySarvamCalls, session);
+      sarvamMode() === "sarvam" && sarvamCallsLeft(db, settings, session);
     if (session.real_check === 1) return open ? "on" : "used_up";
     return open ? "off" : "unavailable";
   }
@@ -313,8 +308,7 @@ export function apiRoutes(
 
   api.get("/config", (c) => {
     const mode =
-      sarvamMode() === "sarvam" &&
-      sarvamCallsLeft(db, settings.dailySarvamCalls)
+      sarvamMode() === "sarvam" && sarvamCallsLeft(db, settings)
         ? "sarvam"
         : "keyless";
     const config: Config = { stt: mode, check: mode };

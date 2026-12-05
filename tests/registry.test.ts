@@ -36,12 +36,20 @@ beforeEach(() => {
     "/api",
     surgeonRoutes(db, {
       dailySarvamCalls: 1000,
+      demoSessionCalls: 20,
+      demoDailyCalls: 100,
       hospitalName: "City Hospital",
     }),
   );
   app.route(
     "/api",
-    apiRoutes(db, { ttlDays: 7, dailySessionCap: 100, dailySarvamCalls: 1000 }),
+    apiRoutes(db, {
+      ttlDays: 7,
+      dailySessionCap: 100,
+      dailySarvamCalls: 1000,
+      demoSessionCalls: 20,
+      demoDailyCalls: 100,
+    }),
   );
 });
 
@@ -248,11 +256,22 @@ describe("migrating a database from the last build", () => {
     app = new Hono();
     app.route(
       "/api",
-      surgeonRoutes(db, { dailySarvamCalls: 1, hospitalName: "City Hospital" }),
+      surgeonRoutes(db, {
+        dailySarvamCalls: 1,
+        demoSessionCalls: 20,
+        demoDailyCalls: 100,
+        hospitalName: "City Hospital",
+      }),
     );
     app.route(
       "/api",
-      apiRoutes(db, { ttlDays: 7, dailySessionCap: 100, dailySarvamCalls: 1 }),
+      apiRoutes(db, {
+        ttlDays: 7,
+        dailySessionCap: 100,
+        dailySarvamCalls: 1,
+        demoSessionCalls: 20,
+        demoDailyCalls: 100,
+      }),
     );
     expect(sessionById(db, "HSP-OLD")).toMatchObject({
       language: "te",

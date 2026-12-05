@@ -576,10 +576,11 @@ export function countSpeechCall(
   );
 }
 
-// Anyone can open a demo, so its real check gets a small share: 20 calls per session in all, about one spoken
-// conversation, and 100 a day for every demo together, so the rest of SARVAM_DAILY_CALLS stays for real patients.
-export const DEMO_SESSION_CALLS = 20;
-export const DEMO_DAILY_CALLS = 100;
+export type SarvamCaps = {
+  dailySarvamCalls: number;
+  demoSessionCalls: number;
+  demoDailyCalls: number;
+};
 
 // What a paid call is for. A demo always listens with Sarvam, since many phone browsers (Chrome on iPhone) have no
 // speech recognition of their own; its model check and English line wait for "Use the real check".
@@ -592,21 +593,21 @@ export const spendsPaidCalls = (session: SessionRow, use: PaidUse = "check") =>
 // stays inside the demo limits.
 export function sarvamCallsLeft(
   db: Database.Database,
-  cap: number,
+  caps: SarvamCaps,
   session?: SessionRow,
 ): boolean {
   const today = db
     .prepare("SELECT sarvam_calls, demo_calls FROM usage WHERE day = ?")
     .get(usageDay(new Date())) as
     { sarvam_calls: number; demo_calls: number } | undefined;
-  if ((today?.sarvam_calls ?? 0) >= cap) return false;
+  if ((today?.sarvam_calls ?? 0) >= caps.dailySarvamCalls) return false;
   if (session?.is_demo !== 1) return true;
   const own = db
     .prepare("SELECT real_check_calls FROM sessions WHERE id = ?")
     .get(session.id) as { real_check_calls: number } | undefined;
   return (
-    (today?.demo_calls ?? 0) < DEMO_DAILY_CALLS &&
-    (own?.real_check_calls ?? 0) < DEMO_SESSION_CALLS
+    (today?.demo_calls ?? 0) < caps.demoDailyCalls &&
+    (own?.real_check_calls ?? 0) < caps.demoSessionCalls
   );
 }
 
@@ -614,13 +615,13 @@ export function sarvamCallsLeft(
 // one (sqlite.org/lang_transaction.html).
 export function spendSarvamCall(
   db: Database.Database,
-  cap: number,
+  caps: SarvamCaps,
   session: SessionRow,
   use: PaidUse = "check",
 ): boolean {
   return db
     .transaction(() => {
-      if (!spendsPaidCalls(session, use) || !sarvamCallsLeft(db, cap, session))
+      if (!spendsPaidCalls(session, use) || !sarvamCallsLeft(db, caps, session))
         return false;
       db.prepare(
         `INSERT INTO usage (day, sarvam_calls, demo_calls) VALUES (?, 1, ?)

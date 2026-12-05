@@ -1,15 +1,15 @@
 import type Database from "better-sqlite3";
 import { Hono } from "hono";
+import type { SarvamCaps } from "./db.ts";
 import { procedureRoutes } from "./procedures-routes.ts";
 import { apiRoutes } from "./routes.ts";
 import { staffRoutes } from "./staff.ts";
 import { surgeonRoutes } from "./surgeon.ts";
 import { tourRoutes } from "./tour.ts";
 
-export type ApiSettings = {
+export type ApiSettings = SarvamCaps & {
   ttlDays: number;
   dailySessionCap: number;
-  dailySarvamCalls: number;
   hospitalName: string;
   showDemoPin: string | undefined;
   procedureRunCapRupees?: number;

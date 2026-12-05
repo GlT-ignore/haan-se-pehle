@@ -10,6 +10,10 @@ const Env = z.object({
   // A spoken Hindi or Telugu answer costs three Sarvam calls (speech to text, the check and its English line), a typed
   // one or a spoken English one two, and a typed English one one, so 240 is at least 80 answers a day.
   SARVAM_DAILY_CALLS: z.coerce.number().int().min(1).default(240),
+  // Anyone can open a demo, so demos get a small share (about one spoken conversation each) and the rest of
+  // SARVAM_DAILY_CALLS stays for real patients.
+  DEMO_SESSION_CALLS: z.coerce.number().int().min(1).default(20),
+  DEMO_DAILY_CALLS: z.coerce.number().int().min(1).default(100),
   HOSPITAL_NAME: z.string().trim().min(1).max(80).default("City Hospital"),
   STAFF_DEMO_PIN: z
     .string()

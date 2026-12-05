@@ -35,7 +35,13 @@ beforeEach(() => {
   app = new Hono();
   app.route(
     "/api",
-    apiRoutes(db, { ttlDays: 7, dailySessionCap: 100, dailySarvamCalls: 1000 }),
+    apiRoutes(db, {
+      ttlDays: 7,
+      dailySessionCap: 100,
+      dailySarvamCalls: 1000,
+      demoSessionCalls: 20,
+      demoDailyCalls: 100,
+    }),
   );
 });
 

@@ -86,6 +86,8 @@ function mount(cap = 150): Hono {
     ttlDays: 7,
     dailySessionCap: 100,
     dailySarvamCalls: 1000,
+    demoSessionCalls: 20,
+    demoDailyCalls: 100,
     hospitalName: "City Hospital",
     showDemoPin: "2026",
     procedureRunCapRupees: cap,

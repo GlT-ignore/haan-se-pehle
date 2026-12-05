@@ -26,6 +26,7 @@ import {
   saveAudio,
   spendsPaidCalls,
   withoutNulls,
+  type SarvamCaps,
   type SessionRow,
 } from "./db.ts";
 import { jsonLimit, limitBody, readBody, requireJson } from "./http.ts";
@@ -256,12 +257,12 @@ function payloadOf(text: string): Record<string, unknown> | undefined {
 // Mounted at /api, so the token routes (/verify/:token, /record/:token/...) can live here next to /api/surgeon/*.
 export function surgeonRoutes(
   db: Database.Database,
-  settings: { dailySarvamCalls: number; hospitalName: string },
+  settings: SarvamCaps & { hospitalName: string },
 ): Hono<StaffEnv> {
   const api = new Hono<StaffEnv>();
   api.use("/surgeon/*", requireStaff(db, "surgeon"));
 
-  const paidCall = paidCaller(db, settings.dailySarvamCalls);
+  const paidCall = paidCaller(db, settings);
 
   const nameOf = (id: number | undefined) =>
     id === undefined ? undefined : staffById(db, id)?.name;

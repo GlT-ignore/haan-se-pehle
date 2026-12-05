@@ -33,7 +33,13 @@ function mount(dailySarvamCalls = 1000): Hono {
   const root = new Hono();
   root.route(
     "/api",
-    apiRoutes(db, { ttlDays: 7, dailySessionCap: 100, dailySarvamCalls }),
+    apiRoutes(db, {
+      ttlDays: 7,
+      dailySessionCap: 100,
+      dailySarvamCalls,
+      demoSessionCalls: 20,
+      demoDailyCalls: 100,
+    }),
   );
   return root;
 }

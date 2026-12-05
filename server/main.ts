@@ -34,6 +34,8 @@ app.route(
     ttlDays: env.SESSION_TTL_DAYS,
     dailySessionCap: DAILY_SESSION_CAP,
     dailySarvamCalls: env.SARVAM_DAILY_CALLS,
+    demoSessionCalls: env.DEMO_SESSION_CALLS,
+    demoDailyCalls: env.DEMO_DAILY_CALLS,
     hospitalName: env.HOSPITAL_NAME,
     showDemoPin: env.STAFF_DEMO_PIN === DEMO_PIN ? DEMO_PIN : undefined,
     procedureRunCapRupees: env.PROCEDURE_RUN_CAP_RUPEES,

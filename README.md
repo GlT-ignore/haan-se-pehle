@@ -59,6 +59,8 @@ Other optional values (the server stops at startup if one is not valid):
 
 - `PROCEDURE_RUN_CAP_RUPEES` (default 150, up to 5000): the most one Procedures generation run may spend. The cost shows before anything is spent, and a run stops before it would go over the cap.
 - `SARVAM_DAILY_CALLS` (default 240): Sarvam calls a day from patient links; after that, listening falls back to the browser. A spoken Hindi or Telugu answer costs 3 calls (speech to text, the check and the English line for the surgeon), a spoken English answer or a typed Hindi or Telugu one 2, so 240 is about 80 spoken answers a day.
+- `DEMO_SESSION_CALLS` (default 20): Sarvam calls one "Try it as a patient" session may spend, about one spoken conversation. After that, the demo falls back to the browser and the keyword check.
+- `DEMO_DAILY_CALLS` (default 100): Sarvam calls every demo session together may spend in a day, so the rest of `SARVAM_DAILY_CALLS` stays for real patients. `SARVAM_DAILY_CALLS` still caps the whole day, so raise it too if demos should get more.
 - `SESSION_TTL_DAYS` (default 7, up to 365): an open session is deleted after this. A closed session is the record and is kept.
 - `HOSPITAL_NAME` (default City Hospital): shown in the staff top bar.
 - `STAFF_DEMO_PIN` (default 2026, 4 to 8 digits): the demo staff PIN, set when the data volume is first created.

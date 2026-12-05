@@ -31,6 +31,8 @@ function mount(dailySessionCap = 100): Hono {
       ttlDays: 7,
       dailySessionCap,
       dailySarvamCalls: 1000,
+      demoSessionCalls: 20,
+      demoDailyCalls: 100,
       hospitalName: "City Hospital",
       showDemoPin: "2026",
     }),

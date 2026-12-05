@@ -93,6 +93,8 @@ beforeEach(async () => {
       ttlDays: 7,
       dailySessionCap: 100,
       dailySarvamCalls: 1000,
+      demoSessionCalls: 20,
+      demoDailyCalls: 100,
       hospitalName: "City Hospital",
       showDemoPin: "2026",
     }),

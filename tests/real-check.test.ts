@@ -6,9 +6,8 @@ import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createSession,
-  DEMO_DAILY_CALLS,
-  DEMO_SESSION_CALLS,
   openDb,
+  type SarvamCaps,
   sessionById,
   spendSarvamCall,
 } from "../server/db.ts";
@@ -20,11 +19,17 @@ let db: Database.Database;
 let app: Hono;
 const fetchMock = vi.fn<typeof fetch>();
 
-function mount(dailySarvamCalls = 1000): Hono {
+const CAPS: SarvamCaps = {
+  dailySarvamCalls: 1000,
+  demoSessionCalls: 20,
+  demoDailyCalls: 100,
+};
+
+function mount(caps: Partial<SarvamCaps> = {}): Hono {
   const root = new Hono();
   root.route(
     "/api",
-    apiRoutes(db, { ttlDays: 7, dailySessionCap: 100, dailySarvamCalls }),
+    apiRoutes(db, { ttlDays: 7, dailySessionCap: 100, ...CAPS, ...caps }),
   );
   return root;
 }
@@ -33,8 +38,11 @@ beforeEach(() => {
   vi.stubEnv("SARVAM_API_KEY", "test-key-not-real");
   vi.spyOn(console, "error").mockImplementation(() => {});
   fetchMock.mockReset();
-  fetchMock.mockImplementation(async (url) =>
-    new URL(String(url)).pathname === "/translate"
+  fetchMock.mockImplementation(async (url) => {
+    const path = new URL(String(url)).pathname;
+    if (path === "/speech-to-text")
+      return Response.json({ transcript: "khoon beh sakta hai" });
+    return path === "/translate"
       ? Response.json({ translated_text: "There can be bleeding." })
       : Response.json({
           choices: [
@@ -46,8 +54,8 @@ beforeEach(() => {
               },
             },
           ],
-        }),
-  );
+        });
+  });
   vi.stubGlobal("fetch", fetchMock);
   dir = mkdtempSync(join(tmpdir(), "hsp-real-check-"));
   db = openDb(dir);
@@ -145,7 +153,7 @@ describe("the real check on a demo session", () => {
   });
 
   it("answers 503 keyless once today's calls are used up", async () => {
-    app = mount(1);
+    app = mount({ dailySarvamCalls: 1 });
     const token = session();
     expect((await post(`${token}/real-check`)).status).toBe(204);
     expect(await answer(token)).toBe("sarvam");
@@ -156,7 +164,7 @@ describe("the real check on a demo session", () => {
   });
 
   it("falls back to the keyword check when the day's calls run out mid-session", async () => {
-    app = mount(1);
+    app = mount({ dailySarvamCalls: 1 });
     const token = session();
     await post(`${token}/real-check`);
     expect(await answer(token)).toBe("sarvam");
@@ -219,7 +227,7 @@ describe("the demo limits", () => {
   it("gives one demo session at most its own share, then says the limit is used up", async () => {
     const token = await turnedOn();
     db.prepare("UPDATE sessions SET real_check_calls = ? WHERE id = ?").run(
-      DEMO_SESSION_CALLS - 1,
+      CAPS.demoSessionCalls - 1,
       idOf(token),
     );
     // The check takes the last call, so the translate in parallel finds none and the English line is left out.
@@ -231,7 +239,7 @@ describe("the demo limits", () => {
     expect(after.realCheck).toBe("used_up");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(sessionById(db, idOf(token))?.real_check_calls).toBe(
-      DEMO_SESSION_CALLS,
+      CAPS.demoSessionCalls,
     );
     expect(await realCheckOf(token)).toBe("used_up");
   });
@@ -239,8 +247,8 @@ describe("the demo limits", () => {
   it("stops every demo at the demo share of the day, and leaves real sessions their calls", async () => {
     const token = await turnedOn();
     db.prepare("UPDATE usage SET sarvam_calls = ?, demo_calls = ?").run(
-      DEMO_DAILY_CALLS,
-      DEMO_DAILY_CALLS,
+      CAPS.demoDailyCalls,
+      CAPS.demoDailyCalls,
     );
     expect((await (await say(token)).json()).realCheck).toBe("used_up");
     expect(fetchMock).not.toHaveBeenCalled();
@@ -249,8 +257,8 @@ describe("the demo limits", () => {
     expect(await realCheckOf(later)).toBe("unavailable");
     expect(await answer(session(false))).toBe("sarvam");
     expect(usedToday()).toEqual({
-      sarvam_calls: DEMO_DAILY_CALLS + 2,
-      demo_calls: DEMO_DAILY_CALLS,
+      sarvam_calls: CAPS.demoDailyCalls + 2,
+      demo_calls: CAPS.demoDailyCalls,
     });
   });
 
@@ -259,14 +267,14 @@ describe("the demo limits", () => {
     const row = sessionById(db, idOf(token));
     if (!row) throw new Error("no session");
     const spent = await Promise.all(
-      Array.from({ length: DEMO_SESSION_CALLS + 10 }, async () =>
-        spendSarvamCall(db, 1000, row),
+      Array.from({ length: CAPS.demoSessionCalls + 10 }, async () =>
+        spendSarvamCall(db, CAPS, row),
       ),
     );
-    expect(spent.filter(Boolean)).toHaveLength(DEMO_SESSION_CALLS);
+    expect(spent.filter(Boolean)).toHaveLength(CAPS.demoSessionCalls);
     expect(usedToday()).toEqual({
-      sarvam_calls: DEMO_SESSION_CALLS,
-      demo_calls: DEMO_SESSION_CALLS,
+      sarvam_calls: CAPS.demoSessionCalls,
+      demo_calls: CAPS.demoSessionCalls,
     });
   });
 
@@ -295,6 +303,53 @@ describe("the demo limits", () => {
   it("spends nothing on the check for a demo session that never turned the real check on", () => {
     const row = sessionById(db, idOf(session()));
     if (!row) throw new Error("no session");
-    expect(spendSarvamCall(db, 1000, row)).toBe(false);
+    expect(spendSarvamCall(db, CAPS, row)).toBe(false);
+  });
+
+  describe("raised on the server", () => {
+    function listen(token: string) {
+      return app.request(`/api/s/${token}/answers/risks`, {
+        method: "POST",
+        headers: { "content-type": "audio/webm" },
+        body: new Uint8Array([1, 2, 3]),
+      });
+    }
+
+    async function listening(): Promise<string> {
+      const token = session();
+      await post(`${token}/consent`, { recordOk: false });
+      return token;
+    }
+
+    beforeEach(() => {
+      app = mount({ demoSessionCalls: 25, demoDailyCalls: 150 });
+    });
+
+    it("lets a demo session listen up to its configured share, then stops", async () => {
+      const token = await listening();
+      db.prepare("UPDATE sessions SET real_check_calls = ? WHERE id = ?").run(
+        23,
+        idOf(token),
+      );
+      expect((await listen(token)).status).toBe(200);
+      expect((await listen(token)).status).toBe(200);
+      const stopped = await listen(token);
+      expect(stopped.status).toBe(503);
+      expect((await stopped.json()).keyless).toBe(true);
+      expect(sessionById(db, idOf(token))?.real_check_calls).toBe(25);
+    });
+
+    it("stops every demo at the configured share of the day, and leaves real sessions their calls", async () => {
+      const first = await listening();
+      expect((await listen(first)).status).toBe(200);
+      db.prepare("UPDATE usage SET sarvam_calls = ?, demo_calls = ?").run(
+        149,
+        149,
+      );
+      expect((await listen(first)).status).toBe(200);
+      expect((await listen(await listening())).status).toBe(503);
+      expect(await answer(session(false))).toBe("sarvam");
+      expect(usedToday()).toEqual({ sarvam_calls: 152, demo_calls: 150 });
+    });
   });
 });
