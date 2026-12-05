@@ -1649,6 +1649,34 @@ describe("the example", () => {
   });
 });
 
+describe("surgeon line review", () => {
+  it("sends a surgeon back to Home from a line", async () => {
+    const review = ReviewSchema.parse(
+      await (await app.request("/demo/review/hi")).json(),
+    );
+    const html = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(ProceduresReview, {
+          me: {
+            id: STAFF_IDS().surgeon,
+            name: "Dr. Mehta",
+            role: "surgeon",
+            title: "Surgeon",
+            chip: "DM",
+            hospital: "City Hospital",
+          },
+          given: { review, language: "hi" },
+        }),
+      ),
+    );
+    const back = html.match(/<a [^>]*href="\/staff"[^>]*>.*?<\/a>/g);
+    expect(back?.some((link) => link.endsWith(">Home</a>"))).toBe(true);
+    expect(html).not.toContain(`>${copy.surgeon.homeTitle}</a>`);
+  });
+});
+
 describe("sheets", () => {
   function pdf(text: string): Uint8Array {
     const stream = `BT /F1 10 Tf 20 700 Td (${text}) Tj ET`;

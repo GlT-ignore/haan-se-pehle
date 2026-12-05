@@ -469,7 +469,7 @@ export function ProceduresReview({
 
   const back =
     me.role === "surgeon"
-      ? { to: "/staff", label: copy.surgeon.homeTitle }
+      ? { to: "/staff", label: copy.surgeon.home }
       : { to: "/staff/procedures", label: text.allOperations };
 
   if (!language || failed || !review)

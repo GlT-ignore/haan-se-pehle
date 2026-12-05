@@ -801,6 +801,7 @@ export const copy = {
     verify: "Verify the record",
     notConsent:
       "Saathi explains the lines the surgeon's team reviewed and records the patient saying them back; then the patient and surgeon both sign the consent.",
+    home: "Home",
     homeTitle: "Your patients",
     homeLead: "Open a conversation to review it and sign the consent.",
     homeEmpty: "No conversations yet. The counselor creates them.",
@@ -814,6 +815,7 @@ export const copy = {
     },
     open: "Open",
     heldTitle: "Lines waiting for you",
+    heldCount: (count: number) => `${count} ${count === 1 ? "line" : "lines"}`,
     heldLead:
       "A counselor sent you these script lines. Keep the words or edit the line to send it back. The counselor makes the version live once no line is blocked.",
     heldSent: (name: string, at: string) => `Sent by ${name}, ${at}`,
