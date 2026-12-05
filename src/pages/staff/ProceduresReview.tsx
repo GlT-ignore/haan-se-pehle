@@ -546,22 +546,24 @@ export function ProceduresReview({
           {refused}
         </p>
       )}
-      <nav aria-label={text.languagesNav} className="flex flex-wrap gap-2">
-        {LANGUAGES.map((l) => (
-          <Link
-            key={l}
-            to={["/staff/procedures", procedureId, l].join("/")}
-            aria-current={l === language ? "page" : undefined}
-            lang={l}
-            className={`${chip} px-4 ${focus} ${l === language ? "border-saathi bg-saathi-tint text-saathi" : "text-ink-2"}`}
-          >
-            {LANGUAGE_NAMES[l].native}
-          </Link>
-        ))}
+      <div className="flex flex-wrap gap-2">
+        <nav aria-label={text.languagesNav} className="flex flex-wrap gap-2">
+          {LANGUAGES.map((l) => (
+            <Link
+              key={l}
+              to={["/staff/procedures", procedureId, l].join("/")}
+              aria-current={l === language ? "page" : undefined}
+              lang={l}
+              className={`${chip} px-4 ${focus} ${l === language ? "border-saathi bg-saathi-tint text-saathi" : "text-ink-2"}`}
+            >
+              {LANGUAGE_NAMES[l].native}
+            </Link>
+          ))}
+        </nav>
         <Link to={back.to} className={`${chip} px-4 text-ink-2 ${focus}`}>
           {back.label}
         </Link>
-      </nav>
+      </div>
       <section className={`${card} gap-4 p-4 lg:p-8`}>
         <div className="hidden grid-cols-3 gap-5 px-5 font-semibold text-ink-2 lg:grid">
           <p>{text.masterColumn}</p>

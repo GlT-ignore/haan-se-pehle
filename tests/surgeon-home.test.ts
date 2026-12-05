@@ -72,6 +72,7 @@ describe("surgeon home", () => {
     const html = render({});
     expect(html).toMatch(/<h1[^>]*>Dr\. Mehta<\/h1>/);
     expect(html.match(/<h1/g)).toHaveLength(1);
+    expect(/<h1 class="([^"]*)"/.exec(html)?.[1]).toContain("break-words");
   });
 
   it("puts the lines card above its own patients card", () => {
@@ -92,7 +93,7 @@ describe("surgeon home", () => {
     expect(title).toContain(text.heldTitle);
     expect(title).toMatch(/<span aria-hidden="true"[^>]*>3<\/span>/);
     expect(title).toContain(
-      `<span class="sr-only"> ${text.heldCount(3)}</span>`,
+      `<span class="sr-only"> (${text.heldCount(3)})</span>`,
     );
     expect(text.heldCount(3)).toBe("3 lines");
     expect(text.heldCount(1)).toBe("1 line");
@@ -115,7 +116,7 @@ describe("surgeon home", () => {
   });
 
   it.each([
-    ["loading", { sessions: undefined }, text.loading],
+    ["loading", { sessions: undefined }, text.homeLoading],
     ["empty", { sessions: [] }, text.homeEmpty],
     ["failed", { sessions: undefined, error: true }, text.homeLoadError],
   ])(
@@ -128,4 +129,15 @@ describe("surgeon home", () => {
       expect(html).not.toContain(text.homeLead);
     },
   );
+
+  it("keeps the refresh note inside the lines card", () => {
+    const html = render({ refreshFailed: true });
+    expect(section(html, "held-title")).toContain(copy.staff.refreshError);
+    expect(html.split(copy.staff.refreshError)).toHaveLength(2);
+  });
+
+  it("shows no refresh note when no lines are waiting", () => {
+    const html = render({ held: [], refreshFailed: true });
+    expect(html).not.toContain(copy.staff.refreshError);
+  });
 });

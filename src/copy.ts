@@ -804,6 +804,7 @@ export const copy = {
     home: "Home",
     homeTitle: "Your patients",
     homeLead: "Open a conversation to review it and sign the consent.",
+    homeLoading: "Loading your patients...",
     homeEmpty: "No conversations yet. The counselor creates them.",
     homeLoadError: "Could not load the conversations. Reload to try again.",
     homeStatus: {

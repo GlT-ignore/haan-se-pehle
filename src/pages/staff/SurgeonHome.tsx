@@ -18,7 +18,13 @@ const text = copy.surgeon;
 const openLink = `rounded-full border border-hairline px-4 py-1.5 font-semibold ${focus}`;
 const HELD_SHOWN = 5;
 
-function HeldCard({ lines }: { lines: HeldLine[] }) {
+function HeldCard({
+  lines,
+  refreshFailed,
+}: {
+  lines: HeldLine[];
+  refreshFailed: boolean;
+}) {
   const [all, setAll] = useState(false);
   return (
     <section
@@ -36,9 +42,10 @@ function HeldCard({ lines }: { lines: HeldLine[] }) {
         >
           {lines.length}
         </span>
-        <span className="sr-only">{` ${text.heldCount(lines.length)}`}</span>
+        <span className="sr-only">{` (${text.heldCount(lines.length)})`}</span>
       </h2>
       <p className="text-ink-2">{text.heldLead}</p>
+      {refreshFailed && <p className="text-ink-3">{copy.staff.refreshError}</p>}
       <ul className="divide-y divide-hairline">
         {(all ? lines : lines.slice(0, HELD_SHOWN)).map((line) => (
           <li
@@ -112,7 +119,7 @@ function PatientsCard({
       )}
       {!sessions && !error && (
         <p role="status" className="pb-4 text-ink-2">
-          {text.loading}
+          {text.homeLoading}
         </p>
       )}
       {sessions?.length === 0 && (
@@ -177,16 +184,17 @@ export function SurgeonHomeView({
     <div className="min-h-dvh">
       <StaffTopBar me={me} context={text.context} help={text.help} />
       <main className="mx-auto flex max-w-4xl flex-col gap-5 px-4 pt-4 pb-12 lg:px-8 lg:pt-8">
-        <h1 className="text-title-sm font-semibold lg:text-title">{me.name}</h1>
+        <h1 className="text-title-sm font-semibold break-words lg:text-title">
+          {me.name}
+        </h1>
         {heldError && (
           <p role="alert" className="text-ramesh">
             {text.heldLoadError}
           </p>
         )}
-        {refreshFailed && held && (
-          <p className="text-ink-3">{copy.staff.refreshError}</p>
+        {held && held.length > 0 && (
+          <HeldCard lines={held} refreshFailed={refreshFailed} />
         )}
-        {held && held.length > 0 && <HeldCard lines={held} />}
         <PatientsCard sessions={sessions} error={error} />
       </main>
     </div>

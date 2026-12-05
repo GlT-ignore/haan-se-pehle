@@ -1649,32 +1649,47 @@ describe("the example", () => {
   });
 });
 
-describe("surgeon line review", () => {
-  it("sends a surgeon back to Home from a line", async () => {
-    const review = ReviewSchema.parse(
-      await (await app.request("/demo/review/hi")).json(),
-    );
-    const html = renderToStaticMarkup(
-      createElement(
-        MemoryRouter,
-        null,
-        createElement(ProceduresReview, {
-          me: {
-            id: STAFF_IDS().surgeon,
-            name: "Dr. Mehta",
-            role: "surgeon",
-            title: "Surgeon",
-            chip: "DM",
-            hospital: "City Hospital",
-          },
-          given: { review, language: "hi" },
-        }),
-      ),
-    );
-    const back = html.match(/<a [^>]*href="\/staff"[^>]*>.*?<\/a>/g);
-    expect(back?.some((link) => link.endsWith(">Home</a>"))).toBe(true);
-    expect(html).not.toContain(`>${copy.surgeon.homeTitle}</a>`);
-  });
+describe("line review back link", () => {
+  it.each([
+    ["surgeon", "Dr. Mehta", "/staff", copy.surgeon.home],
+    [
+      "counselor",
+      "Sunita R.",
+      "/staff/procedures",
+      copy.procedures.allOperations,
+    ],
+  ] as const)(
+    "puts the %s's back link after the languages, not in them",
+    async (role, name, to, label) => {
+      const review = ReviewSchema.parse(
+        await (await app.request("/demo/review/hi")).json(),
+      );
+      const html = renderToStaticMarkup(
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(ProceduresReview, {
+            me: {
+              id: STAFF_IDS()[role],
+              name,
+              role,
+              title: role,
+              chip: "XX",
+              hospital: "City Hospital",
+            },
+            given: { review, language: "hi" },
+          }),
+        ),
+      );
+      expect(html).toMatch(
+        new RegExp(
+          `<nav aria-label="${copy.procedures.languagesNav}"[^>]*>(?:(?!</nav>).)*</nav><a [^>]*href="${to}"[^>]*>${label}</a>`,
+          "s",
+        ),
+      );
+      expect(html).not.toContain(`>${copy.surgeon.homeTitle}</a>`);
+    },
+  );
 });
 
 describe("sheets", () => {
