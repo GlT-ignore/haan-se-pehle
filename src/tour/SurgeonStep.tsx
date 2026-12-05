@@ -10,7 +10,7 @@ import { AUTOGRAPHS } from "./script.ts";
 import { useStep, type StepProps } from "./step.ts";
 
 const say = copy.tour.captions;
-const MS = { settle: 400, point: 3200, sign: 2000, end: 1500 };
+const MS = { settle: 400, point: 3200, sign: 2000, code: 1200, end: 1500 };
 
 export const surgeonMs = (
   language: Language,
@@ -28,7 +28,7 @@ export const surgeonMs = (
           tap,
       ],
       [say.answered, tap],
-      [say.sign, SCROLL_MS + 2 * MS.sign + tap],
+      [say.sign, SCROLL_MS + MS.code + tap + 2 * MS.sign + tap],
       [say.closed, MS.point + SCROLL_MS],
       [say.verify, 0],
     ]) +
@@ -98,6 +98,10 @@ export function SurgeonStep({
 
     await d.say(say.sign);
     await d.scrollTo(await d.element("#close"), "start");
+    const code = await d.element<HTMLInputElement>("[data-patient-code] input");
+    await d.type(code, demo.otp, MS.code);
+    await d.tap('[data-tour="patient-code"]');
+    await d.until(() => !d.find("[data-patient-code] input"));
     setAutographs({ patient: AUTOGRAPHS.patient });
     await d.wait(MS.sign);
     setAutographs(AUTOGRAPHS);

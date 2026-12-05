@@ -230,7 +230,14 @@ export function PatientEnd({
         )}
       </div>
       {closed && (
-        <p className="text-ink-2">{pair(text.formSigned, language)}</p>
+        <p className="text-ink-2">
+          {pair(
+            recap.signedAs === "consent"
+              ? text.formSigned
+              : text.formSignedTalk,
+            language,
+          )}
+        </p>
       )}
       <div className="flex flex-col gap-0.5">
         <p lang={language} className="font-semibold text-ink-2">

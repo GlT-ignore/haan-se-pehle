@@ -98,7 +98,13 @@ export function RecordPrint() {
       <header className="flex flex-col gap-1 border-b-2 border-ink pb-3">
         <p className="font-semibold">{record.hospital}</p>
         <h1 className="text-2xl font-semibold">{text.printTitle}</h1>
-        {!s.closedAt && <p className="font-semibold">{text.unsigned}</p>}
+        {!s.closedAt && (
+          <p className="font-semibold">
+            {s.declinedAt
+              ? surgeon.declinedLine(clock(s.declinedAt))
+              : text.unsigned}
+          </p>
+        )}
         <p>{surgeon.notConsent}</p>
       </header>
 
@@ -135,7 +141,9 @@ export function RecordPrint() {
         <p>
           {[
             voice,
-            !s.voiceKept &&
+            s.declinedAt && surgeon.declinedChip(clock(s.declinedAt)),
+            !s.declinedAt &&
+              !s.voiceKept &&
               s.recordingStoppedAt &&
               surgeon.stoppedChip(clock(s.recordingStoppedAt)),
             s.identity && surgeon.identityChip(s.identity.matched),
@@ -263,6 +271,11 @@ export function RecordPrint() {
                   {surgeon.stoppedLine(sinceStart(entry.at, s.startedAt))}
                 </span>
               )}
+              {entry.kind === "declined" && (
+                <span className="font-semibold">
+                  {surgeon.declinedLine(sinceStart(entry.at, s.startedAt))}
+                </span>
+              )}
               {entry.kind === "discussed" && (
                 <>
                   <span className="font-semibold">
@@ -287,7 +300,13 @@ export function RecordPrint() {
 
       <section className={box}>
         <h2 className={heading}>{text.signaturesTitle}</h2>
-        <p className="font-semibold">{both(surgeon.statement)}</p>
+        <p className="font-semibold">
+          {both(
+            s.signedAs === "consent"
+              ? surgeon.statement
+              : surgeon.statementTalk,
+          )}
+        </p>
         <div className="grid grid-cols-2 gap-4">
           {record.signatures.map((sig) => (
             <figure key={sig.signer} className="flex flex-col gap-1">
@@ -323,7 +342,13 @@ export function RecordPrint() {
           </p>
         )}
         <p>{text.honest}</p>
-        {!s.closedAt && <p className="font-semibold">{text.unsigned}</p>}
+        {!s.closedAt && (
+          <p className="font-semibold">
+            {s.declinedAt
+              ? surgeon.declinedLine(clock(s.declinedAt))
+              : text.unsigned}
+          </p>
+        )}
       </section>
 
       <a

@@ -51,6 +51,12 @@ describe("openDb migration for who sent a line to the doctor", () => {
       UPDATE procedure_lines SET with_doctor = 1 WHERE id = (SELECT min(id) FROM procedure_lines);
       ALTER TABLE procedure_lines DROP COLUMN doctor_sent_by;
       ALTER TABLE procedure_lines DROP COLUMN doctor_sent_at;
+      DROP TRIGGER sessions_keep_closed;
+      ALTER TABLE sessions DROP COLUMN declined_at;
+      ALTER TABLE sessions DROP COLUMN demo_code;
+      CREATE TRIGGER sessions_keep_closed BEFORE DELETE ON sessions
+        WHEN OLD.closed_at IS NOT NULL AND OLD.is_demo = 0
+        BEGIN SELECT RAISE(ABORT, 'a closed session is kept'); END;
       PRAGMA user_version = 15;`);
     const lines = old
       .prepare(`SELECT * FROM procedure_lines WHERE ${NOT_EXAMPLE} ORDER BY id`)
@@ -58,7 +64,14 @@ describe("openDb migration for who sent a line to the doctor", () => {
     old.close();
     const db = openDb(dir);
     try {
-      expect(db.pragma("user_version", { simple: true })).toBe(16);
+      expect(db.pragma("user_version", { simple: true })).toBe(17);
+      expect(
+        db
+          .prepare(
+            "SELECT COUNT(*) AS n FROM sessions WHERE declined_at IS NOT NULL",
+          )
+          .get(),
+      ).toEqual({ n: 0 });
       expect(
         db
           .prepare(

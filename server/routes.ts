@@ -59,17 +59,17 @@ import { versionClips } from "./generate.ts";
 import { liveVersion, liveVersions, loadVersion } from "./procedures.ts";
 import {
   codeEntered,
+  declineEconsent,
   gateOf,
   identityTries,
   partStates,
   partTapped,
   recapOf,
   setPass,
-  stopRecording,
   takeCodeTry,
 } from "./patient.ts";
-import { appendEvent, closedRace, sealed } from "./record.ts";
-import { pinMatches } from "./staff.ts";
+import { appendEvent, CLOSED, closedRace, sealed } from "./record.ts";
+import { pinMatches, shortName, staffById } from "./staff.ts";
 import {
   ANSWER_TRANSLATE_MAX_CHARS,
   check,
@@ -127,7 +127,8 @@ const CODE_LOCKED = {
   error: "This link is locked. Ask your counselor for a new code.",
   otp: "locked",
 };
-const STOPPED = { heard: false, stopped: true } as const;
+// Saying stop only asks: the patient confirms on screen before the e-consent ends.
+const ASKS_TO_STOP = { heard: false, stopped: true } as const;
 
 const spokenJsonLimit = limitBody(MAX_SPOKEN_JSON_BYTES);
 const audioLimit = limitBody(MAX_AUDIO_BYTES, "The recording is too large.");
@@ -152,8 +153,9 @@ async function englishOf(
   return translated.kind === "ok" ? translated.english : undefined;
 }
 
-// Any Sarvam failure falls back to the keyword check, so an answer is never lost.
-// The model can only add Covered points. Each yes from paid spends one call from the day's budget.
+// Any Sarvam failure falls back to the keyword check, so an answer is never lost. When the model runs, a point counts
+// only if the model quotes it: key words alone can say a point without meaning it. Each yes from paid spends one call
+// from the day's budget.
 // Hints quote the patient but hold no cue word of the point: shown to the surgeon on an open point, never Covered.
 export async function checkAnswer(
   part: Part,
@@ -184,9 +186,7 @@ export async function checkAnswer(
   );
   const covered = part.points
     .map((p) => p.id)
-    .filter(
-      (id) => keyword.covered.includes(id) || quoted.covered.includes(id),
-    );
+    .filter((id) => quoted.covered.includes(id));
   return {
     kind: "sarvam" as const,
     covered,
@@ -307,6 +307,18 @@ export function apiRoutes(
     return c.json(config);
   });
 
+  // A locked patient cannot ask "your counselor" without knowing who that is.
+  const lockedFor = (session: SessionRow) => {
+    const counselor =
+      session.counselor_id === undefined
+        ? undefined
+        : staffById(db, session.counselor_id);
+    return {
+      ...CODE_LOCKED,
+      counselor: counselor && shortName(counselor.name),
+    };
+  };
+
   // Before the gate. Works after the close so the patient can open the summary on a new device, but the sealed
   // record gets no event.
   api.post("/s/:token/otp", requireJson, jsonLimit, async (c) => {
@@ -318,7 +330,7 @@ export function apiRoutes(
     if (gateOf(c, session) !== "needed" && gateOf(c, session) !== "locked")
       return c.body(null, 204);
     const counted = takeCodeTry(db, session.id);
-    if (counted.kind === "locked") return c.json(CODE_LOCKED, 423);
+    if (counted.kind === "locked") return c.json(lockedFor(session), 423);
     if (
       session.otp_hash &&
       (await pinMatches(parsed.data.code, session.otp_hash))
@@ -336,8 +348,9 @@ export function apiRoutes(
         },
         401,
       );
-    if (!session.closed_at) appendEvent(db, session.id, "otp.locked", {});
-    return c.json(CODE_LOCKED, 423);
+    if (!session.closed_at && counted.left === 0)
+      appendEvent(db, session.id, "otp.locked", {});
+    return c.json(lockedFor(session), 423);
   });
 
   const gate = createMiddleware(async (c, next) => {
@@ -345,8 +358,11 @@ export function apiRoutes(
     const pass = session && gateOf(c, session);
     // A closed session gets no new code, so the patient page shows that the talk is done instead of a dead end.
     const closed = session?.closed_at !== undefined;
-    if (pass === "needed") return c.json({ ...CODE_NEEDED, closed }, 401);
-    if (pass === "locked") return c.json({ ...CODE_LOCKED, closed }, 401);
+    const declined = session?.declined_at !== undefined;
+    if (pass === "needed")
+      return c.json({ ...CODE_NEEDED, closed, declined }, 401);
+    if (session && pass === "locked")
+      return c.json({ ...lockedFor(session), closed, declined }, 401);
     await next();
   });
   api.use("/s/:token", gate);
@@ -368,6 +384,7 @@ export function apiRoutes(
         guardianName: row.guardian_name,
         guardianRelation: row.guardian_relation,
         recordingStopped: row.recording_stopped_at !== undefined,
+        declinedAt: row.declined_at,
         idCode: row.id_code ?? "",
         identityDone: !row.id_code || identityTries(db, row.id).done,
         ended: partStates(db, row, procedure).every((p) => p.finished),
@@ -506,6 +523,8 @@ export function apiRoutes(
     if (heard instanceof Response) return heard;
     const recordOk = yesOrNo(heard.text);
     if (recordOk === undefined) return c.json({ understood: false });
+    // A spoken no is not saved: the patient confirms the stop on screen first.
+    if (!recordOk) return c.json({ understood: true, recordOk });
     const chosen = chooseRecording(session, recordOk, {
       source: heard.source,
       words: heard.text,
@@ -542,10 +561,7 @@ export function apiRoutes(
       }
       const words = await hearWords(c, session, spoken);
       if (words instanceof Response) return words;
-      if (asksToStopRecording(words.text)) {
-        stopRecording(db, session, { source: words.source, words: words.text });
-        return c.json(STOPPED);
-      }
+      if (asksToStopRecording(words.text)) return c.json(ASKS_TO_STOP);
       if (isUnheard(words.text, part.points)) return c.json({ heard: false });
 
       const checked = await checkAnswer(
@@ -658,10 +674,7 @@ export function apiRoutes(
     const words = await spokenOf(c, session);
     if (words instanceof Response) return words;
     if (words.text === "") return c.json({ heard: false });
-    if (asksToStopRecording(words.text)) {
-      stopRecording(db, session, { source: words.source, words: words.text });
-      return c.json(STOPPED);
-    }
+    if (asksToStopRecording(words.text)) return c.json(ASKS_TO_STOP);
     const matched = saidCode(words.text, session.id_code);
     db.transaction(() => {
       const clip =
@@ -688,13 +701,12 @@ export function apiRoutes(
     });
   });
 
-  api.post("/s/:token/stop-recording", requireJson, jsonLimit, (c) => {
+  // A second tap from another tab finds it already declined and gets the same answer.
+  api.post("/s/:token/decline", requireJson, jsonLimit, (c) => {
     const session = findByPatientToken(db, c.req.param("token"));
     if (!session) return c.json(GONE, 404);
-    const closed = sealed(c, session);
-    if (closed) return closed;
-    if (session.record_ok === undefined) return c.json(RECORD_FIRST, 409);
-    stopRecording(db, session, { source: "tap" });
+    if (session.closed_at) return c.json(CLOSED, 409);
+    declineEconsent(db, session);
     return c.body(null, 204);
   });
 
@@ -770,10 +782,7 @@ export function apiRoutes(
       const words = await spokenOf(c, session);
       if (words instanceof Response) return words;
       if (words.text === "") return c.json({ heard: false });
-      if (asksToStopRecording(words.text)) {
-        stopRecording(db, session, { source: words.source, words: words.text });
-        return c.json(STOPPED);
-      }
+      if (asksToStopRecording(words.text)) return c.json(ASKS_TO_STOP);
       const text = finalQuestion(words.text);
       const lastPart = procedureOf(session).parts.at(-1);
       if (text && lastPart)

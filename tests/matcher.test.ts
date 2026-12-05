@@ -9,10 +9,9 @@ import { gallbladder, risks } from "./content.ts";
 
 describe("match", () => {
   it("covers bleeding and infection from Ramesh's first answer", () => {
-    expect(match(risks.points, "bleeding aur infection").covered).toEqual([
-      "bleeding",
-      "infection",
-    ]);
+    expect(
+      match(risks.points, "bleeding aur infection ho sakta hai").covered,
+    ).toEqual(["bleeding", "infection"]);
   });
 
   it("covers two risks and saves the leave question", () => {
@@ -34,10 +33,6 @@ describe("match", () => {
     ).toEqual(["bile_leak", "open_cut"]);
   });
 
-  it("covers bleeding from the single word khoon", () => {
-    expect(match(risks.points, "khoon").covered).toEqual(["bleeding"]);
-  });
-
   it("matches Devanagari answers", () => {
     expect(
       match(risks.points, "खून बह सकता है और पित्त रिस सकता है").covered,
@@ -55,6 +50,114 @@ describe("match", () => {
     const result = match(risks.points, "kya infection hoga");
     expect(result.covered).toEqual([]);
     expect(result.questions).toEqual(["kya infection hoga"]);
+  });
+});
+
+describe("match: key words alone or as a list cover nothing", () => {
+  const recovery = gallbladder.parts.find((p) => p.id === "recovery");
+  if (!recovery) throw new Error("No recovery part");
+
+  it("does not cover a point from a single key word", () => {
+    expect(match(risks.points, "bile").covered).toEqual([]);
+    expect(match(risks.points, "khoon").covered).toEqual([]);
+    expect(match(recovery.points, "pain").covered).toEqual([]);
+    expect(match(recovery.points, "yellow eyes").covered).toEqual([]);
+  });
+
+  it("does not cover points from a list of key words", () => {
+    expect(
+      match(recovery.points, "bile pain 2 weeks yellow eyes hospital").covered,
+    ).toEqual([]);
+    expect(
+      match(risks.points, "bleeding, infection, bile leak.").covered,
+    ).toEqual([]);
+  });
+
+  it("covers a point said in a sentence with a verb, in each language", () => {
+    expect(match(risks.points, "bile can leak").covered).toEqual(["bile_leak"]);
+    expect(
+      match(gallbladder.parts[0].points, "they remove the gallbladder").covered,
+    ).toEqual(["removal"]);
+    expect(match(risks.points, "खून बह सकता है").covered).toEqual(["bleeding"]);
+    expect(match(recovery.points, "రెండు వారాల్లో పనికి వెళ్తాను").covered).toEqual([
+      "back_to_work",
+    ]);
+  });
+});
+
+describe("match: the verb rule, in each language", () => {
+  const recovery = gallbladder.parts.find((p) => p.id === "recovery");
+  if (!recovery) throw new Error("No recovery part");
+  const about = gallbladder.parts[0];
+
+  it.each([
+    ["dard, do hafte, bukhar", recovery.points],
+    ["bleeding aur infection", risks.points],
+    ["operation bleeding infection", risks.points],
+    ["it bleeding infection bile leak", risks.points],
+    ["surgery camera", about.points],
+    ["రక్తం, ఇన్ఫెక్షన్, రాయి", risks.points],
+    ["thank you doctor, bleeding infection", risks.points],
+  ])("finds no verb in %j", (text, points) => {
+    expect(match(points, text).covered).toEqual([]);
+  });
+
+  it.each([
+    ["Pain goes away in a week", recovery.points, "pain"],
+    ["The operation uses keyhole surgery", about.points, "keyhole"],
+    ["teen hafte baad kaam pe jaunga", recovery.points, "back_to_work"],
+    ["मैं दो हफ्ते में काम पर जाता हूँ", recovery.points, "back_to_work"],
+    ["రెండు వారాల్లో పనికి వెళ్తాం", recovery.points, "back_to_work"],
+    ["కొంత నొప్పి ఉంటది", recovery.points, "pain"],
+    ["బ్లీడింగ్, ఇన్ఫెక్షన్ లాంటి రిస్క్‌లు ఉన్నాయి.", risks.points, "bleeding"],
+    ["జ్వరం వస్తే డాక్టర్‌కి ఫోన్ చేయండి.", recovery.points, "warning_signs"],
+    ["ఇన్ఫెక్షన్ అవుతది", risks.points, "infection"],
+    ["इन्फेक्शन का खतरा रहता", risks.points, "infection"],
+    ["aaram karna chahiye, kuch din dard", recovery.points, "pain"],
+  ])("finds the verb in %j", (text, points, point) => {
+    expect(match(points, text).covered).toContain(point);
+  });
+});
+
+describe("confirmQuoted: key words alone or as a list cover nothing", () => {
+  it("covers nothing from a list the model quotes item by item", () => {
+    expect(
+      confirmQuoted(risks.points, "bleeding, infection, bile leak.", [
+        { id: "bleeding", quote: "bleeding" },
+        { id: "infection", quote: "infection" },
+        { id: "bile_leak", quote: "bile leak" },
+      ]).covered,
+    ).toEqual([]);
+    expect(
+      confirmQuoted(risks.points, "khoon", [{ id: "bleeding", quote: "khoon" }])
+        .covered,
+    ).toEqual([]);
+  });
+
+  it("covers nothing from a list before a filler sentence", () => {
+    expect(
+      confirmQuoted(risks.points, "Khoon, infection, bile. Theek hai.", [
+        { id: "bleeding", quote: "khoon" },
+        { id: "infection", quote: "infection" },
+      ]).covered,
+    ).toEqual([]);
+  });
+
+  it("covers nothing from a list after a filler sentence", () => {
+    expect(
+      confirmQuoted(risks.points, "Theek hai. Khoon, infection, bile.", [
+        { id: "bleeding", quote: "khoon" },
+        { id: "infection", quote: "infection" },
+      ]).covered,
+    ).toEqual([]);
+  });
+
+  it("still covers a quote across a sentence end when the run has a verb", () => {
+    expect(
+      confirmQuoted(risks.points, "Bada. Chira lag sakta hai", [
+        { id: "open_cut", quote: "bada chira" },
+      ]).covered,
+    ).toEqual(["open_cut"]);
   });
 });
 

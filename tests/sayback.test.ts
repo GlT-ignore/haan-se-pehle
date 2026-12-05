@@ -372,6 +372,11 @@ describe("spoken recording choice", () => {
         ? { understood: false }
         : { understood: true, recordOk },
     );
+    // Only a yes is saved; a no waits for the patient to confirm the stop on screen.
+    const saved = db
+      .prepare("SELECT record_ok FROM sessions WHERE patient_token = ?")
+      .get(token) as { record_ok: number | null };
+    expect(saved.record_ok).toBe(recordOk === true ? 1 : null);
   });
 
   it("spends no turn once the choice is saved", async () => {
@@ -398,7 +403,10 @@ describe("with a Sarvam key", () => {
     transcript = "khoon beh sakta hai. Bada. Chira lag sakta hai";
     sttStatus = 200;
     modelQuestions = [];
-    modelCovered = [{ id: "open_cut", quote: "bada chira" }];
+    modelCovered = [
+      { id: "bleeding", quote: "khoon beh sakta hai" },
+      { id: "open_cut", quote: "bada chira" },
+    ];
     translateStatus = 200;
     vi.stubEnv("SARVAM_API_KEY", "test-key-not-real");
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -411,8 +419,7 @@ describe("with a Sarvam key", () => {
         return json({ transcript, language_code: "hi-IN" }, sttStatus);
       if (path === "/translate")
         return json({ translated_text: " Blood can flow. " }, translateStatus);
-      // The keyword check finds bleeding but not "bada chira" across the sentence end, so open_cut proves the quote
-      // was used.
+      // The keyword check cannot read "bada chira" across the sentence end, so open_cut proves the quote was used.
       return json({
         choices: [
           {
@@ -569,7 +576,7 @@ describe("with a Sarvam key", () => {
       "a quote with only another point's cue words",
       "khoon beh sakta hai",
       [["infection", "khoon beh sakta hai"]],
-      ["bleeding"],
+      [],
     ],
     [
       "one quote given for two points",
@@ -613,12 +620,12 @@ describe("with a Sarvam key", () => {
     expect((await res.json()).covered).toEqual([]);
   });
 
-  it("keeps a point the keyword check finds when the model misses it", async () => {
+  it("leaves a point the key words state To discuss when the model does not quote it", async () => {
     transcript = "khoon beh sakta hai aur bada. Chira lag sakta hai";
     modelCovered = [{ id: "open_cut", quote: "Bada. Chira." }];
     const token = await session("hi", false);
     const heard = await (await sendAudio(token)).json();
-    expect(heard.covered).toEqual(["bleeding", "open_cut"]);
+    expect(heard.covered).toEqual(["open_cut"]);
   });
 
   function savedEnglish(): unknown {

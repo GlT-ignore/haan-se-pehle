@@ -267,6 +267,14 @@ const MIGRATIONS = [
   ALTER TABLE usage ADD COLUMN demo_calls INTEGER NOT NULL DEFAULT 0;`,
   `ALTER TABLE procedure_lines ADD COLUMN doctor_sent_by INTEGER REFERENCES staff(id);
   ALTER TABLE procedure_lines ADD COLUMN doctor_sent_at TEXT;`,
+  // declined_at: the patient stopped the recorded e-consent, and the record stays as evidence like a closed one.
+  // demo_code: a public demo's code, kept so any device can sign the demo.
+  `ALTER TABLE sessions ADD COLUMN declined_at TEXT;
+  ALTER TABLE sessions ADD COLUMN demo_code TEXT;
+  DROP TRIGGER sessions_keep_closed;
+  CREATE TRIGGER sessions_keep_closed BEFORE DELETE ON sessions
+    WHEN (OLD.closed_at IS NOT NULL OR OLD.declined_at IS NOT NULL) AND OLD.is_demo = 0
+    BEGIN SELECT RAISE(ABORT, 'a closed session is kept'); END;`,
 ];
 
 const ID_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -321,6 +329,8 @@ export type SessionRow = {
   assisted_by: string | undefined;
   record_ok: number | undefined;
   recording_stopped_at: string | undefined;
+  declined_at: string | undefined;
+  demo_code: string | undefined;
   speech_calls: number;
   is_demo: number;
   real_check: number;
@@ -514,7 +524,7 @@ export function findBySummaryToken(
 ): SessionRow | undefined {
   return sessionWhere(
     db,
-    "summary_token = ? AND (expires_at > ? OR closed_at IS NOT NULL)",
+    "summary_token = ? AND (expires_at > ? OR closed_at IS NOT NULL OR declined_at IS NOT NULL)",
     token,
     new Date().toISOString(),
   );
@@ -794,12 +804,12 @@ export function sessionQuestions(
     .all(sessionId) as { part_id: string; text: string }[];
 }
 
-// A closed session is the record, so it is never purged.
+// A closed or declined session is the record, so it is never purged.
 export function purgeExpired(db: Database.Database): void {
   const now = new Date().toISOString();
   db.transaction(() => {
     db.prepare(
-      "DELETE FROM sessions WHERE expires_at <= ? AND (closed_at IS NULL OR is_demo = 1)",
+      "DELETE FROM sessions WHERE expires_at <= ? AND ((closed_at IS NULL AND declined_at IS NULL) OR is_demo = 1)",
     ).run(now);
     db.prepare("DELETE FROM staff_sessions WHERE expires_at <= ?").run(now);
   })();
@@ -812,7 +822,7 @@ export function findPatientLink(
 ): SessionRow | undefined {
   return sessionWhere(
     db,
-    "patient_token = ? AND (expires_at > ? OR closed_at IS NOT NULL)",
+    "patient_token = ? AND (expires_at > ? OR closed_at IS NOT NULL OR declined_at IS NOT NULL)",
     token,
     new Date().toISOString(),
   );

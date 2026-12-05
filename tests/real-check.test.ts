@@ -353,3 +353,37 @@ describe("the demo limits", () => {
     });
   });
 });
+
+describe("the model must agree when it runs", () => {
+  it("leaves a point the key words state To discuss when the model does not confirm it", async () => {
+    const token = session(false);
+    await post(`${token}/consent`, { recordOk: false });
+    const res = await post(`${token}/answers/risks`, {
+      text: "khoon beh sakta hai aur infection ho sakta hai",
+      source: "typed",
+    });
+    expect(res.status).toBe(200);
+    const saved = db
+      .prepare("SELECT check_kind, covered FROM answers ORDER BY id DESC")
+      .get() as { check_kind: string; covered: string };
+    expect(saved.check_kind).toBe("sarvam");
+    expect(JSON.parse(saved.covered)).toEqual(["bleeding"]);
+  });
+
+  it("still counts the key words when the model fails", async () => {
+    fetchMock.mockImplementation(
+      async () => new Response("down", { status: 500 }),
+    );
+    const token = session(false);
+    await post(`${token}/consent`, { recordOk: false });
+    await post(`${token}/answers/risks`, {
+      text: "khoon beh sakta hai aur infection ho sakta hai",
+      source: "typed",
+    });
+    const saved = db
+      .prepare("SELECT check_kind, covered FROM answers ORDER BY id DESC")
+      .get() as { check_kind: string; covered: string };
+    expect(saved.check_kind).toBe("keyword");
+    expect(JSON.parse(saved.covered)).toEqual(["bleeding", "infection"]);
+  });
+});

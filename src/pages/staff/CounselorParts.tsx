@@ -40,6 +40,7 @@ const STATUS_STYLE: Record<SessionStatus, string> = {
   ready: "bg-ink text-surface",
   closed: "border border-ink text-ink",
   locked: "bg-ramesh-tint text-ramesh",
+  declined: "bg-ramesh-tint text-ramesh",
 };
 
 export function StatusChip({ status }: { status: SessionStatus }) {

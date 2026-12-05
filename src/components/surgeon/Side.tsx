@@ -197,10 +197,12 @@ function Entry({
         )}
       </li>
     );
-  if (entry.kind === "stopped")
+  if (entry.kind === "stopped" || entry.kind === "declined")
     return (
       <li className="px-4 py-3 font-semibold text-ink-2">
-        {text.stoppedLine(sinceStart(entry.at, startedAt))}
+        {(entry.kind === "stopped" ? text.stoppedLine : text.declinedLine)(
+          sinceStart(entry.at, startedAt),
+        )}
       </li>
     );
   return (

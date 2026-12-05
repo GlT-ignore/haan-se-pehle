@@ -137,8 +137,14 @@ async function resolveAll(desk: Desk) {
       ).toBe(204);
 }
 
-const close = (desk: Desk) =>
-  post(`record/${desk.summary}/close`, { patient: PNG, surgeon: PNG }, mehta);
+const close = async (desk: Desk) => {
+  await post(`record/${desk.summary}/patient-code`, { code: desk.otp }, mehta);
+  return post(
+    `record/${desk.summary}/close`,
+    { patient: PNG, surgeon: PNG },
+    mehta,
+  );
+};
 
 beforeEach(async () => {
   vi.stubEnv("SARVAM_API_KEY", undefined);
@@ -181,7 +187,7 @@ describe("the seal on the counselor and patient writes", () => {
     const typed = { text: "what can I eat after?", source: "typed" };
     const refused = [
       await post(`s/${desk.token}/identity`, typed, cookie),
-      await post(`s/${desk.token}/stop-recording`, {}, cookie),
+      await post(`s/${desk.token}/decline`, {}, cookie),
       await post(
         `s/${desk.token}/answers/risks/tapped`,
         { pointIds: ["bleeding"] },
@@ -331,13 +337,13 @@ describe("identity, guardian, assisted and stop on the record", () => {
       cookie,
     );
     await say(desk, cookie, "about", "they take out the gallbladder");
-    expect(
-      (await post(`s/${desk.token}/stop-recording`, {}, cookie)).status,
-    ).toBe(204);
     await post(
       `s/${desk.token}/answers/risks/tapped`,
       { pointIds: ["bleeding"] },
       cookie,
+    );
+    expect((await post(`s/${desk.token}/decline`, {}, cookie)).status).toBe(
+      204,
     );
 
     const view = await record(desk);
@@ -349,13 +355,13 @@ describe("identity, guardian, assisted and stop on the record", () => {
       assistedBy: "Sunita R.",
       voiceKept: false,
     });
-    expect(view.session.recordingStoppedAt).toBeDefined();
+    expect(view.session.declinedAt).toBeDefined();
     const matched = desk.code === "0000";
     expect(view.session.identity?.matched).toBe(matched);
     const kinds = view.transcript
       .filter((e) => e.kind !== "saathi")
       .map((e) => e.kind);
-    expect(kinds).toEqual(["identity", "patient", "stopped", "tapped"]);
+    expect(kinds).toEqual(["identity", "patient", "tapped", "declined"]);
     for (const entry of view.transcript)
       if (entry.kind === "patient" || entry.kind === "tapped")
         expect(entry.assistedBy).toBe("Sunita R.");
@@ -369,14 +375,14 @@ describe("identity, guardian, assisted and stop on the record", () => {
       "recording.chosen",
       "identity.checked",
       "answer.saved",
-      "recording.stopped",
       "points.tapped",
+      "econsent.declined",
     ]);
     expect(steps.find((s) => s.type === "assist.started")?.detail).toBe(
       "Sunita R.",
     );
-    expect(steps.find((s) => s.type === "recording.stopped")?.detail).toBe(
-      "Tapped Stop recording",
+    expect(steps.find((s) => s.type === "econsent.declined")?.detail).toBe(
+      "Confirmed Stop on screen",
     );
     expect(steps.find((s) => s.type === "identity.checked")?.detail).toBe(
       matched ? "Code matched" : "Code did not match",

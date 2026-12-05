@@ -117,7 +117,7 @@ export function SurgeonRecord({
             record={record}
             onRefresh={closed ? undefined : reload}
           />
-          {!record.canAct && !closed && (
+          {!record.canAct && !closed && !record.session.declinedAt && (
             <p className="rounded-2xl bg-saathi-tint px-4 py-3 text-saathi">
               {text.signInToAct}{" "}
               <Link
@@ -156,7 +156,7 @@ export function SurgeonRecord({
               token={token}
               surgeonName={record.actor ?? ""}
               autographs={tour?.autographs}
-              onClosed={reload}
+              onReload={reload}
             />
           )}
           <p className="border-t border-hairline pt-4 font-semibold text-ink-2">

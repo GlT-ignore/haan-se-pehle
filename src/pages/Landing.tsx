@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { RefusedError, startDemo } from "../api.ts";
+import { RefusedError, startDemo, turnOnRealCheck } from "../api.ts";
 import { Icon } from "../components/Icon.tsx";
 import { card, focus, pill } from "../components/styles.ts";
 import { copy } from "../copy.ts";
@@ -22,6 +22,12 @@ export function Landing() {
     setError(undefined);
     try {
       const demo = await startDemo("hi");
+      // Visitors get the AI check real patients get; without a key or calls left, the basic check carries on.
+      try {
+        await turnOnRealCheck(demo.patientToken);
+      } catch (err) {
+        console.error("Could not turn on the real check for the demo", err);
+      }
       await navigate(`/s/${demo.patientToken}`);
     } catch (err) {
       console.error("Could not open a demo conversation", err);

@@ -49,6 +49,8 @@ export const SaathiSchema = z.object({
   identityAgain: SpokenText,
   guardianGreeting: SpokenText,
   stopConfirm: SpokenText,
+  stopAsk: SpokenText,
+  declined: SpokenText,
   tapPrompt: SpokenText,
   finalQuestion: SpokenText,
 });
@@ -175,6 +177,7 @@ export const PatientViewSchema = z.object({
     guardianName: z.string().optional(),
     guardianRelation: z.string().optional(),
     recordingStopped: z.boolean(),
+    declinedAt: z.string().optional(),
     idCode: z.string(),
     identityDone: z.boolean(),
     ended: z.boolean(),
@@ -346,6 +349,7 @@ export const SessionStatusSchema = z.enum([
   "ready",
   "closed",
   "locked",
+  "declined",
 ]);
 
 export const CounselorSessionRowSchema = z.object({
@@ -401,6 +405,8 @@ export const OtpGateSchema = z.object({
   otp: z.enum(["needed", "locked"]),
   triesLeft: z.number().int().optional(),
   closed: z.boolean().optional(),
+  declined: z.boolean().optional(),
+  counselor: z.string().min(1).optional(),
 });
 
 export const IdentityHeardSchema = z.discriminatedUnion("heard", [
@@ -434,6 +440,7 @@ export const PatientRecapSchema = z.object({
   ),
   questions: z.array(z.string()),
   closedAt: z.string().optional(),
+  signedAs: z.enum(["talk", "consent"]),
 });
 
 // Covered comes only from the patient's own words; "discussed" never counts. machine marks a translate-model line,
@@ -503,6 +510,7 @@ const TranscriptEntrySchema = z.discriminatedUnion("kind", [
     assistedBy: z.string().optional(),
   }),
   z.object({ kind: z.literal("stopped"), at: z.string() }),
+  z.object({ kind: z.literal("declined"), at: z.string() }),
 ]);
 
 export const RecordViewSchema = z.object({
@@ -526,8 +534,12 @@ export const RecordViewSchema = z.object({
     pathReason: z.string().optional(),
     voiceKept: z.boolean(),
     recordingStoppedAt: z.string().optional(),
+    declinedAt: z.string().optional(),
     assistedBy: z.string().optional(),
     identity: z.object({ matched: z.boolean(), at: z.string() }).optional(),
+    signCode: z.enum(["none", "needed", "entered"]),
+    demoCode: z.string().optional(),
+    signedAs: z.enum(["talk", "consent"]),
     confirm: z
       .object({ phone: z.string().optional(), patientToken: z.string() })
       .optional(),
@@ -584,6 +596,7 @@ const SignatureImage = z
 export const CloseBody = z.object({
   patient: SignatureImage,
   surgeon: SignatureImage,
+  identityChecked: z.boolean().optional(),
 });
 
 export const VerifySchema = z.object({
@@ -619,7 +632,7 @@ export const SurgeonSessionSchema = z.object({
   patientName: z.string(),
   procedure: z.string(),
   surgeryDate: z.string().optional(),
-  status: z.enum(["not_started", "in_progress", "ready", "closed"]),
+  status: z.enum(["not_started", "in_progress", "ready", "closed", "declined"]),
   summaryToken: z.string(),
   createdAt: z.string(),
 });
@@ -776,6 +789,7 @@ export const TourHospitalSchema = z.object({
 });
 
 export type PatientView = z.infer<typeof PatientViewSchema>;
+export type OtpGate = z.infer<typeof OtpGateSchema>;
 export type SpokenLine = z.infer<typeof SpokenText>;
 export type Part = z.infer<typeof PartSchema>;
 export type Language = z.infer<typeof LanguageSchema>;

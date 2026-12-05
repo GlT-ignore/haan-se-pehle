@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createSession,
   findBySummaryToken,
+  findPatientLink,
   openDb,
   purgeExpired,
   saveAudio,
@@ -185,6 +186,35 @@ describe("closed sessions are kept", () => {
     expect(sessionEvents(db, closed.id)).toHaveLength(1);
     expect(findBySummaryToken(db, closed.summary_token)?.id).toBe(closed.id);
     expect(findBySummaryToken(db, open.summary_token)).toBeUndefined();
+  });
+
+  it("keeps a declined session at expiry, like a closed one", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const declined = newSession();
+    db.prepare("UPDATE sessions SET declined_at = ? WHERE id = ?").run(
+      new Date().toISOString(),
+      declined.id,
+    );
+    vi.setSystemTime(Date.now() + 8 * 24 * 60 * 60 * 1000);
+    purgeExpired(db);
+    expect(db.prepare("SELECT id FROM sessions").all()).toEqual([
+      { id: declined.id },
+    ]);
+  });
+
+  it("keeps a declined session's record and patient link readable after its link expires", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const declined = newSession();
+    db.prepare("UPDATE sessions SET declined_at = ? WHERE id = ?").run(
+      new Date().toISOString(),
+      declined.id,
+    );
+    vi.setSystemTime(Date.now() + 8 * 24 * 60 * 60 * 1000);
+    purgeExpired(db);
+    expect(findBySummaryToken(db, declined.summary_token)?.id).toBe(
+      declined.id,
+    );
+    expect(findPatientLink(db, declined.patient_token)?.id).toBe(declined.id);
   });
 
   it("purges a closed demo session at expiry with every row, and keeps a closed real one", () => {

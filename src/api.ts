@@ -37,6 +37,7 @@ import {
   type IdentityHeard,
   type Language,
   type LiveProcedure,
+  type OtpGate,
   type PatientRecap,
   type PatientView,
   type RecheckHeard,
@@ -119,8 +120,7 @@ export async function getPatientView(
   try {
     const res = await fetch(`/api/s/${token}`, { signal });
     if (res.status === 401) {
-      const gate = OtpGateSchema.parse(await res.json());
-      throw new CodeNeededError(gate.otp, gate.closed === true);
+      throw new CodeNeededError(OtpGateSchema.parse(await res.json()));
     }
     if (res.status === 404) {
       const body = ErrorBody.safeParse(await res.json());
@@ -461,9 +461,20 @@ export async function markAnswered(
 
 export async function closeConversation(
   token: string,
-  signatures: { patient: string; surgeon: string },
+  close: {
+    patient: string;
+    surgeon: string;
+    identityChecked: true | undefined;
+  },
 ): Promise<void> {
-  await postRecord(`/api/record/${token}/close`, asJson(signatures));
+  await postRecord(`/api/record/${token}/close`, asJson(close));
+}
+
+export async function checkPatientCode(
+  token: string,
+  code: string,
+): Promise<void> {
+  await postRecord(`/api/record/${token}/patient-code`, asJson({ code }));
 }
 
 export async function simulateTamper(token: string): Promise<void> {
@@ -478,17 +489,21 @@ export class CodeNeededError extends Error {
   name = "CodeNeededError";
   readonly locked: boolean;
   readonly closed: boolean;
-  constructor(otp: "needed" | "locked", closed: boolean) {
-    super(`The patient link needs its code (${otp})`);
-    this.locked = otp === "locked";
-    this.closed = closed;
+  readonly counselor: string | undefined;
+  readonly declined: boolean;
+  constructor(gate: OtpGate) {
+    super(`The patient link needs its code (${gate.otp})`);
+    this.locked = gate.otp === "locked";
+    this.closed = gate.closed === true;
+    this.counselor = gate.counselor;
+    this.declined = gate.declined === true;
   }
 }
 
 export type CodeResult =
   | { kind: "open" }
   | { kind: "mismatch"; triesLeft: number }
-  | { kind: "locked" };
+  | { kind: "locked"; counselor: string | undefined };
 
 export async function enterCode(
   token: string,
@@ -502,11 +517,10 @@ export async function enterCode(
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (res.ok) return { kind: "open" };
-    if (res.status === 423) return { kind: "locked" };
-    if (res.status === 401) {
+    if (res.status === 423 || res.status === 401) {
       const gate = OtpGateSchema.parse(await res.json());
       return gate.otp === "locked"
-        ? { kind: "locked" }
+        ? { kind: "locked", counselor: gate.counselor }
         : { kind: "mismatch", triesLeft: gate.triesLeft ?? 0 };
     }
     throw new Error(`POST /api/s/:token/otp returned ${res.status}`);
@@ -537,8 +551,8 @@ export async function turnOnRealCheck(token: string): Promise<void> {
   });
 }
 
-export async function stopRecording(token: string): Promise<void> {
-  await postChoice(token, "stop-recording", {});
+export async function declineConsent(token: string): Promise<void> {
+  await postChoice(token, "decline", {});
 }
 
 export async function sendTapped(

@@ -118,6 +118,7 @@ function Loaded({
       ? firstName
       : (detail.guardianName ?? firstName);
   const closed = detail.closedAt !== undefined;
+  const declined = detail.status === "declined";
 
   const chips = [
     `${text.sessionLabel} ${detail.id}`,
@@ -190,6 +191,10 @@ function Loaded({
               </a>
             )}
           </div>
+        ) : declined ? (
+          <p className="rounded-2xl bg-ramesh-tint p-4 text-lg font-semibold text-ramesh lg:p-5">
+            {text.declined}
+          </p>
         ) : (
           <CodeBlock id={detail.id} otp={otp} detail={detail} onCode={onCode} />
         )}
@@ -207,7 +212,7 @@ function Loaded({
           copyLabel={text.copySurgeon}
           openLabel={text.openSurgeon}
         />
-        {!closed && (
+        {!closed && !declined && (
           <div className="flex flex-col gap-3 pt-1 lg:flex-row lg:items-center">
             <a
               href={whatsAppLink(detail.phone, linkMessage)}
@@ -457,7 +462,7 @@ function Facts({ detail }: { detail: Detail }) {
           {text.assistedBy(detail.assistedBy)}
         </p>
       )}
-      {detail.recordingStopped && (
+      {detail.recordingStopped && detail.status !== "declined" && (
         <p className="text-ink-2">{text.recordingStopped}</p>
       )}
     </section>

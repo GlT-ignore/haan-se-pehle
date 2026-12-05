@@ -26,7 +26,9 @@ export function RecordHeader({
       : text.voiceKept;
   const chips = [
     voice,
-    !s.voiceKept &&
+    s.declinedAt && text.declinedChip(clock(s.declinedAt)),
+    !s.declinedAt &&
+      !s.voiceKept &&
       s.recordingStoppedAt &&
       text.stoppedChip(clock(s.recordingStoppedAt)),
     `${copy.counselor.sessionLabel} ${s.id}`,

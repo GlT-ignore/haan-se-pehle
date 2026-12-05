@@ -90,6 +90,10 @@ export function tourRoutes(
       return c.json({ error: "Too many sessions today. Try tomorrow." }, 429, {
         "Retry-After": String(secondsUntilUsageReset()),
       });
+    db.prepare("UPDATE sessions SET demo_code = ? WHERE id = ?").run(
+      otp,
+      row.id,
+    );
     const started: DemoStart = {
       id: row.id,
       otp,

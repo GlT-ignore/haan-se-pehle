@@ -216,8 +216,8 @@ describe("api routes", () => {
     });
   });
 
-  it("answers stop-recording on an unknown link with a 404", async () => {
-    const res = await app.request("/api/s/x/stop-recording", {
+  it("answers decline on an unknown link with a 404", async () => {
+    const res = await app.request("/api/s/x/decline", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: "{}",

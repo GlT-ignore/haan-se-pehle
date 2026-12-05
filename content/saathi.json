@@ -13,16 +13,15 @@
     "audio": "saathi-intro"
   },
   "recordExplain": {
-    "hi": "आपका जवाब समझने के लिए आपकी आवाज़ को टेक्स्ट में बदला जाता है। अगर आप ना कहें, तो रिकॉर्डिंग सेव नहीं होगी।",
-    "te": "మీ జవాబు అర్థం చేసుకోవడానికి, మీ వాయిస్‌ని టెక్స్ట్‌గా మారుస్తాం. మీరు వద్దు అంటే, రికార్డింగ్ సేవ్ చేయం.",
-    "en": "To understand your answer, your voice is turned into text. If you say no, the audio is not stored.",
+    "hi": "यह बातचीत आपके डॉक्टर के लिए रिकॉर्ड की जाती है, ताकि आपकी सहमति साफ़ और सुरक्षित रहे।",
+    "te": "ఈ సంభాషణ మీ డాక్టర్ కోసం రికార్డ్ అవుతుంది, అలా మీ సమ్మతి స్పష్టంగా, సురక్షితంగా ఉంటుంది.",
+    "en": "This talk is recorded for your doctor, so your consent is clear and safe.",
     "audio": "saathi-record-explain"
   },
   "recordAsk": {
-    "hi": "क्या मैं आपकी आवाज़ की रिकॉर्डिंग रख सकती हूँ? हाँ या ना बोलिए।",
-    "hiMale": "क्या मैं आपकी आवाज़ की रिकॉर्डिंग रख सकता हूँ? हाँ या ना बोलिए।",
-    "te": "మీ వాయిస్ రికార్డింగ్ ఉంచుకోవచ్చా? అవును లేదా వద్దు అని చెప్పండి.",
-    "en": "May I keep a recording of your voice? Say yes or no.",
+    "hi": "शुरू करने के लिए हाँ बोलिए, या हाँ दबाइए।",
+    "te": "మొదలుపెట్టడానికి అవును అని చెప్పండి, లేదా అవును నొక్కండి.",
+    "en": "To begin, say yes, or tap Yes.",
     "audio": "saathi-record-ask"
   },
   "sorry": {
@@ -85,6 +84,18 @@
     "te": "సరే, రికార్డింగ్ ఆపేశాను. ఇకపై మీ జవాబులు టెక్స్ట్‌గా మాత్రమే ఉంటాయి.",
     "en": "Okay, I have stopped the recording. From now on, your answers are kept as text only.",
     "audio": "saathi-stop-confirm"
+  },
+  "stopAsk": {
+    "hi": "अगर आप अभी रोकेंगे, तो यह बातचीत यहीं ख़त्म हो जाएगी, और आपको अपने काउंसलर के साथ फिर से शुरू करना होगा। क्या आप रोकना चाहते हैं?",
+    "te": "మీరు ఇప్పుడు ఆపితే, ఈ సంభాషణ ఇక్కడే ముగుస్తుంది, మీ కౌన్సెలర్‌తో మళ్ళీ మొదటి నుంచి మొదలుపెట్టాలి. ఆపాలనుకుంటున్నారా?",
+    "en": "If you stop now, this talk ends here, and you will need to start again with your counselor. Do you want to stop?",
+    "audio": "saathi-stop-ask"
+  },
+  "declined": {
+    "hi": "ठीक है, मैंने रोक दिया है। यह बातचीत ख़त्म हो गई है। फिर से करने के लिए अपने काउंसलर से कहिए। धन्यवाद।",
+    "te": "సరే, ఆపేశాను. ఈ సంభాషణ ముగిసింది. మళ్ళీ చేయాలంటే మీ కౌన్సెలర్‌ని అడగండి. ధన్యవాదాలు.",
+    "en": "Okay, I have stopped. This talk has ended. To do it again, ask your counselor. Thank you.",
+    "audio": "saathi-declined"
   },
   "tapPrompt": {
     "hi": "कोई बात नहीं। जो बातें आपको याद हैं, उन पर टैप कीजिए, या जवाब लिखिए।",

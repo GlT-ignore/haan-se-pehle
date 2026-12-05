@@ -21,6 +21,9 @@ export const EVENT_TYPES = [
   "session.closed",
   "question.saved",
   "real_check.on",
+  "patient.code_entered",
+  "identity.confirmed",
+  "econsent.declined",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
@@ -66,8 +69,8 @@ export function eventHash(
   return sha256Hex(prevHash + type + payloadHash + at);
 }
 
-// Nests as a savepoint in the caller's transaction; the throw rolls back a write that raced a close while it
-// waited on Sarvam.
+// Nests as a savepoint in the caller's transaction; the throw rolls back a write that raced a close or a decline
+// while it waited on Sarvam. After a decline only the code gate may still log, so a patient can reopen the screen.
 export function appendEvent(
   db: Database.Database,
   sessionId: string,
@@ -76,9 +79,12 @@ export function appendEvent(
 ): EventRow {
   return db.transaction(() => {
     const session = db
-      .prepare("SELECT closed_at FROM sessions WHERE id = ?")
-      .get(sessionId) as { closed_at: string | null } | undefined;
+      .prepare("SELECT closed_at, declined_at FROM sessions WHERE id = ?")
+      .get(sessionId) as
+      { closed_at: string | null; declined_at: string | null } | undefined;
     if (session?.closed_at) throw new SessionClosedError();
+    if (session?.declined_at && !AFTER_DECLINE.has(type))
+      throw new SessionDeclinedError();
     const last = db
       .prepare(
         "SELECT seq, hash FROM events WHERE session_id = ? ORDER BY seq DESC LIMIT 1",
@@ -124,21 +130,42 @@ export class SessionClosedError extends Error {
   }
 }
 
+export class SessionDeclinedError extends Error {
+  name = "SessionDeclinedError";
+  constructor() {
+    super("The patient stopped the recorded consent");
+  }
+}
+
+const AFTER_DECLINE = new Set<EventType>([
+  "econsent.declined",
+  "otp.verified",
+  "otp.locked",
+]);
+
 export const CLOSED = {
   error: "This conversation is closed. Its record can no longer change.",
 };
 
-// A write that raced the surgeon's close gets the seal's 409, not a 500.
+export const DECLINED = {
+  error:
+    "The patient stopped the recorded consent. The surgeon takes consent in person.",
+  declined: true,
+};
+
+// A write that raced the surgeon's close or the patient's stop gets the seal's 409, not a 500.
 export function closedRace(error: Error, c: Context): Response {
   if (error instanceof SessionClosedError) return c.json(CLOSED, 409);
+  if (error instanceof SessionDeclinedError) return c.json(DECLINED, 409);
   throw error;
 }
 
 export function sealed(
   c: Context,
-  session: { closed_at: string | undefined },
+  session: { closed_at: string | undefined; declined_at: string | undefined },
 ): Response | undefined {
-  return session.closed_at === undefined ? undefined : c.json(CLOSED, 409);
+  if (session.closed_at !== undefined) return c.json(CLOSED, 409);
+  return session.declined_at === undefined ? undefined : c.json(DECLINED, 409);
 }
 
 export type StepCheck = EventRow & {

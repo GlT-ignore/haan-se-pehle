@@ -7,6 +7,7 @@ import { isFinished, isUnheard } from "../shared/rules.ts";
 import {
   CloseBody,
   DemoSchema,
+  OtpBody,
   type DemoReply,
   SaathiSchema,
   SpokenBody,
@@ -30,13 +31,19 @@ import {
   type SessionRow,
 } from "./db.ts";
 import { jsonLimit, limitBody, readBody, requireJson } from "./http.ts";
-import { partStates } from "./patient.ts";
+import {
+  identityUnmatched,
+  partStates,
+  patientCodeTry,
+  signCodeState,
+  signedAs,
+  type CodeCheck,
+} from "./patient.ts";
 import { loadVersion } from "./procedures.ts";
 import {
   appendEvent,
-  CLOSED,
+  closedRace,
   sealed,
-  SessionClosedError,
   sessionEvents,
   sha256Hex,
   simulateTamper,
@@ -86,9 +93,12 @@ const STILL_OPEN = {
 const HONEST_NOTE =
   "Verify finds edits made outside the app. The storage is not tamper-proof.";
 const UNSIGNED =
-  "Unsigned draft. The hospital consent form is signed separately.";
-const SIGNED =
+  "Unsigned draft. Not a consent until the patient and surgeon both sign.";
+const SIGNED = "Closed and signed by both: this is the patient's consent.";
+const SIGNED_TALK =
   "Closed and signed by both. The hospital consent form is signed separately.";
+const DECLINED_EXPORT =
+  "The patient stopped the recorded consent. The surgeon takes consent in person.";
 const MACHINE_ENGLISH =
   "Machine translation. The patient's own words are above.";
 // Two signatures of up to 200000 characters each, with room for the JSON around them.
@@ -258,6 +268,7 @@ export function surgeonRoutes(
   settings: SarvamCaps & { hospitalName: string },
 ): Hono<StaffEnv> {
   const api = new Hono<StaffEnv>();
+  api.onError(closedRace);
   api.use("/surgeon/*", requireStaff(db, "surgeon"));
 
   const paidCall = paidCaller(db, settings);
@@ -308,8 +319,7 @@ export function surgeonRoutes(
       save();
       return undefined;
     } catch (error) {
-      if (error instanceof SessionClosedError) return c.json(CLOSED, 409);
-      throw error;
+      return closedRace(error as Error, c);
     }
   }
 
@@ -542,16 +552,29 @@ export function surgeonRoutes(
         takenBack: false,
         assistedBy: undefined,
       });
-    const stoppedAt = session.recording_stopped_at;
-    if (stoppedAt) {
+    // Since the e-consent rule a stop ends the talk; older records stopped the recording and went on as text.
+    const stop = session.declined_at
+      ? {
+          at: session.declined_at,
+          kind: "declined" as const,
+          line: saathi.declined,
+        }
+      : session.recording_stopped_at
+        ? {
+            at: session.recording_stopped_at,
+            kind: "stopped" as const,
+            line: saathi.stopConfirm,
+          }
+        : undefined;
+    if (stop) {
       const next = transcript.findIndex(
-        (e) => "at" in e && e.at.localeCompare(stoppedAt) > 0,
+        (e) => "at" in e && e.at.localeCompare(stop.at) > 0,
       );
       transcript.splice(
         next < 0 ? transcript.length : next,
         0,
-        { kind: "stopped", at: stoppedAt },
-        say(saathi.stopConfirm),
+        { kind: stop.kind, at: stop.at },
+        say(stop.line),
       );
     }
 
@@ -620,7 +643,10 @@ export function surgeonRoutes(
 
     return {
       hospital: settings.hospitalName,
-      canAct: !("error" in actor) && session.closed_at === undefined,
+      canAct:
+        !("error" in actor) &&
+        session.closed_at === undefined &&
+        session.declined_at === undefined,
       actor: "error" in actor ? undefined : actor.name,
       keyless: sarvamMode() === "keyless",
       session: {
@@ -642,11 +668,15 @@ export function surgeonRoutes(
         pathReason: session.path_reason,
         voiceKept: voiceKept !== undefined,
         recordingStoppedAt: session.recording_stopped_at,
+        declinedAt: session.declined_at,
         assistedBy: session.assisted_by,
         identity:
           lastIdentity?.kind === "identity"
             ? { matched: lastIdentity.matched, at: lastIdentity.at }
             : undefined,
+        signCode: signCodeState(db, session),
+        demoCode: session.is_demo === 1 ? session.demo_code : undefined,
+        signedAs: signedAs(session, events),
         confirm:
           session.closed_at && !("error" in actor)
             ? { phone: session.phone, patientToken: session.patient_token }
@@ -713,7 +743,7 @@ export function surgeonRoutes(
       db
         .prepare(
           `SELECT * FROM sessions WHERE is_demo = 0 AND (surgeon_id = ? OR surgeon_id IS NULL)
-             AND (expires_at > ? OR closed_at IS NOT NULL) ORDER BY created_at DESC LIMIT ?`,
+             AND (expires_at > ? OR closed_at IS NOT NULL OR declined_at IS NOT NULL) ORDER BY created_at DESC LIMIT ?`,
         )
         .all(me.id, new Date().toISOString(), SESSIONS_LISTED) as Record<
         string,
@@ -727,6 +757,7 @@ export function surgeonRoutes(
         : [];
       let status: SurgeonSession["status"] = "in_progress";
       if (session.closed_at) status = "closed";
+      else if (session.declined_at) status = "declined";
       else if (parts.every((p) => !p.reached)) status = "not_started";
       else if (parts.every((p) => p.finished)) status = "ready";
       return {
@@ -996,6 +1027,46 @@ export function surgeonRoutes(
     },
   );
 
+  function refusedCode(c: Context, tried: CodeCheck): Response | undefined {
+    if (tried.kind === "mismatch")
+      return c.json(
+        {
+          error: `That code does not match. ${tried.left} ${tried.left === 1 ? "try" : "tries"} left.`,
+          triesLeft: tried.left,
+        },
+        401,
+      );
+    if (tried.kind === "locked")
+      return c.json(
+        {
+          error:
+            "Too many codes that did not match. The counselor makes a new code for the patient.",
+        },
+        423,
+      );
+    return undefined;
+  }
+
+  api.post("/record/:token/patient-code", requireJson, jsonLimit, async (c) => {
+    const found = acting(c);
+    if (found instanceof Response) return found;
+    const parsed = OtpBody.safeParse(await readBody(c));
+    if (!parsed.success)
+      return c.json({ error: "Send the 6-digit code." }, 400);
+    const { session, staff } = found;
+    if (signCodeState(db, session) !== "needed") return c.body(null, 204);
+    const tried = await patientCodeTry(db, session, parsed.data.code);
+    return (
+      refusedCode(c, tried) ??
+      saveOrRefuse(c, () =>
+        appendEvent(db, session.id, "patient.code_entered", {
+          byStaffId: staff.id,
+        }),
+      ) ??
+      c.body(null, 204)
+    );
+  });
+
   api.post("/record/:token/close", requireJson, closeLimit, async (c) => {
     const found = acting(c);
     if (found instanceof Response) return found;
@@ -1015,6 +1086,20 @@ export function surgeonRoutes(
         400,
       );
     if (hasOpenItems(session)) return c.json(STILL_OPEN, 409);
+    const unmatched = identityUnmatched(db, session.id);
+    if (unmatched && parsed.data.identityChecked !== true)
+      return c.json(
+        {
+          error:
+            "The spoken code did not match. Check the patient's identity in person, then tick the box.",
+        },
+        409,
+      );
+    if (signCodeState(db, session) === "needed")
+      return c.json(
+        { error: "The patient types their code before signing." },
+        409,
+      );
     const signed = [
       [
         "patient",
@@ -1028,6 +1113,10 @@ export function surgeonRoutes(
     const closedAt = new Date().toISOString();
     const refused = saveOrRefuse(c, () =>
       db.transaction(() => {
+        if (unmatched)
+          appendEvent(db, session.id, "identity.confirmed", {
+            byStaffId: staff.id,
+          });
         const sign = db.prepare(
           "INSERT INTO signatures (session_id, signer, signer_name, image, sha256, at) VALUES (?, ?, ?, ?, ?, ?)",
         );
@@ -1043,6 +1132,7 @@ export function surgeonRoutes(
         appendEvent(db, session.id, "session.closed", {
           closedBy: staff.id,
           closedAt,
+          statement: "consent",
         });
         db.prepare(
           "UPDATE sessions SET closed_at = ?, closed_by = ? WHERE id = ?",
@@ -1065,6 +1155,7 @@ export function surgeonRoutes(
       return data.matched === true ? "Code matched" : "Code did not match";
     if (step.type === "recording.stopped")
       return data.source === "tap" ? "Tapped Stop recording" : "Asked by voice";
+    if (step.type === "econsent.declined") return "Confirmed Stop on screen";
     if (step.type === "real_check.on" && typeof data.answersBefore === "number")
       return data.answersBefore === 0
         ? "Before the first answer"
@@ -1136,7 +1227,13 @@ export function surgeonRoutes(
         sessionId: session.id,
         patientName: session.patient_name,
         closedAt: session.closed_at,
-        status: session.closed_at ? SIGNED : UNSIGNED,
+        status: !session.closed_at
+          ? session.declined_at
+            ? DECLINED_EXPORT
+            : UNSIGNED
+          : signedAs(session, sessionEvents(db, session.id)) === "consent"
+            ? SIGNED
+            : SIGNED_TALK,
         note: HONEST_NOTE,
         englishNote: englishOf(session).machine ? MACHINE_ENGLISH : undefined,
         unchanged:

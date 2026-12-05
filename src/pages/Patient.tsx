@@ -13,6 +13,7 @@ import {
 import {
   AlreadySavedError,
   CodeNeededError,
+  declineConsent,
   getConfig,
   getPatientView,
   hearConsent,
@@ -26,7 +27,6 @@ import {
   sendFinalQuestion,
   sendIdentity,
   sendTapped,
-  stopRecording,
   undoAnswer,
   type Spoken,
 } from "../api.ts";
@@ -45,7 +45,7 @@ import {
   WelcomeBand,
 } from "../components/Saathi.tsx";
 import { Shell } from "../components/Shell.tsx";
-import { card, focus, pill } from "../components/styles.ts";
+import { card, chip, focus, pill } from "../components/styles.ts";
 import { TopBar } from "../components/TopBar.tsx";
 import {
   SideCard,
@@ -103,7 +103,7 @@ type Stage =
 
 type Turn = "consent" | "identity" | "answer" | "final";
 
-type Phase =
+export type Phase =
   | { kind: "play" }
   | { kind: "wait"; turn: Turn; listening: boolean }
   | { kind: "type"; why: "silent" | "blocked" | "error" | "misheard" }
@@ -175,13 +175,63 @@ export function afterAnswer(
   ];
 }
 
+export type Talkback =
+  | {
+      heading: "saathiSaid";
+      lines: { id: string; text: string; lit: boolean }[];
+    }
+  | { heading: "sayInOwnWords"; points: { id: string; text: string }[] };
+
+// Lines shown while the patient answers get read aloud instead of said back, so only the point labels stay.
+export function talkback(
+  part: Part,
+  language: Language,
+  voice: Voice,
+  playing: string | undefined,
+  phase: Phase,
+  retold: string[],
+): Talkback {
+  if (
+    phase.kind === "check" ||
+    phase.kind === "type" ||
+    (phase.kind === "wait" && phase.turn === "answer")
+  )
+    return {
+      heading: "sayInOwnWords",
+      points: part.points.map((point) => ({
+        id: point.id,
+        text: forVoice(point.label, voice)[language],
+      })),
+    };
+  const now = playing?.replace(/#.*/, "");
+  const again = retold.flatMap((id) => {
+    const point = part.points.find((p) => `${AGAIN_ID}-${p.id}` === id);
+    return point ? [{ ...point.reexplain, id }] : [];
+  });
+  return {
+    heading: "saathiSaid",
+    lines: [...part.lines, ...again].map((line) => ({
+      id: line.id,
+      text: forVoice(line, voice)[language],
+      lit: line.id === now,
+    })),
+  };
+}
+
 export function Patient() {
   const { token = "" } = useParams();
   return <PatientSession token={token} />;
 }
 
 type Gate =
-  { kind: "none" } | { kind: "code"; locked: boolean; closed: boolean };
+  | { kind: "none" }
+  | {
+      kind: "code";
+      locked: boolean;
+      closed: boolean;
+      counselor: string | undefined;
+      declined: boolean;
+    };
 
 export function PatientSession({
   token,
@@ -207,7 +257,13 @@ export function PatientSession({
       } catch (err) {
         if (controller.signal.aborted) return;
         if (err instanceof CodeNeededError) {
-          setGate({ kind: "code", locked: err.locked, closed: err.closed });
+          setGate({
+            kind: "code",
+            locked: err.locked,
+            closed: err.closed,
+            counselor: err.counselor,
+            declined: err.declined,
+          });
           return;
         }
         if (err instanceof RefusedError) {
@@ -238,6 +294,8 @@ export function PatientSession({
         token={token}
         locked={gate.locked}
         closed={gate.closed}
+        counselor={gate.counselor}
+        declined={gate.declined}
         onOpen={() => setOpened((n) => n + 1)}
       />
     );
@@ -364,7 +422,16 @@ function Conversing({
   );
   const [phase, setPhase] = useState<Phase>({ kind: "play" });
   const [recordOk, setRecordOk] = useState(session.recordOk);
-  const [stopped, setStopped] = useState(session.recordingStopped);
+  // Only records from before the e-consent rule can have a stopped recording that went on as text.
+  const stopped = session.recordingStopped;
+  const [stopping, setStopping] = useState<
+    | {
+        phase: Phase;
+        resume: { script: ScriptLine[]; after?: () => void; from: number };
+      }
+    | undefined
+  >();
+  const [declined, setDeclined] = useState(session.declinedAt !== undefined);
   const [identityDone, setIdentityDone] = useState(session.identityDone);
   const [rows, setRows] = useState<Row[]>(() =>
     view.said.map((said) => ({
@@ -386,12 +453,18 @@ function Conversing({
   const [typed, setTyped] = useState("");
   const [tapping, setTapping] = useState(false);
   const [tapped, setTapped] = useState<string[]>([]);
+  const [retold, setRetold] = useState<string[]>([]);
   const startedAt = useRef(0);
   const recordShownAt = useRef(0);
   const startSaved = useRef(false);
   const unclear = useRef(0);
   const unheard = useRef(0);
   const plays = useRef(0);
+  const lastPlay = useRef<{ script: ScriptLine[]; after?: () => void }>(
+    undefined,
+  );
+  // Set while the stop question is open or after a decline, so a reply still in flight does not carry the talk on.
+  const held = useRef(session.declinedAt !== undefined);
   // The turn Saathi listens for. A ref, not the phase, because the listener can answer before React renders the
   // phase listen() set (a browser with no speech API answers at once), and a tap clears it so a late answer is dropped.
   const waiting = useRef<Turn>(undefined);
@@ -405,6 +478,12 @@ function Conversing({
   const seconds = () => Math.round((Date.now() - startedAt.current) / 1000);
   const player = useClipPlayer((line) => {
     if (line.id === SAMPLE_ID) return;
+    if (line.id.startsWith(AGAIN_ID)) {
+      const id = line.id.replace(/#.*/, "");
+      setRetold((current) =>
+        current.includes(id) ? current : [...current, id],
+      );
+    }
     setRows((current) =>
       current.some((row) => row.id === line.id)
         ? current
@@ -475,12 +554,13 @@ function Conversing({
     });
 
   // Each play gets fresh line ids, so a line Saathi says twice (the ask after a re-explanation) shows twice.
-  const play = (script: ScriptLine[], after?: () => void) => {
+  const play = (script: ScriptLine[], after?: () => void, from = 0) => {
+    lastPlay.current = { script, after };
     const n = ++plays.current;
     setPhase({ kind: "play" });
     player.start(
       script.map((line) => ({ ...line, id: `${line.id}#${n}` })),
-      0,
+      from,
       speech,
       after,
     );
@@ -493,6 +573,14 @@ function Conversing({
         token,
         AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       );
+      if (fresh.session.declinedAt) {
+        stopListening();
+        player.stop();
+        held.current = true;
+        setStopping(undefined);
+        setDeclined(true);
+        return true;
+      }
       if (!fresh.session.closedAt) return false;
       stopListening();
       player.stop();
@@ -536,6 +624,7 @@ function Conversing({
 
   // Start, Yes, No and Next part sit low on a phone, so each new screen opens at its top.
   const show = (next: Stage) => {
+    setStopping(undefined);
     setStage(next);
     window.scrollTo({ top: 0 });
   };
@@ -553,6 +642,7 @@ function Conversing({
     setAlert(undefined);
     setTapping(false);
     setTapped([]);
+    setRetold([]);
     unclear.current = 0;
     unheard.current = 0;
     show({ kind: "part", at });
@@ -670,9 +760,9 @@ function Conversing({
     }
   };
 
-  const consented = (ok: boolean) => {
-    setRecordOk(ok);
-    sayYou((ok ? text.yes : text.no)[language]);
+  const consented = () => {
+    setRecordOk(true);
+    sayYou(text.yes[language]);
     afterRecording();
   };
 
@@ -685,16 +775,16 @@ function Conversing({
     play([{ ...saathi.recordAsk, id: "record-ask" }], () => listen("consent"));
   };
 
-  // The answer is final, and on a phone the second tap of a double tap on Start lands on Yes or No.
-  const tapConsent = async (ok: boolean) => {
+  // The answer is final, and on a phone the second tap of a double tap on Start lands on Yes.
+  const tapConsent = async () => {
     if (performance.now() - recordShownAt.current < ANSWER_DELAY_MS) return;
     stopListening();
     player.stop();
     setSaving(true);
     try {
       await saveStart();
-      await saveConsent(token, ok);
-      consented(ok);
+      await saveConsent(token, true);
+      consented();
     } catch (err) {
       console.error("Could not save the recording choice", err);
       if (err instanceof AlreadySavedError) {
@@ -755,50 +845,67 @@ function Conversing({
     } else setPhase({ kind: "type", why: "silent" });
   };
 
-  const recordingStopped = async (turn: Turn | undefined, byTap: boolean) => {
+  // Recording is part of the e-consent, so stopping ends it: Saathi asks, and the patient confirms on screen. The
+  // question is not a play(), so the script it cut into stays in `playing` for No, go on.
+  const askStop = () => {
     stopListening();
-    player.stop();
-    if (byTap) {
-      try {
-        await stopRecording(token);
-      } catch (err) {
-        console.error("Could not stop the recording", err);
-        setAlert(text.saveError);
-        return;
-      }
-    }
-    setStopped(true);
-    setMode("keyless");
-    const confirm: ScriptLine = { ...saathi.stopConfirm, id: "stop-confirm" };
-    const next = () => {
-      if (turn === "identity") listen("identity", "keyless");
-      else if (turn === "final") listen("final", "keyless");
-      else if (turn === "answer" && explained) listen("answer", "keyless");
-      else setPhase({ kind: "finished" });
-    };
-    const again: ScriptLine[] =
-      turn === "identity"
-        ? [identityAsk]
-        : turn === "final"
-          ? [finalAsk]
-          : part && explained && turn === "answer"
-            ? [{ ...part.ask, id: `${part.id}-ask` }]
-            : [];
-    if (turn === undefined && stage.kind === "part" && !explained && part) {
-      play([confirm, ...partScript(part)], () => {
-        setExplained(true);
-        listen("answer", "keyless");
-      });
-      return;
-    }
-    play([confirm, ...again], next);
+    const was = lastPlay.current;
+    // A paused clip, or one that did not play, has not been heard to the end, so Saathi starts it again.
+    const from =
+      player.status === PlayerStatus.done
+        ? (was?.script.length ?? 1) - 1
+        : player.index;
+    held.current = true;
+    setStopping({
+      phase,
+      resume: {
+        script: was?.script ?? [],
+        after: was?.after,
+        from: Math.max(from, 0),
+      },
+    });
+    player.start(
+      [{ ...saathi.stopAsk, id: `stop-ask#${++plays.current}` }],
+      0,
+      speech,
+    );
   };
 
-  const currentTurn = (): Turn | undefined => {
-    if (stage.kind === "identity") return "identity";
-    if (stage.kind === "final") return "final";
-    if (stage.kind === "part" && phase.kind !== "finished") return "answer";
-    return undefined;
+  const confirmStop = async () => {
+    stopListening();
+    player.stop();
+    setSaving(true);
+    try {
+      await declineConsent(token);
+    } catch (err) {
+      console.error("Could not stop the consent", err);
+      setSaving(false);
+      if (err instanceof AlreadySavedError && (await closedMeanwhile())) return;
+      setAlert(text.saveError);
+      return;
+    }
+    setSaving(false);
+    setStopping(undefined);
+    setDeclined(true);
+    play([{ ...saathi.declined, id: "declined" }]);
+  };
+
+  // Saathi picks up the line the stop cut into; a typing box or a finished part comes back as it was.
+  const keepGoing = () => {
+    const was = stopping;
+    if (!was) return;
+    held.current = false;
+    setStopping(undefined);
+    player.stop();
+    if (was.phase.kind === "type" || was.phase.kind === "finished")
+      setPhase(was.phase);
+    else if (was.phase.kind === "wait" && was.phase.turn === "consent")
+      play([{ ...saathi.recordAsk, id: "record-ask" }], () =>
+        listen("consent"),
+      );
+    else if (was.phase.kind === "wait") askAgain(was.phase.turn);
+    else if (was.resume.script.length > 0)
+      play(was.resume.script, was.resume.after, was.resume.from);
   };
 
   const reply = async (turn: Turn, spoken: Spoken) => {
@@ -808,13 +915,16 @@ function Conversing({
       if (turn === "consent") {
         await saveStart();
         const heard = await hearConsent(token, spoken);
+        if (held.current) return;
         if (!heard.understood) unclearReply();
-        else consented(heard.recordOk);
+        else if (heard.recordOk) consented();
+        else askStop();
       } else if (turn === "identity") {
         const heard = await sendIdentity(token, spoken);
+        if (held.current) return;
         setTyped("");
         if (!heard.heard) {
-          if (heard.stopped) await recordingStopped("identity", false);
+          if (heard.stopped) askStop();
           else notHeard("identity");
           return;
         }
@@ -829,9 +939,10 @@ function Conversing({
           );
       } else if (turn === "final") {
         const heard = await sendFinalQuestion(token, spoken);
+        if (held.current) return;
         setTyped("");
         if (!heard.heard) {
-          if (heard.stopped) await recordingStopped("final", false);
+          if (heard.stopped) askStop();
           else notHeard("final");
           return;
         }
@@ -844,9 +955,10 @@ function Conversing({
         );
       } else if (part) {
         const heard = await sendAnswer(token, part.id, spoken);
+        if (held.current) return;
         setTyped("");
         if (!heard.heard) {
-          if (heard.stopped) await recordingStopped("answer", false);
+          if (heard.stopped) askStop();
           else notHeard("answer");
           return;
         }
@@ -993,7 +1105,7 @@ function Conversing({
   const keepsVoice = recordOk === true && !stopped && !demo;
   const capturing =
     keepsVoice && mode === "sarvam" && phase.kind === "wait" && phase.listening;
-  const chip =
+  const recordingChip =
     stage.kind === "start" || stage.kind === "record" || recordOk === undefined
       ? undefined
       : recordOk === false || stopped
@@ -1014,30 +1126,95 @@ function Conversing({
       language={language}
       context={pair(text.context, language)}
       person={firstName}
-      recording={chip}
+      recording={recordingChip}
       voice={voice}
     />
+  );
+
+  // A modal over an inert screen, so no Yes, Finish or Next part behind it can answer Saathi's question.
+  const stopDialog = stopping && (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-3 lg:items-center">
+      <section
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="stop-ask"
+        className={`${card} w-full max-w-xl gap-4 p-5 lg:p-6`}
+      >
+        <p id="stop-ask" className="text-lg font-semibold">
+          {pair(saathi.stopAsk, language)}
+        </p>
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void confirmStop()}
+            className={pill.secondary}
+          >
+            <PairText text={text.stopYes} language={language} />
+          </button>
+          <button
+            type="button"
+            autoFocus
+            disabled={saving}
+            onClick={keepGoing}
+            className={pill.primary}
+          >
+            <PairText text={text.stopNo} language={language} />
+          </button>
+        </div>
+        {alertLine}
+      </section>
+    </div>
   );
 
   const screen = (side: ReactNode, main: ReactNode) => (
     <>
       <audio {...player.element} />
-      <Shell top={top} side={side}>
-        {main}
-      </Shell>
+      <div className="contents" inert={stopping !== undefined}>
+        <Shell top={top} side={side}>
+          {main}
+        </Shell>
+      </div>
+      {stopDialog}
     </>
   );
 
-  const stopButton = keepsVoice && phase.kind !== "type" && (
+  const stopButton = keepsVoice && phase.kind !== "check" && !stopping && (
     <button
       type="button"
-      onClick={() => void recordingStopped(currentTurn(), true)}
+      onClick={askStop}
       className={`${pill.secondary} self-start py-2 text-base`}
     >
       <Icon name="stop" />
       <PairText text={text.stopRecording} language={language} />
     </button>
   );
+  if (declined)
+    return screen(
+      <TopicCard
+        title={text.inConversation}
+        language={language}
+        voice={voice}
+        topics={partTopics}
+      />,
+      <>
+        <SpeakerCard language={language} voice={voice} state={speaker}>
+          <SpokenLine
+            language={language}
+            voice={voice}
+            line={saathi.declined}
+            state={speaker}
+            art={undefined}
+          />
+        </SpeakerCard>
+        <section role="status" className={`${card} gap-2 p-5 lg:p-8`}>
+          <p className="text-title-sm font-semibold">
+            {pair(text.declinedTitle, language)}
+          </p>
+          <p className="text-lg">{pair(text.declinedBody, language)}</p>
+        </section>
+      </>,
+    );
 
   if (stage.kind === "end")
     return (
@@ -1146,8 +1323,33 @@ function Conversing({
       </>,
     );
 
-  const current = player.lines[player.index];
+  // After No, go on the player still holds the stop question; the card and Repeat use the line before it.
+  const staleStop =
+    !stopping && player.lines[player.index]?.id.startsWith("stop-ask");
+  const current = staleStop
+    ? lastPlay.current?.script.at(-1)
+    : player.lines[player.index];
   const shownLine: Tri | undefined = current;
+  const repeatLine = () => {
+    const line = staleStop ? lastPlay.current?.script.at(-1) : undefined;
+    if (line)
+      player.start(
+        [{ ...line, id: `${line.id}#${++plays.current}` }],
+        0,
+        speech,
+      );
+    else player.repeat();
+  };
+  // While the patient answers, Saathi's lines for this part leave the conversation too, as they do the talk-back
+  // panel, so the answer cannot be read off the screen.
+  const answering =
+    phase.kind === "type" ||
+    phase.kind === "check" ||
+    (phase.kind === "wait" && phase.turn === "answer");
+  const spokenInPart = (row: Row) =>
+    part !== undefined &&
+    row.who === "saathi" &&
+    (row.id.startsWith(`${part.id}-`) || row.id.startsWith(AGAIN_ID));
 
   if (stage.kind === "record") {
     const asking = phase.kind === "wait" || phase.kind === "check";
@@ -1198,29 +1400,24 @@ function Conversing({
                   play([{ ...saathi.recordAsk, id: "record-ask" }], () =>
                     listen("consent"),
                   );
-                else player.repeat();
+                else repeatLine();
               }}
             />
             <AnswerButton
               language={language}
               words={text.yes}
               disabled={saving || phase.kind === "check"}
-              onClick={() => void tapConsent(true)}
-            />
-            <AnswerButton
-              language={language}
-              words={text.no}
-              disabled={saving || phase.kind === "check"}
-              onClick={() => void tapConsent(false)}
+              onClick={() => void tapConsent()}
             />
           </Dock>
         </div>
         <div aria-hidden="true" className="hidden h-[18px] lg:block" />
-        {phase.kind === "wait" && !phase.listening && (
+        {phase.kind === "wait" && !phase.listening && !stopping && (
           <p className="text-lg font-semibold text-saathi">
             {pair(text.tapYesNo, language)}
           </p>
         )}
+        {stopButton}
         {alertLine}
         <section className="rounded-2xl border border-hairline bg-surface px-4 py-3 xl:hidden">
           <RecordNote language={language} long={false} />
@@ -1286,7 +1483,7 @@ function Conversing({
           language={language}
           icon="repeat"
           words={text.repeat}
-          onClick={player.repeat}
+          onClick={repeatLine}
         />
         {player.status === PlayerStatus.error ? (
           <DockButton
@@ -1294,7 +1491,7 @@ function Conversing({
             icon="play"
             words={text.tryAgain}
             primary
-            onClick={player.repeat}
+            onClick={repeatLine}
           />
         ) : (
           <DockButton
@@ -1482,7 +1679,7 @@ function Conversing({
         language={language}
         icon="repeat"
         words={text.repeat}
-        onClick={player.repeat}
+        onClick={repeatLine}
       />
       {!last && (
         <DockButton
@@ -1529,6 +1726,10 @@ function Conversing({
         {dock}
       </div>
       <div aria-hidden="true" className="hidden h-[18px] lg:block" />
+      <TalkbackPanel
+        language={language}
+        panel={talkback(part, language, voice, current?.id, phase, retold)}
+      />
       {tapping && phase.kind === "type" && (
         <TapPoints
           language={language}
@@ -1568,7 +1769,7 @@ function Conversing({
       )}
       <Conversation
         language={language}
-        rows={rows}
+        rows={answering ? rows.filter((row) => !spokenInPart(row)) : rows}
         patientName={demo && firstName}
       />
     </>,
@@ -1667,6 +1868,41 @@ function TapPoints({
         {pair(text.tapSave, language)}
       </button>
     </section>
+  );
+}
+
+function TalkbackPanel({
+  language,
+  panel,
+}: {
+  language: Language;
+  panel: Talkback;
+}) {
+  return (
+    <SideCard title={text[panel.heading]} language={language}>
+      {panel.heading === "saathiSaid" ? (
+        <ol className="flex flex-col gap-1">
+          {panel.lines.map((line) => (
+            <li
+              key={line.id}
+              lang={language}
+              aria-current={line.lit ? "step" : undefined}
+              className={`rounded-2xl px-4 py-2 text-lg transition-colors motion-reduce:transition-none ${line.lit ? "bg-saathi-tint text-ink" : "text-ink-2"}`}
+            >
+              {line.text}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <ul className="flex flex-wrap gap-2">
+          {panel.points.map((point) => (
+            <li key={point.id} lang={language} className={`${chip} px-4`}>
+              {point.text}
+            </li>
+          ))}
+        </ul>
+      )}
+    </SideCard>
   );
 }
 

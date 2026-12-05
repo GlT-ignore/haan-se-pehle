@@ -168,6 +168,14 @@ describe.each(LANGUAGES)("the tour in %s", (language) => {
       expect(
         (await post(`record/${token}/questions/${q.id}/answered`, {})).status,
       ).toBe(204);
+    const before_code = RecordViewSchema.parse(
+      (await get(`record/${token}`)).body,
+    );
+    expect(before_code.session.demoCode).toBe(demo.otp);
+    expect(before_code.session.signCode).toBe("needed");
+    expect(
+      (await post(`record/${token}/patient-code`, { code: demo.otp })).status,
+    ).toBe(204);
     const closed = await post(`record/${token}/close`, {
       patient: PNG,
       surgeon: PNG,

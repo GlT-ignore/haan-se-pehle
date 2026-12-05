@@ -13,11 +13,7 @@ describe("content", () => {
     const gendered = Object.entries(saathi).filter(
       ([, line]) => line.hiMale !== undefined,
     );
-    expect(gendered.map(([id]) => id).sort()).toEqual([
-      "intro",
-      "recordAsk",
-      "sorry",
-    ]);
+    expect(gendered.map(([id]) => id).sort()).toEqual(["intro", "sorry"]);
     for (const [, line] of gendered) expect(line.hiMale).not.toBe(line.hi);
   });
 
@@ -62,7 +58,7 @@ describe("content", () => {
     },
   );
 
-  // Telugu joins the keyword check in the voice loop, so only Hindi and English lines are matched here.
+  // Hindi and English lines name exactly their own point.
   it.each(
     gallbladder.parts.flatMap((part) =>
       part.points.flatMap((point, i) =>
@@ -78,6 +74,20 @@ describe("content", () => {
     "Saathi's own line for %s covers it when said back: %s",
     (id, line, points) => {
       expect(match(points, line).covered).toEqual([id]);
+    },
+  );
+
+  // A Telugu line can name more than one point; each must still cover its own.
+  it.each(
+    gallbladder.parts.flatMap((part) =>
+      part.points.map(
+        (point, i) => [point.id, part.lines[i + 1].te, part.points] as const,
+      ),
+    ),
+  )(
+    "Saathi's Telugu line for %s covers it when said back: %s",
+    (id, line, points) => {
+      expect(match(points, line).covered).toContain(id);
     },
   );
 

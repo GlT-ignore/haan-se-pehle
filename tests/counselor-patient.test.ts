@@ -121,6 +121,7 @@ describe("the code on the patient link (S4)", () => {
       error: "Enter the code your counselor gave you.",
       otp: "needed",
       closed: false,
+      declined: false,
     });
     expect(JSON.stringify(gate)).not.toContain("Ramesh");
     expect(
@@ -154,16 +155,17 @@ describe("the code on the patient link (S4)", () => {
       expect(res.status).toBe(401);
       expect((await res.json()).triesLeft).toBe(left);
     }
-    expect((await post(`s/${desk.token}/otp`, { code: wrong })).status).toBe(
-      423,
-    );
+    const lockedNow = await post(`s/${desk.token}/otp`, { code: wrong });
+    expect(lockedNow.status).toBe(423);
+    expect(await lockedNow.json()).toMatchObject({ counselor: "Sunita" });
     expect(types(desk.id)).toContain("otp.locked");
-    expect((await post(`s/${desk.token}/otp`, { code: desk.otp })).status).toBe(
-      423,
-    );
-    expect((await (await request(`s/${desk.token}`)).json()).otp).toBe(
-      "locked",
-    );
+    const stillLocked = await post(`s/${desk.token}/otp`, { code: desk.otp });
+    expect(stillLocked.status).toBe(423);
+    expect(await stillLocked.json()).toMatchObject({ counselor: "Sunita" });
+    expect(await (await request(`s/${desk.token}`)).json()).toMatchObject({
+      otp: "locked",
+      counselor: "Sunita",
+    });
 
     const detail = await (
       await request(`staff/sessions/${desk.id}`, {
@@ -364,29 +366,8 @@ describe("the patient's steps", () => {
     });
   });
 
-  describe("stopping the recording (S15)", () => {
-    it("stops once on a tap and writes one event", async () => {
-      expect(
-        (await post(`s/${desk.token}/stop-recording`, {}, cookie)).status,
-      ).toBe(409);
-      await consent(true);
-      expect(
-        (await post(`s/${desk.token}/stop-recording`, {}, cookie)).status,
-      ).toBe(204);
-      expect(
-        (await post(`s/${desk.token}/stop-recording`, {}, cookie)).status,
-      ).toBe(204);
-      expect(
-        types(desk.id).filter((t) => t === "recording.stopped"),
-      ).toHaveLength(1);
-      expect(sessionById(db, desk.id)?.recording_stopped_at).toBeDefined();
-      const view = await (
-        await request(`s/${desk.token}`, { headers: { cookie } })
-      ).json();
-      expect(view.session.recordingStopped).toBe(true);
-    });
-
-    it("stops when the patient says so, and saves no answer for those words", async () => {
+  describe("stopping the e-consent", () => {
+    it("asks first when the patient says stop, and saves nothing for those words", async () => {
       await consent(true);
       const heard = HeardSchema.parse(
         await (await say("answers/risks", "recording band karo")).json(),
@@ -395,12 +376,8 @@ describe("the patient's steps", () => {
       expect(db.prepare("SELECT COUNT(*) AS n FROM answers").get()).toEqual({
         n: 0,
       });
-      const event = sessionEvents(db, desk.id).at(-1);
-      expect(event?.type).toBe("recording.stopped");
-      expect(JSON.parse(event?.payload ?? "{}")).toEqual({
-        source: "typed",
-        words: "recording band karo",
-      });
+      expect(sessionById(db, desk.id)?.recording_stopped_at).toBeUndefined();
+      expect(types(desk.id)).not.toContain("econsent.declined");
     });
 
     it("takes a denied stop as an answer", async () => {
@@ -415,7 +392,109 @@ describe("the patient's steps", () => {
       expect(sessionById(db, desk.id)?.recording_stopped_at).toBeUndefined();
     });
 
-    it("keeps no clip after the stop, and keeps the ones from before", async () => {
+    it("ends the e-consent once on a confirmed stop, and refuses the talk after it", async () => {
+      await consent(true);
+      for (let i = 0; i < 2; i++)
+        expect((await post(`s/${desk.token}/decline`, {}, cookie)).status).toBe(
+          204,
+        );
+      expect(
+        types(desk.id).filter((t) => t === "econsent.declined"),
+      ).toHaveLength(1);
+      const row = sessionById(db, desk.id);
+      expect(row?.declined_at).toBeDefined();
+      expect(row?.recording_stopped_at).toBeDefined();
+      const view = await (
+        await request(`s/${desk.token}`, { headers: { cookie } })
+      ).json();
+      expect(view.session.declinedAt).toBeDefined();
+      const after = await say("answers/risks", "bleeding ho sakta hai");
+      expect(after.status).toBe(409);
+      expect(await after.json()).toMatchObject({ declined: true });
+      const detail = await (
+        await request(`staff/sessions/${desk.id}`, {
+          headers: { cookie: sunita },
+        })
+      ).json();
+      expect(detail.status).toBe("declined");
+    });
+
+    it("still locks a declined link after it expires, and tells the gate it was declined", async () => {
+      expect((await post(`s/${desk.token}/decline`, {}, cookie)).status).toBe(
+        204,
+      );
+      db.prepare("UPDATE sessions SET expires_at = ? WHERE id = ?").run(
+        new Date(Date.now() - 1000).toISOString(),
+        desk.id,
+      );
+      const wrong = wrongCode(desk.otp);
+      for (let i = 0; i < MAX_CODE_TRIES + 3; i++)
+        await post(`s/${desk.token}/otp`, { code: wrong });
+      expect(
+        (await post(`s/${desk.token}/otp`, { code: desk.otp })).status,
+      ).toBe(423);
+      expect(types(desk.id).filter((t) => t === "otp.locked")).toHaveLength(1);
+      expect(await (await request(`s/${desk.token}`)).json()).toMatchObject({
+        otp: "locked",
+        declined: true,
+      });
+    });
+
+    it("can end the e-consent before the recording notice is answered", async () => {
+      expect((await post(`s/${desk.token}/decline`, {}, cookie)).status).toBe(
+        204,
+      );
+      expect(sessionById(db, desk.id)?.declined_at).toBeDefined();
+      expect(sessionById(db, desk.id)?.recording_stopped_at).toBeUndefined();
+    });
+
+    it("refuses an answer that was still being heard when the patient stopped", async () => {
+      vi.stubEnv("SARVAM_API_KEY", "test-key-not-real");
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      let release = () => {};
+      const heard = new Promise<void>((resolve) => (release = resolve));
+      vi.stubGlobal(
+        "fetch",
+        vi.fn<typeof fetch>(async (url) => {
+          const path = new URL(String(url)).pathname;
+          if (path === "/speech-to-text") {
+            await heard;
+            return new Response(
+              JSON.stringify({
+                transcript: "khoon beh sakta hai",
+                language_code: "hi-IN",
+              }),
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              choices: [
+                { message: { content: '{"covered":[],"questions":[]}' } },
+              ],
+            }),
+          );
+        }),
+      );
+      await consent(true);
+      const answer = request(`s/${desk.token}/answers/risks`, {
+        method: "POST",
+        headers: { "content-type": "audio/webm", cookie },
+        body: new Uint8Array([7, 7, 7, 7]),
+      });
+      expect((await post(`s/${desk.token}/decline`, {}, cookie)).status).toBe(
+        204,
+      );
+      release();
+      const res = await answer;
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ declined: true });
+      expect(db.prepare("SELECT COUNT(*) AS n FROM answers").get()).toEqual({
+        n: 0,
+      });
+      expect(types(desk.id).at(-1)).toBe("econsent.declined");
+    });
+
+    it("keeps the clips from before the stop", async () => {
       vi.stubEnv("SARVAM_API_KEY", "test-key-not-real");
       vi.spyOn(console, "error").mockImplementation(() => {});
       vi.stubGlobal(
@@ -443,11 +522,8 @@ describe("the patient's steps", () => {
           body: new Uint8Array([7, 7, 7, 7]),
         });
       expect((await audio("risks")).status).toBe(200);
-      await post(`s/${desk.token}/stop-recording`, {}, cookie);
-      expect((await audio("risks")).status).toBe(200);
-      expect(db.prepare("SELECT COUNT(*) AS n FROM answers").get()).toEqual({
-        n: 2,
-      });
+      await post(`s/${desk.token}/decline`, {}, cookie);
+      expect((await audio("risks")).status).toBe(409);
       expect(db.prepare("SELECT COUNT(*) AS n FROM audio").get()).toEqual({
         n: 1,
       });

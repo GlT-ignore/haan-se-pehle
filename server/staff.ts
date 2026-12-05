@@ -103,9 +103,13 @@ export function staffById(
     .get(id) as Staff | undefined;
 }
 
-// "Sunita R." shows as "Sunita · Counselor", the way the Figma top bar has it.
+// "Sunita R." shows as "Sunita", the way the Figma top bar has it.
+export function shortName(name: string): string {
+  return name.replace(/\s+\p{Lu}\.$/u, "");
+}
+
 export function staffChip(staff: Staff): string {
-  return `${staff.name.replace(/\s+\p{Lu}\.$/u, "")} · ${staff.title}`;
+  return `${shortName(staff.name)} · ${staff.title}`;
 }
 
 export function signedInStaff(

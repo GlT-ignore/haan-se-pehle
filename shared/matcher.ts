@@ -253,6 +253,21 @@ const PREDICATE = anyWord(
     "हुए",
     "लगता",
     "लगती",
+    "hoon",
+    "hun",
+    "हूँ",
+    "हूं",
+    "chahiye",
+    "चाहिए",
+    "bataya",
+    "बताया",
+    "rehta",
+    "rahta",
+    "rehti",
+    "rahti",
+    "रहता",
+    "रहती",
+    "रहते",
     "is",
     "are",
     "am",
@@ -272,14 +287,13 @@ const PREDICATE = anyWord(
     "has",
     "have",
     "had",
-    "do",
     "does",
     "did",
     "get",
     "gets",
     "got",
   ],
-  `\\p{L}*n't|\\p{L}+(?:ega|egi|enge)|[\\p{L}\\p{M}]+(?:गा|गी|गे)|(?:happen|occur|need|heal)\\p{L}*|[\\u0C00-\\u0C7F]*(?:చ్చు|ంది|ారు|ాలి)|${TELUGU_NEGATIVE_VERB}`,
+  `\\p{L}*n't|\\p{L}+(?:ega|egi|enge|unga|ungi)|[\\p{L}\\p{M}]+(?:गा|गी|गे)|(?:happen|occur|need|heal)\\p{L}*|[\\u0C00-\\u0C7F]*(?:చ్చు|ంది|ారు|ాలి|ాను|ాము|స్తాయి|టాయి|తాయి|న్నాయి|్చాయి|్యాయి|ాం|టది|తది|ండి)|${TELUGU_NEGATIVE_VERB}`,
 );
 
 const HINDI_QUESTION_WORDS = anyWord([
@@ -536,11 +550,22 @@ export function topicOf(points: Point[], question: string): string | undefined {
   return points.find((p) => statesPoint(p, question))?.id;
 }
 
+// English drops the helper verb in a plain statement ("they remove the gallbladder", "pain goes away"), so a person
+// before a word, or a common verb form, stands in for it. Nouns that are also verbs (leak, cut, work) are left out.
+const ENGLISH_CLAUSE =
+  /(?:^|\s)(?:(?<!thank\s)(?:i|you|we|they|he|she|people|patients)\s+\p{L}{2,}|\p{L}+'(?:ll|re|ve|m|d)|(?:go|goes|went|gone|come|comes|came|take|takes|took|taken|remove|removes|removed|use|uses|used|make|makes|made|put|puts|give|gives|gave|given|stay|stays|stayed|return|returns|returned|lasts?|lasted|spreads?|heals|healed|hurts?|feels?|felt|leaks|leaked|bleeds|bled|wakes?|woke)(?=\s|$|\p{P}))/u;
+
+function saysSomething(sentence: string): boolean {
+  const text = normalize(sentence);
+  return PREDICATE.test(text) || ENGLISH_CLAUSE.test(text);
+}
+
 type MatchResult = { covered: string[]; questions: string[] };
 
 // A negator anywhere in a reply leaves every point To discuss: a denial can sit before, after or a sentence away
 // from the point it denies ("infection hoga, mujhe nahi lagta"), and a wrong To discuss only costs a re-explanation.
-// A question keeps only its own sentence, and the verbless topics just before it, from counting.
+// A question keeps only its own sentence, and the verbless topics just before it, from counting. Key words said alone
+// or as a list ("bile, pain, yellow eyes") show no understanding, so a point counts only from a sentence with a verb.
 export function match(points: Point[], text: string): MatchResult {
   const sentences = readSentences(points, text);
   const questions: string[] = [];
@@ -553,7 +578,9 @@ export function match(points: Point[], text: string): MatchResult {
     }
   }
   if (NEGATOR.test(normalize(text))) return { covered: [], questions };
-  const stated = sentences.filter((s) => !s.question).map((s) => s.text);
+  const stated = sentences
+    .filter((s) => !s.question && saysSomething(s.text))
+    .map((s) => s.text);
   return {
     covered: points
       .filter((p) => stated.some((s) => statesPoint(p, s)))
@@ -584,17 +611,31 @@ export function confirmQuoted(
   const covered: string[] = [];
   const hints: QuoteHint[] = [];
   if (NEGATOR.test(normalize(text))) return { covered, hints };
-  // Statements next to each other are joined, so a quote across a sentence end still counts.
-  const runs: string[] = [];
+  // Statements next to each other are joined, so a quote across a sentence end still counts ("Bada. Chira lag sakta
+  // hai"). A sentence with no verb joins only the sentence with a verb after it, and a quote must reach into that
+  // sentence: a list on its own, before or after "theek hai", is key words only, as in match().
+  const runs: { text: string; verbAt: number }[] = [];
   let run: string[] = [];
+  let verbAt = 0;
+  let loose: string[] = [];
+  const close = () => {
+    if (run.length) runs.push({ text: run.join(" "), verbAt });
+    run = [];
+  };
   for (const s of [
     ...readSentences(points, text),
     { question: true, text: "" },
   ]) {
-    if (!s.question) run.push(bare(s.text));
-    else if (run.length) {
-      runs.push(run.join(" "));
-      run = [];
+    if (s.question) {
+      close();
+      loose = [];
+    } else if (saysSomething(s.text)) {
+      if (!run.length) verbAt = loose.length ? loose.join(" ").length + 1 : 0;
+      run.push(...loose, bare(s.text));
+      loose = [];
+    } else {
+      close();
+      loose.push(bare(s.text));
     }
   }
   for (const { id, quote } of claims) {
@@ -609,11 +650,13 @@ export function confirmQuoted(
     // The cue word is read in the answer, not in the quote alone: "blood" quoted out of "blood test" is no cue.
     const whole = new RegExp(`(?<!${EDGE})${escape(said)}(?!${EDGE})`, "gu");
     const spans = runs.flatMap((r) => {
-      const open = blankExcluded(point, r);
-      return [...r.matchAll(whole)].map((m) => ({
-        raw: m[0],
-        open: open.slice(m.index, m.index + m[0].length),
-      }));
+      const open = blankExcluded(point, r.text);
+      return [...r.text.matchAll(whole)]
+        .filter((m) => m.index + m[0].length > r.verbAt)
+        .map((m) => ({
+          raw: m[0],
+          open: open.slice(m.index, m.index + m[0].length),
+        }));
     });
     if (spans.some((span) => statesPoint(point, span.open))) covered.push(id);
     else if (

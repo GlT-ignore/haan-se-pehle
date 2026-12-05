@@ -16,7 +16,8 @@ import {
   tappedPoints,
   type SessionRow,
 } from "./db.ts";
-import { appendEvent, sessionEvents } from "./record.ts";
+import { appendEvent, sessionEvents, type EventRow } from "./record.ts";
+import { pinMatches } from "./staff.ts";
 
 export const MAX_CODE_TRIES = 5;
 export const PASS_COOKIE = "hsp_pass";
@@ -108,11 +109,77 @@ export function takeCodeTry(db: Database.Database, sessionId: string): CodeTry {
     if (row.otp_locked_until && row.otp_locked_until > new Date().toISOString())
       return { kind: "locked" };
     const fails = row.otp_fails + 1;
+    // A closed or declined record stays readable past its expiry, so its lock needs a time of its own.
+    const now = Date.now();
+    const lockUntil =
+      Date.parse(row.expires_at) > now
+        ? row.expires_at
+        : new Date(now + DAY_MS).toISOString();
     db.prepare(
       "UPDATE sessions SET otp_fails = ?, otp_locked_until = ? WHERE id = ?",
-    ).run(fails, fails >= MAX_CODE_TRIES ? row.expires_at : null, sessionId);
+    ).run(fails, fails >= MAX_CODE_TRIES ? lockUntil : null, sessionId);
     return { kind: "counted", left: MAX_CODE_TRIES - fails };
   })();
+}
+
+export type CodeCheck =
+  { kind: "ok" } | { kind: "mismatch"; left: number } | { kind: "locked" };
+
+// The patient types the link code on the surgeon's screen before signing, so the surgeon's device cannot sign for
+// them. Wrong codes count against the same five tries as the link.
+export async function patientCodeTry(
+  db: Database.Database,
+  session: SessionRow,
+  code: string,
+): Promise<CodeCheck> {
+  const counted = takeCodeTry(db, session.id);
+  if (counted.kind === "locked") return { kind: "locked" };
+  if (session.otp_hash && (await pinMatches(code, session.otp_hash))) {
+    db.prepare(
+      "UPDATE sessions SET otp_fails = 0, otp_locked_until = NULL WHERE id = ?",
+    ).run(session.id);
+    return { kind: "ok" };
+  }
+  if (counted.left > 0) return { kind: "mismatch", left: counted.left };
+  if (counted.left === 0) appendEvent(db, session.id, "otp.locked", {});
+  return { kind: "locked" };
+}
+
+// A code made after the patient typed it at signing replaces it, so the patient types the new one.
+export function signCodeState(
+  db: Database.Database,
+  session: SessionRow,
+): "none" | "needed" | "entered" {
+  if (!session.otp_hash) return "none";
+  const events = sessionEvents(db, session.id);
+  const entered = events.findLast((e) => e.type === "patient.code_entered");
+  const reset = events.findLast((e) => e.type === "otp.reset");
+  return entered && (!reset || entered.seq > reset.seq) ? "entered" : "needed";
+}
+
+// Records closed before the e-consent wording signed that the talk took place; the close event says which.
+export function signedAs(
+  session: SessionRow,
+  events: EventRow[],
+): "talk" | "consent" {
+  if (!session.closed_at) return "consent";
+  const closed = events.findLast((e) => e.type === "session.closed");
+  return closed && JSON.parse(closed.payload).statement === "consent"
+    ? "consent"
+    : "talk";
+}
+
+// Read the same way as the record's identity chip: the last check decides.
+export function identityUnmatched(
+  db: Database.Database,
+  sessionId: string,
+): boolean {
+  const last = sessionEvents(db, sessionId).findLast(
+    (e) => e.type === "identity.checked",
+  );
+  if (!last) return false;
+  const parsed = IdentityPayload.safeParse(JSON.parse(last.payload));
+  return parsed.success && !parsed.data.matched;
 }
 
 export function codeEntered(db: Database.Database, session: SessionRow): void {
@@ -124,18 +191,19 @@ export function codeEntered(db: Database.Database, session: SessionRow): void {
   })();
 }
 
-export function stopRecording(
+// Recording is part of the e-consent, so a confirmed stop ends it; the clips from before stay, marked by the stop.
+export function declineEconsent(
   db: Database.Database,
   session: SessionRow,
-  heard: { source: "tap" } | { source: string; words: string },
 ): void {
   db.transaction(() => {
-    const stopped = db
+    const now = new Date().toISOString();
+    const declined = db
       .prepare(
-        "UPDATE sessions SET recording_stopped_at = ? WHERE id = ? AND recording_stopped_at IS NULL",
+        "UPDATE sessions SET declined_at = ?, recording_stopped_at = CASE WHEN record_ok = 1 THEN COALESCE(recording_stopped_at, ?) ELSE recording_stopped_at END WHERE id = ? AND declined_at IS NULL",
       )
-      .run(new Date().toISOString(), session.id).changes;
-    if (stopped === 1) appendEvent(db, session.id, "recording.stopped", heard);
+      .run(now, now, session.id).changes;
+    if (declined === 1) appendEvent(db, session.id, "econsent.declined", {});
   })();
 }
 
@@ -209,6 +277,7 @@ export function sessionStatus(
   procedure: Procedure,
 ): SessionStatus {
   if (session.closed_at) return "closed";
+  if (session.declined_at) return "declined";
   if (codeLocked(session)) return "locked";
   const parts = partStates(db, session, procedure);
   if (parts.every((p) => p.finished)) return "ready";
@@ -251,5 +320,6 @@ export function recapOf(
     }),
     questions: sessionQuestions(db, session.id).map((q) => q.text),
     closedAt: session.closed_at,
+    signedAs: signedAs(session, sessionEvents(db, session.id)),
   };
 }

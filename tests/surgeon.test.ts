@@ -12,7 +12,8 @@ import {
   sessionEvents,
   sha256Hex,
 } from "../server/record.ts";
-import { seedStaff, staffList } from "../server/staff.ts";
+import { hashPin, seedStaff, staffList } from "../server/staff.ts";
+import { MAX_CODE_TRIES } from "../server/patient.ts";
 import {
   DemoStartSchema,
   RecordViewSchema,
@@ -443,7 +444,7 @@ describe("the model's hints", () => {
 
   it("drops the hint once a later answer covers the point", async () => {
     const { session } = await hinted();
-    claims = [];
+    claims = [{ id: "infection", quote: "इन्फेक्शन हो सकता है" }];
     await say(session.patient_token, "risks", "इन्फेक्शन हो सकता है");
     const point = pointOf(
       await view(session.summary_token),
@@ -783,14 +784,190 @@ describe("close and sign", () => {
   });
 });
 
+const CODE = "246810";
+
+async function withCode(sessionId: string) {
+  db.prepare("UPDATE sessions SET otp_hash = ? WHERE id = ?").run(
+    await hashPin(CODE),
+    sessionId,
+  );
+}
+
+describe("declined and older records", () => {
+  it("lists a declined conversation as declined for the surgeon, read only", async () => {
+    const session = await talked();
+    expect((await post(`s/${session.patient_token}/decline`, {})).status).toBe(
+      204,
+    );
+    const cookie = await signIn("Dr. Mehta");
+    const home = SurgeonSessionSchema.array().parse(
+      await (await get("surgeon/sessions", cookie)).json(),
+    );
+    expect(home.find((s) => s.id === session.id)?.status).toBe("declined");
+    const record = await view(session.summary_token, cookie);
+    expect(record.canAct).toBe(false);
+    expect(record.session.declinedAt).toBeDefined();
+  });
+
+  it("shows a record closed before the e-consent wording as signed for the talk", async () => {
+    const session = await talked();
+    const cookie = await signIn("Dr. Mehta");
+    await goOverEverything(session.summary_token, cookie);
+    appendEvent(db, session.id, "session.closed", {
+      closedBy: staffId("Dr. Mehta"),
+      closedAt: new Date().toISOString(),
+    });
+    db.prepare("UPDATE sessions SET closed_at = ? WHERE id = ?").run(
+      new Date().toISOString(),
+      session.id,
+    );
+    expect((await view(session.summary_token, cookie)).session.signedAs).toBe(
+      "talk",
+    );
+  });
+});
+
+describe("the patient's code and identity at the close", () => {
+  it("unlocks the patient's pad only with the patient's own code, and spends no try once it is entered", async () => {
+    const session = await talked();
+    await withCode(session.id);
+    const cookie = await signIn("Dr. Mehta");
+    const check = (code: string) =>
+      post(`record/${session.summary_token}/patient-code`, { code }, cookie);
+    const signCode = async () =>
+      (await view(session.summary_token, cookie)).session.signCode;
+    expect(await signCode()).toBe("needed");
+    const short = await check("12345");
+    expect(short.status).toBe(400);
+    expect(await short.json()).toEqual({ error: "Send the 6-digit code." });
+    const wrong = await check("111111");
+    expect(wrong.status).toBe(401);
+    expect(await wrong.json()).toMatchObject({ triesLeft: MAX_CODE_TRIES - 1 });
+    expect((await check(CODE)).status).toBe(204);
+    expect(await signCode()).toBe("entered");
+    const entered = sessionEvents(db, session.id).filter(
+      (e) => e.type === "patient.code_entered",
+    );
+    expect(entered.map((e) => JSON.parse(e.payload))).toEqual([
+      { byStaffId: staffId("Dr. Mehta") },
+    ]);
+    for (let i = 0; i < MAX_CODE_TRIES; i++)
+      expect((await check("111111")).status).toBe(204);
+    expect(sessionById(db, session.id)?.otp_fails).toBe(0);
+  });
+
+  it("locks after too many wrong codes, for the link too, and a new code asks for it again", async () => {
+    const session = await talked();
+    await withCode(session.id);
+    const cookie = await signIn("Dr. Mehta");
+    const check = (code: string) =>
+      post(`record/${session.summary_token}/patient-code`, { code }, cookie);
+    for (let i = 0; i < MAX_CODE_TRIES - 1; i++)
+      expect((await check("111111")).status).toBe(401);
+    expect((await check("111111")).status).toBe(423);
+    expect((await check(CODE)).status).toBe(423);
+    expect(
+      (await post(`s/${session.patient_token}/otp`, { code: CODE })).status,
+    ).toBe(423);
+  });
+
+  it("refuses the close until the patient's code is entered, and again after a new code", async () => {
+    const session = await talked();
+    await withCode(session.id);
+    const cookie = await signIn("Dr. Mehta");
+    await goOverEverything(session.summary_token, cookie);
+    const close = () =>
+      post(
+        `record/${session.summary_token}/close`,
+        { patient: PNG, surgeon: PNG },
+        cookie,
+      );
+    const refused = await close();
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({
+      error: "The patient types their code before signing.",
+    });
+    await post(
+      `record/${session.summary_token}/patient-code`,
+      { code: CODE },
+      cookie,
+    );
+    appendEvent(db, session.id, "otp.reset", {});
+    expect((await close()).status).toBe(409);
+    await post(
+      `record/${session.summary_token}/patient-code`,
+      { code: CODE },
+      cookie,
+    );
+    expect((await close()).status).toBe(200);
+    expect(sessionById(db, session.id)?.closed_at).toBeDefined();
+  });
+
+  it("needs the surgeon's in-person identity check when the spoken code did not match", async () => {
+    const session = await talked();
+    const code = sessionById(db, session.id)?.id_code ?? "0000";
+    for (const step of [1, 2]) {
+      const wrong = String((Number(code) + step) % 10_000).padStart(4, "0");
+      await post(`s/${session.patient_token}/identity`, {
+        text: `Ramesh Kumar ${wrong.split("").join(" ")}`,
+        source: "typed",
+      });
+    }
+    const cookie = await signIn("Dr. Mehta");
+    await goOverEverything(session.summary_token, cookie);
+    const record = await view(session.summary_token, cookie);
+    expect(record.session.identity?.matched).toBe(false);
+    const close = (body: object) =>
+      post(
+        `record/${session.summary_token}/close`,
+        { patient: PNG, surgeon: PNG, ...body },
+        cookie,
+      );
+    expect((await close({})).status).toBe(409);
+    expect(sessionById(db, session.id)?.closed_at).toBeUndefined();
+    expect((await close({ identityChecked: true })).status).toBe(200);
+    const confirmed = sessionEvents(db, session.id).find(
+      (e) => e.type === "identity.confirmed",
+    );
+    expect(JSON.parse(confirmed?.payload ?? "{}")).toEqual({
+      byStaffId: staffId("Dr. Mehta"),
+    });
+  });
+
+  it("does not ask for the identity check when the code matched", async () => {
+    const session = await talked();
+    const code = sessionById(db, session.id)?.id_code ?? "";
+    await post(`s/${session.patient_token}/identity`, {
+      text: `Ramesh Kumar ${code.split("").join(" ")}`,
+      source: "typed",
+    });
+    const cookie = await signIn("Dr. Mehta");
+    await goOverEverything(session.summary_token, cookie);
+    expect(
+      (
+        await post(
+          `record/${session.summary_token}/close`,
+          { patient: PNG, surgeon: PNG },
+          cookie,
+        )
+      ).status,
+    ).toBe(200);
+  });
+});
+
 describe("Verify", () => {
   async function closedDemo() {
     const demo = await post("demo", {});
-    const { patientToken, summaryToken } = await demo.json();
+    const { patientToken, summaryToken, otp } = await demo.json();
     await post(`s/${patientToken}/consent`, { recordOk: false });
     await say(patientToken, "risks", "खून बह सकता है");
     await goOverEverything(summaryToken);
-    await post(`record/${summaryToken}/close`, { patient: PNG, surgeon: PNG });
+    await post(`record/${summaryToken}/patient-code`, { code: otp });
+    const closed = await post(`record/${summaryToken}/close`, {
+      patient: PNG,
+      surgeon: PNG,
+    });
+    expect(closed.status).toBe(200);
     return summaryToken as string;
   }
 
@@ -919,7 +1096,7 @@ describe("Verify", () => {
     expect(body.unchanged).toBe(true);
     expect(body.finalHash).toBe(body.events.at(-1).hash);
     expect(body.status).toBe(
-      "Closed and signed by both. The hospital consent form is signed separately.",
+      "Closed and signed by both: this is the patient's consent.",
     );
   });
 
@@ -930,7 +1107,7 @@ describe("Verify", () => {
     ).json();
     expect(body.englishNote).toBeUndefined();
     expect(body.status).toBe(
-      "Unsigned draft. The hospital consent form is signed separately.",
+      "Unsigned draft. Not a consent until the patient and surgeon both sign.",
     );
   });
 });

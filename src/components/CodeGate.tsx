@@ -29,16 +29,21 @@ export function CodeGate({
   token,
   locked: lockedAtStart,
   closed,
+  counselor: counselorAtStart,
+  declined,
   onOpen,
 }: {
   token: string;
   locked: boolean;
   closed: boolean;
+  counselor: string | undefined;
+  declined: boolean;
   onOpen: () => void;
 }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [locked, setLocked] = useState(lockedAtStart);
+  const [counselor, setCounselor] = useState(counselorAtStart);
   const [message, setMessage] = useState<Tri | undefined>();
   const [wantsCode, setWantsCode] = useState(false);
   // A closed session gets no new code, so a lock there ends on the done screen, never on "ask for a new code".
@@ -57,6 +62,7 @@ export function CodeGate({
       setCode("");
       if (result.kind === "locked") {
         setLocked(true);
+        setCounselor(result.counselor);
         // The surgeon may have closed the session after this screen opened; reloading the gate learns that.
         onOpen();
       } else setMessage(text.codeWrong(result.triesLeft));
@@ -94,10 +100,18 @@ export function CodeGate({
               </>
             )}
           </section>
+        ) : locked && declined ? (
+          <section role="status" className={`${card} gap-2 p-5 lg:p-8`}>
+            <AllThree
+              line={text.declinedTitle}
+              className="text-lg font-semibold"
+            />
+            <AllThree line={text.declinedBody} className="text-lg" />
+          </section>
         ) : locked ? (
           <section role="alert" className={`${card} gap-2 p-5 lg:p-8`}>
             <AllThree
-              line={text.codeLocked}
+              line={counselor ? text.codeLockedAsk(counselor) : text.codeLocked}
               className="text-lg font-semibold"
             />
           </section>

@@ -1,7 +1,17 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type PointerEvent,
+} from "react";
 import { Link } from "react-router";
 import type { Language, RecordView } from "../../../shared/schema.ts";
-import { closeConversation, RefusedError } from "../../api.ts";
+import {
+  checkPatientCode,
+  closeConversation,
+  RefusedError,
+} from "../../api.ts";
 import { copy } from "../../copy.ts";
 import { Icon } from "../Icon.tsx";
 import { card, focus, pill } from "../styles.ts";
@@ -9,6 +19,7 @@ import { inBoth, timeLabel, whatsAppLink } from "../../whatsapp.ts";
 import { Both, clock, firstName } from "./format.tsx";
 
 const text = copy.surgeon;
+const CODE_LENGTH = 6;
 
 // The PNG is drawn at a fixed 600 by 200, whatever the screen, so a signature stays a few KB under the 200000
 // character cap on the signatures table.
@@ -204,16 +215,23 @@ export function SignaturePad({
   );
 }
 
-function Statement({ language }: { language: Language }) {
+function Statement({
+  language,
+  signedAs,
+}: {
+  language: Language;
+  signedAs: RecordView["session"]["signedAs"];
+}) {
+  const line = signedAs === "consent" ? text.statement : text.statementTalk;
   return (
     <div className="flex flex-col gap-1">
       {language !== "en" && (
         <p lang={language} className="text-xl font-semibold">
-          {text.statement[language]}
+          {line[language]}
         </p>
       )}
       <p className={language === "en" ? "text-xl font-semibold" : "text-lg"}>
-        {text.statement.en}
+        {line.en}
       </p>
     </div>
   );
@@ -226,46 +244,80 @@ export function patientSigner(record: RecordView): string {
     : s.patientName;
 }
 
+// The server keeps whether the patient's code was entered, so a new code from the counselor shows the box again.
 export function CloseCard({
   record,
   token,
   surgeonName,
   autographs,
-  onClosed,
+  onReload,
 }: {
   record: RecordView;
   token: string;
   surgeonName: string;
   autographs?: { patient?: Stroke[]; surgeon?: Stroke[] };
-  onClosed: () => void;
+  onReload: () => void;
 }) {
-  const language = record.session.language;
+  const s = record.session;
+  const language = s.language;
   const [patient, setPatient] = useState<string | undefined>();
   const [surgeon, setSurgeon] = useState<string | undefined>();
   const [closing, setClosing] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  const [code, setCode] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [codeError, setCodeError] = useState<string | undefined>();
+  // The tick belongs to the identity check on screen; a later check needs a new tick.
+  const [checkedAt, setCheckedAt] = useState<string | undefined>();
+  const needsCode = s.signCode === "needed";
+  const needsIdentity = s.identity?.matched === false;
+  const identityOk = needsIdentity && checkedAt === s.identity?.at;
   const signer = patientSigner(record);
   const open =
     record.parts.some((p) => p.points.some((x) => x.status === "to_discuss")) ||
     record.questions.some((q) => !q.answeredAt);
+
+  const unlock = async (event: FormEvent) => {
+    event.preventDefault();
+    setChecking(true);
+    setCodeError(undefined);
+    try {
+      await checkPatientCode(token, code);
+      setCode("");
+      onReload();
+    } catch (err) {
+      console.error("Could not check the patient's code", err);
+      setCodeError(err instanceof RefusedError ? err.message : text.saveError);
+      setCode("");
+    } finally {
+      setChecking(false);
+    }
+  };
 
   const close = async () => {
     if (!patient || !surgeon) return;
     setClosing(true);
     setError(undefined);
     try {
-      await closeConversation(token, { patient, surgeon });
-      onClosed();
+      await closeConversation(token, {
+        patient,
+        surgeon,
+        identityChecked: identityOk || undefined,
+      });
+      onReload();
     } catch (err) {
       console.error("Could not close the conversation", err);
       setError(err instanceof RefusedError ? err.message : text.saveError);
       setClosing(false);
+      // A refusal can come from a change made elsewhere (a new code, an identity check), so the card reads it again.
+      if (err instanceof RefusedError) onReload();
     }
   };
 
   let hint = "";
   if (open) hint = text.openFirst;
-  else if (!patient || !surgeon) hint = text.bothSignFirst;
+  else if (needsIdentity && !identityOk) hint = text.identityFirst;
+  else if (!needsCode && (!patient || !surgeon)) hint = text.bothSignFirst;
 
   return (
     <section className={`${card} gap-5 p-5 lg:p-8`} id="close">
@@ -278,17 +330,92 @@ export function CloseCard({
         )}
         <span className="text-ink-2">· {text.bothSign}</span>
       </h2>
-      <Statement language={language} />
+      <Statement language={language} signedAs={s.signedAs} />
       <p className="text-ink-2">
         {text.signOrder(firstName(signer), surgeonName)}
       </p>
+      {needsIdentity && (
+        <label className="flex items-start gap-3 rounded-2xl bg-ramesh-tint p-4">
+          <input
+            type="checkbox"
+            checked={identityOk}
+            disabled={closing}
+            onChange={(e) =>
+              setCheckedAt(e.target.checked ? s.identity?.at : undefined)
+            }
+            className={`mt-1 size-5 shrink-0 accent-ramesh ${focus}`}
+          />
+          <span className="font-semibold">{text.identityCheck}</span>
+        </label>
+      )}
+      {needsCode && (
+        <form
+          data-patient-code
+          onSubmit={(event) => void unlock(event)}
+          className="flex flex-col gap-2"
+          noValidate
+        >
+          <label htmlFor="patient-sign-code">
+            <Both text={text.patientCodeLead} language={language} />
+          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            {/* One real input under six boxes, so typing, paste and the phone's code suggestion all work. */}
+            <div className="relative rounded-xl focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-saathi">
+              <div aria-hidden="true" className="flex gap-2">
+                {Array.from({ length: CODE_LENGTH }, (_, i) => (
+                  <span
+                    key={i}
+                    className={`flex h-15 w-12 items-center justify-center rounded-xl border-[1.5px] bg-surface text-2xl ${i === code.length ? "border-ink" : "border-hairline"}`}
+                  >
+                    {code[i] ? "•" : ""}
+                  </span>
+                ))}
+              </div>
+              <input
+                id="patient-sign-code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                value={code}
+                readOnly={checking}
+                onChange={(e) =>
+                  setCode(
+                    e.target.value.replace(/\D/g, "").slice(0, CODE_LENGTH),
+                  )
+                }
+                className="absolute inset-0 h-full w-full cursor-text opacity-0"
+              />
+            </div>
+            <button
+              type="submit"
+              data-tour="patient-code"
+              disabled={checking || code.length !== CODE_LENGTH}
+              className={`${pill.secondary} disabled:cursor-default disabled:opacity-60`}
+            >
+              <Both text={text.patientCodeUnlock} language={language} />
+            </button>
+          </div>
+          {s.demoCode && (
+            <p className="text-ink-2">{text.demoCode(s.demoCode)}</p>
+          )}
+          {codeError && (
+            <p role="alert" className="text-ramesh">
+              {codeError}
+            </p>
+          )}
+        </form>
+      )}
+      {s.signCode === "entered" && (
+        <p role="status" className="font-semibold text-saathi">
+          {text.patientCodeOk(firstName(signer))}
+        </p>
+      )}
       <div className="flex flex-col gap-5 md:flex-row">
         <SignaturePad
           name={signer}
           language={language}
-          disabled={closing}
-          waiting={undefined}
-          autograph={autographs?.patient}
+          disabled={needsCode || closing}
+          waiting={needsCode ? text.codeFirst : undefined}
+          autograph={needsCode ? undefined : autographs?.patient}
           onChange={(image) => {
             setPatient(image);
             if (!image) setSurgeon(undefined);
@@ -308,10 +435,17 @@ export function CloseCard({
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-5">
         <button
           type="button"
-          disabled={!patient || !surgeon || open || closing}
+          disabled={
+            !patient ||
+            !surgeon ||
+            open ||
+            closing ||
+            needsCode ||
+            (needsIdentity && !identityOk)
+          }
           onClick={() => void close()}
           data-tour="close"
-          className={`${pill.primary} self-start`}
+          className={`${pill.primary} self-start whitespace-nowrap`}
         >
           <Icon name="arrow" />
           {closing ? (
@@ -379,7 +513,7 @@ export function ClosedCard({
           {text.closedBy(closedBy ?? "", clock(closedAt))}
         </p>
       )}
-      <Statement language={language} />
+      <Statement language={language} signedAs={s.signedAs} />
       <div className="flex flex-col gap-5 md:flex-row">
         {record.signatures.map((s) => (
           <figure key={s.signer} className="flex min-w-0 flex-1 flex-col gap-2">
