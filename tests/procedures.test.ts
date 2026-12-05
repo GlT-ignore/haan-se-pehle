@@ -32,6 +32,7 @@ import {
   clipFile,
   numberCheck,
   sheetCheck,
+  withoutAddedMark,
 } from "../server/generate.ts";
 import { procedureClips } from "../server/procedures-routes.ts";
 import {
@@ -617,6 +618,43 @@ describe("generate", () => {
     );
     expect(goLive.status).toBe(409);
     expect((await goLive.json()).error).not.toMatch(/approv/i);
+  });
+
+  // Sarvam sent "- Temporary drain" back for a Telugu label that was the same English words (5 Dec, appendectomy).
+  it("drops a list mark the translator adds before the check sees it", async () => {
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      if (url.endsWith("/translate") && body.input.includes("No heavy lifting"))
+        return reply({ translated_text: `- ${body.input}` });
+      if (
+        url.endsWith("/v1/chat/completions") &&
+        body.messages[0].content.includes("You check")
+      ) {
+        const pairs: { key: string; translation: string; back: string }[] =
+          JSON.parse(body.messages[1].content);
+        return chatReply({
+          lines: pairs.map((p) =>
+            /^-/.test(p.translation) || /^-/.test(p.back)
+              ? { key: p.key, verdict: "changed", reason: 'This adds "-".' }
+              : { key: p.key, verdict: "match", reason: "" },
+          ),
+        });
+      }
+      return sarvamStub(input, init);
+    });
+    const who = await cookie("counselor");
+    const { procedureId } = await generated(who, ["te"]);
+    expect(
+      lineOf(
+        await reviewOf(who, procedureId, "te"),
+        "recovery.no_heavy_lifting.label",
+      ),
+    ).toMatchObject({
+      check: "match",
+      text: "No heavy lifting",
+      backText: "No heavy lifting",
+    });
   });
 
   it("stops before passing the run cap and keeps nothing", async () => {
@@ -1708,6 +1746,21 @@ describe("checks without the model", () => {
     expect(
       numberCheck("Make one bigger cut.", "Make a large cut."),
     ).toBeUndefined();
+  });
+
+  it("drops a dash the translator adds, and keeps a blank or a minus on a number", () => {
+    expect(withoutAddedMark("Temporary drain", "- Temporary drain")).toBe(
+      "Temporary drain",
+    );
+    expect(
+      withoutAddedMark("Your surgeon is ____.", "____ is your surgeon."),
+    ).toBe("____ is your surgeon.");
+    expect(withoutAddedMark("Keep it at -2 degrees.", "-2 degrees.")).toBe(
+      "-2 degrees.",
+    );
+    expect(withoutAddedMark("- Temporary drain", "- Temporary drain")).toBe(
+      "- Temporary drain",
+    );
   });
 
   it("splits text for the 1,000 character translate cap on sentence ends", () => {

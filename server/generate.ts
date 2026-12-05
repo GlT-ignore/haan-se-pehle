@@ -170,6 +170,14 @@ export function chunks(text: string, max = MAYURA_MAX_CHARS): string[] {
 
 const TranslateResponse = z.object({ translated_text: z.string() });
 
+// Translate can put a list mark before a short line ("- Temporary drain"), which the check then reads as a change.
+// The space after the dash keeps "-2" a negative number.
+const LIST_MARK = /^-\s+/;
+
+export function withoutAddedMark(input: string, output: string): string {
+  return LIST_MARK.test(input) ? output : output.replace(LIST_MARK, "");
+}
+
 async function translate(
   meter: Meter,
   text: string,
@@ -196,7 +204,7 @@ async function translate(
     const parsed = TranslateResponse.safeParse(json);
     if (!parsed.success)
       throw new CallError("Sarvam translate sent an unexpected body");
-    pieces.push(parsed.data.translated_text.trim());
+    pieces.push(withoutAddedMark(piece, parsed.data.translated_text.trim()));
   }
   return pieces.join(" ");
 }
@@ -538,7 +546,7 @@ const CHECK_INSTRUCTIONS = (language: string) =>
   [
     `You check ${language} translations of the English master lines of a patient's operation script. For each line you get the master, the translation, and a machine back-translation into English.`,
     "Judge the translation itself. The back-translation is only a help and can be rough: a word it misreads while the translation says it well is not a change.",
-    "Say match when the translation states the same facts as the master. Other words, synonyms (belly, stomach), English medical words kept in the translation, word order, tense, articles, punctuation and list marks are all fine.",
+    'Say match when the translation states the same facts as the master. Other words, synonyms (belly, stomach), English medical words kept in the translation, word order, tense, articles, punctuation and list marks are all fine: "- Temporary drain" and "Temporary drain" match.',
     "Say changed when the translation adds, drops or changes a fact, a number, a time, a risk, a medicine, a body part, who does something, or how sure or how likely something is (can, may, will, rarely, most often).",
     "Say unsure when you cannot tell. Give one entry for every key you were sent.",
     "For changed or unsure, give the reason in one short plain sentence a counselor can act on, quoting the words that differ. For match, give an empty reason.",
