@@ -268,12 +268,13 @@ export function surgeonRoutes(
 
   // A demo session acts as its surgeon (or the first seeded surgeon) without a sign-in, so the 3-step tour needs no
   // PIN; anyone can make a demo session, so it holds nothing real. A real session needs its surgeon's own sign-in.
+  // On a demo, a counselor's sign-in counts as none, so the tour also runs where the counselor is signed in.
   function actorFor(
     c: Context,
     session: SessionRow,
   ): Staff | { status: 401 | 403; error: string } {
     const staff = signedInStaff(db, c);
-    if (staff) {
+    if (staff && (staff.role === "surgeon" || session.is_demo !== 1)) {
       if (staff.role !== "surgeon")
         return { status: 403, error: "This needs a surgeon sign-in." };
       if (session.surgeon_id !== undefined && session.surgeon_id !== staff.id)

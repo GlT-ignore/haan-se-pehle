@@ -186,9 +186,17 @@ describe("surgeon sign-in", () => {
     expect((await view(token)).canAct).toBe(false);
     expect((await sayBack(token, "open_cut", "open surgery")).status).toBe(401);
     const counselor = await signIn("Sunita R.");
-    expect(
-      (await sayBack(token, "open_cut", "open surgery", counselor)).status,
-    ).toBe(403);
+    expect((await view(token, counselor)).canAct).toBe(false);
+    const notSurgeon = await sayBack(
+      token,
+      "open_cut",
+      "open surgery",
+      counselor,
+    );
+    expect(notSurgeon.status).toBe(403);
+    expect(await notSurgeon.json()).toEqual({
+      error: "This needs a surgeon sign-in.",
+    });
 
     const other = db
       .prepare(
@@ -212,6 +220,26 @@ describe("surgeon sign-in", () => {
     const record = await view(demo.summary_token);
     expect(record.canAct).toBe(true);
     expect(record.actor).toBe("Dr. Mehta");
+  });
+
+  it("runs a demo session as the demo surgeon when a counselor is signed in", async () => {
+    const counselor = await signIn("Sunita R.");
+    const token = newSession("en", true).summary_token;
+    expect(await view(token, counselor)).toMatchObject({
+      canAct: true,
+      actor: "Dr. Mehta",
+    });
+    expect(
+      (await sayBack(token, "open_cut", "open surgery", counselor)).status,
+    ).toBe(200);
+    await goOverEverything(token, counselor);
+    const closed = await post(
+      `record/${token}/close`,
+      { patient: PNG, surgeon: PNG },
+      counselor,
+    );
+    expect(closed.status).toBe(200);
+    expect((await view(token, counselor)).session.closedBy).toBe("Dr. Mehta");
   });
 });
 
