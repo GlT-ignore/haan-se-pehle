@@ -12,7 +12,6 @@ type Part = RecordView["parts"][number];
 type Point = Part["points"][number];
 type Words = NonNullable<Point["words"]>;
 
-// Points with their own Figma illustration; the others get no tile.
 const ART: Record<string, string> = {
   bleeding: "/illus/bleeding.svg",
   infection: "/illus/infection.svg",

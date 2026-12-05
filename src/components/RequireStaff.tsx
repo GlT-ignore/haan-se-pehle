@@ -26,7 +26,6 @@ export function useSignOut(): () => Promise<void> {
   };
 }
 
-// The staff top bar: hospital from the server, "Sunita · Counselor", Sign out and a logo that goes to the staff home.
 // The help sheet is the staff one: the patient's lines are about talking to Saathi.
 export function StaffTopBar({
   me,
@@ -51,7 +50,6 @@ export function StaffTopBar({
   );
 }
 
-// Who is signed in on this browser, for screens that anyone may open. Skipped while it is not needed yet.
 export function useSignedIn(skip = false): StaffMe | undefined {
   const [me, setMe] = useState<StaffMe | undefined>();
   useEffect(() => {
@@ -77,8 +75,6 @@ function Message({ children }: { children: ReactNode }) {
   );
 }
 
-// Renders its children only for a signed-in staff member (of one role, when given); otherwise sends them to sign in
-// and back here after.
 export function RequireStaff({
   role,
   children,

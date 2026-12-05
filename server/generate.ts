@@ -124,7 +124,6 @@ async function post(
   }
 }
 
-// Runs at most PARALLEL_CALLS at once and keeps the order of the input.
 async function inParallel<T, R>(
   items: T[],
   work: (item: T) => Promise<R>,
@@ -216,8 +215,8 @@ const ChatResponse = z.object({
     .nullish(),
 });
 
-// Strict json_schema decoding ran away into whitespace on most tries in the 29 Nov probes (it hit max_tokens), so
-// the shape goes in the prompt as an example, json_object mode keeps the reply JSON, and zod checks the shape.
+// Strict json_schema decoding ran away into whitespace (29 Nov probes), so the shape goes in the prompt and zod
+// checks it.
 
 async function chat<T>(
   meter: Meter,
@@ -390,7 +389,7 @@ function slug(text: string, taken: Set<string>): string {
 
 const english = (en: string) => ({ hi: en, te: en, en });
 
-// The English script with every other language holding the master for now. Sources stay beside it, keyed like lines.
+// Other languages hold the English master until translated.
 export function buildScript(
   out: StructureOut,
   name: string,
@@ -471,7 +470,6 @@ const NUMBER_WORD = new RegExp(
   "gi",
 );
 const PERCENT = /\bper\s?cent\b|%/gi;
-// Medicine and condition word endings, so a drug or diagnosis the sheet never named is caught without a word list.
 const MEDICAL_TERM =
   /\b[a-z]{3,}(?:itis|ectomy|otomy|ostomy|oscopy|plasty|algia|cillin|mycin|prazole|olol|pril|sartan|statin|azole|profen|amol|caine|parin|oxacin|cycline|thromb\w*)\b/gi;
 
@@ -495,7 +493,6 @@ const words = (text: string) =>
 
 type Verdict = { check: LineCheck; note: string | undefined };
 
-// The model is told to use only the sheet; this checks it did, for the facts that matter most.
 export function sheetCheck(
   text: string,
   source: string | undefined,
@@ -522,9 +519,8 @@ export function sheetCheck(
   return undefined;
 }
 
-// A number in the translation that the master does not have changes the meaning, whatever the model says.
-// A number in the translation or its back-translation that the master does not have changes the meaning, whatever
-// the model says. A number that goes missing is left to the model: a rough back-translation drops them ("a day or two").
+// A number the master lacks changes the meaning, whatever the model says.
+// A missing one is left to the model, since rough back-translations drop them.
 export function numberCheck(
   master: string,
   other: string,
@@ -605,7 +601,6 @@ export function clipsRoot(db: Database.Database): string {
   return join(dirname(db.name), "clips");
 }
 
-// Audio names of a version's own clips start with v<id>/, which the clip route maps to the clips folder.
 export function clipFile(
   db: Database.Database,
   audio: string,
@@ -616,8 +611,6 @@ export function clipFile(
   return join(clipsRoot(db), `v${match[1]}`, voice, `${match[2]}.mp3`);
 }
 
-// The version's own clips that are on disk, per voice. The patient player shows a caption for any other v<id>/ line
-// instead of asking for a clip that is not there.
 export function versionClips(
   db: Database.Database,
   content: Procedure,
@@ -658,7 +651,6 @@ export function estimateFor(job: Omit<Job, "procedureId" | "capPaise">) {
   });
 }
 
-// Writes the run and its versions (generating) now, and does the paid work in the background.
 export function startRun(db: Database.Database, job: Job): number {
   const masterVersion = nextMasterVersion(db, job.procedureId);
   const { runId, versions } = db.transaction(() => {
@@ -920,7 +912,6 @@ async function runJob(
   }
 }
 
-// A restart drops a run that was going: its versions never finished, so they are removed.
 export function recoverRuns(db: Database.Database): void {
   const stale = (
     db
@@ -934,8 +925,8 @@ export function recoverRuns(db: Database.Database): void {
   ).run(new Date().toISOString());
 }
 
-// Re-checks one edited line: back to English, the meaning check and its clips, inside the run cap. Without a key it
-// saves the words, asks for a check by hand and drops the old clips, so the player shows captions, not the old words.
+// Without a key it saves the words, asks for a check by hand and drops the old clips, so the player shows captions,
+// not stale audio.
 export async function editLine(
   db: Database.Database,
   input: {

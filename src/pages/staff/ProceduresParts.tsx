@@ -126,7 +126,6 @@ export function StatusChip({
   return <Chip tone="review">{`${name} · ${text.needsReview(version)}`}</Chip>;
 }
 
-// The side column sits beside the page on a laptop and under it on a phone.
 export function ProceduresShell({
   me,
   side,
@@ -138,7 +137,6 @@ export function ProceduresShell({
   sideOnPhone?: boolean;
   children: ReactNode;
 }) {
-  // The surgeon opens a version to clear a line sent to the doctor; the bar keeps the surgeon's own context there.
   const surgeon = me.role === "surgeon";
   return (
     <Shell

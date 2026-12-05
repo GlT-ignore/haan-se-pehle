@@ -83,9 +83,7 @@ const MIGRATIONS = [
     data BLOB NOT NULL,
     PRIMARY KEY (answer_id, kind)
   );`,
-  // A question points at its answer, so taking the answer back drops its questions too.
   `ALTER TABLE questions ADD COLUMN answer_id INTEGER REFERENCES answers(id) ON DELETE CASCADE;`,
-  // Staff sign in with a PIN; a sign-in is a random token whose sha256 is stored, never the token.
   `CREATE TABLE staff (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL,
@@ -149,7 +147,6 @@ const MIGRATIONS = [
     started_at TEXT NOT NULL,
     finished_at TEXT
   );`,
-  // consent_path replaces the unused path and needs a CHECK, so the table is rebuilt like migration 2.
   `CREATE TABLE sessions_new (
     id TEXT PRIMARY KEY,
     patient_token TEXT UNIQUE NOT NULL,
@@ -195,7 +192,6 @@ const MIGRATIONS = [
   ALTER TABLE answers ADD COLUMN assisted_by TEXT;
   ALTER TABLE questions ADD COLUMN answered_at TEXT;
   ALTER TABLE questions ADD COLUMN answered_by INTEGER REFERENCES staff(id);`,
-  // Clips get their own id and session so identity and re-check clips fit too; read-back clips are no longer made.
   `CREATE TABLE audio_new (
     id INTEGER PRIMARY KEY,
     session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
@@ -212,8 +208,9 @@ const MIGRATIONS = [
   DROP TABLE audio;
   ALTER TABLE audio_new RENAME TO audio;
   CREATE UNIQUE INDEX audio_one_per_answer ON audio (answer_id) WHERE answer_id IS NOT NULL;`,
-  // The cascade from a purge runs after its session row is gone, so only the events of a session that still exists
-  // are kept from deletion. A demo session's events can change, so Verify can show a simulated tamper.
+  // A purge's cascade runs after the session row is gone, so only events of a session that still exists are kept
+  // from deletion.
+  // Demo events stay editable for Verify's simulated tamper.
   `CREATE TABLE events (
     id INTEGER PRIMARY KEY,
     session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
@@ -249,7 +246,7 @@ const MIGRATIONS = [
     by_staff_id INTEGER NOT NULL REFERENCES staff(id),
     at TEXT NOT NULL
   );`,
-  // A 600 by 200 pen signature is about 20 KB as a PNG data URL, so 200000 characters leaves room and bounds the row.
+  // A 600x200 PNG signature is about 20 KB, so 200000 characters bounds the row.
   `CREATE TABLE signatures (
     id INTEGER PRIMARY KEY,
     session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
@@ -260,17 +257,14 @@ const MIGRATIONS = [
     at TEXT NOT NULL,
     UNIQUE (session_id, signer)
   );`,
-  // A closed demo session holds nothing real, so it expires like any demo; a real closed session is still kept.
   `DROP TRIGGER sessions_keep_closed;
   CREATE TRIGGER sessions_keep_closed BEFORE DELETE ON sessions
     WHEN OLD.closed_at IS NOT NULL AND OLD.is_demo = 0
     BEGIN SELECT RAISE(ABORT, 'a closed session is kept'); END;`,
-  // "Use the real check" on a demo session: its answers may then spend Sarvam calls like a real session's.
+  // Set by "Use the real check" on a demo session.
   `ALTER TABLE sessions ADD COLUMN real_check INTEGER NOT NULL DEFAULT 0;`,
-  // The paid calls of the demo limits: per demo session in all, and for every demo together per day.
   `ALTER TABLE sessions ADD COLUMN real_check_calls INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE usage ADD COLUMN demo_calls INTEGER NOT NULL DEFAULT 0;`,
-  // Who sent a line to the doctor and when, for the surgeon's home. A line held before this has neither.
   `ALTER TABLE procedure_lines ADD COLUMN doctor_sent_by INTEGER REFERENCES staff(id);
   ALTER TABLE procedure_lines ADD COLUMN doctor_sent_at TEXT;`,
 ];
@@ -283,7 +277,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export type ConsentPath = "self" | "guardian" | "legal_rep";
 export type Sex = "female" | "male" | "other";
 
-// What the counselor form adds to a session (S1, S2, S3, S4).
 export type SessionDetails = {
   phone: string;
   surgeryDate: string;
@@ -582,15 +575,12 @@ export type SarvamCaps = {
   demoDailyCalls: number;
 };
 
-// What a paid call is for. A demo always listens with Sarvam, since many phone browsers (Chrome on iPhone) have no
-// speech recognition of their own; its model check and English line wait for "Use the real check".
+// A demo always listens with Sarvam: many phone browsers (Chrome on iPhone) have no speech recognition.
 export type PaidUse = "listen" | "check";
 
 export const spendsPaidCalls = (session: SessionRow, use: PaidUse = "check") =>
   session.is_demo === 0 || session.real_check === 1 || use === "listen";
 
-// The day's paid Sarvam calls across every session, so a busy day cannot use up the credit; a demo session also
-// stays inside the demo limits.
 export function sarvamCallsLeft(
   db: Database.Database,
   caps: SarvamCaps,
@@ -668,7 +658,6 @@ export function partProgress(
   };
 }
 
-// The answer counts at once (heard_right 1), and its questions are saved with it.
 export function saveAnswer(
   db: Database.Database,
   answer: {
@@ -715,7 +704,6 @@ export function saveAnswer(
 
 export type AudioKind = "patient" | "identity" | "recheck";
 
-// The sha256 is taken as the clip arrives, so Verify can tell a clip changed after saving.
 export function saveAudio(
   db: Database.Database,
   clip: {
@@ -745,8 +733,7 @@ export function saveAudio(
   return { id, sha256 };
 }
 
-// Takes back the latest counted answer of its part in this session and drops its questions. Returns the part, or
-// undefined when the answer is not this session's, was already taken back, or a newer answer follows it.
+// Returns the part, or undefined unless the answer is this session's, still counted, and the newest in its part.
 export function takeBack(
   db: Database.Database,
   sessionId: string,
@@ -807,7 +794,7 @@ export function sessionQuestions(
     .all(sessionId) as { part_id: string; text: string }[];
 }
 
-// A closed session is the record, so it is never purged; an open one expires as before.
+// A closed session is the record, so it is never purged.
 export function purgeExpired(db: Database.Database): void {
   const now = new Date().toISOString();
   db.transaction(() => {
@@ -818,7 +805,7 @@ export function purgeExpired(db: Database.Database): void {
   })();
 }
 
-// The patient link of an open session, or of a closed one, which stays readable as the patient's record (S23).
+// A closed session's link stays readable as the patient's record.
 export function findPatientLink(
   db: Database.Database,
   token: string,
@@ -831,7 +818,7 @@ export function findPatientLink(
   );
 }
 
-// A tapped answer (S12) is the only kind with no words, so its empty transcript marks it; its points can be none.
+// A tapped answer is the only kind with no words, so its empty transcript marks it; its points can be none.
 export function tappedPoints(
   db: Database.Database,
   sessionId: string,

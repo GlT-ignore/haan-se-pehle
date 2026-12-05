@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { copy } from "../copy.ts";
 import { Shell } from "./Shell.tsx";
 
-// The shell of a screen that a later change fills in.
 export function Placeholder({ top, title }: { top: ReactNode; title: string }) {
   return (
     <Shell top={top} side={undefined}>

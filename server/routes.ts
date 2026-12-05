@@ -86,10 +86,9 @@ function readContent(name: string): unknown {
 
 const saathi = SaathiSchema.parse(readContent("saathi.json"));
 
-// A spoken turn is speech to text, then the check, so one conversation gets enough turns for three
-// tries per part plus mishearings, then stops for good: the 429 has no Retry-After because the count never resets.
+// Each turn, spoken or typed, counts once: enough for three tries per part plus mishearings.
+// The 429 has no Retry-After: the count never resets.
 export const SPEECH_CALLS_PER_SESSION = 80;
-// From the third answer taken back in a part, the patient types instead of being misheard again.
 const TAKEN_BACK_BEFORE_TYPING = 3;
 const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
 // 2000 Telugu characters are about 6 KB of UTF-8.
@@ -142,7 +141,6 @@ function yesOrNo(text: string): boolean | undefined {
   return reply === undefined ? undefined : reply === "yes";
 }
 
-// The English line costs its own paid call; an English answer, or one with no call left or too long for one, has none.
 async function englishOf(
   text: string,
   language: Language,
@@ -154,10 +152,9 @@ async function englishOf(
   return translated.kind === "ok" ? translated.english : undefined;
 }
 
-// A failed, keyless or out-of-budget Sarvam check falls back to the keyword check, so an answer is never lost.
-// The model can only add Covered points the keyword check missed; questions are always the patient's own sentences.
-// paid spends one call from the day's budget each time it says yes. Hints are the model's quotes that are the
-// patient's words but hold no cue word of the point: shown to the surgeon on an open point, never Covered.
+// Any Sarvam failure falls back to the keyword check, so an answer is never lost.
+// The model can only add Covered points. Each yes from paid spends one call from the day's budget.
+// Hints quote the patient but hold no cue word of the point: shown to the surgeon on an open point, never Covered.
 export async function checkAnswer(
   part: Part,
   text: string,
@@ -199,7 +196,6 @@ export async function checkAnswer(
   };
 }
 
-// Only a keyed server spends from the day's budget; keyless calls cost nothing.
 export const paidCaller =
   (db: Database.Database, caps: SarvamCaps) =>
   (session: SessionRow, use: PaidUse = "check") =>
@@ -220,7 +216,6 @@ export function apiRoutes(
 
   const paidCall = paidCaller(db, settings);
 
-  // A demo session's real check as the patient sees it: "used_up" once it was on and its calls ran out.
   function realCheckOf(session: SessionRow): RealCheckState | undefined {
     if (session.is_demo !== 1) return undefined;
     const open =
@@ -250,18 +245,15 @@ export function apiRoutes(
     };
   }
 
-  // S15: after a stop, no clip is kept again, though the earlier ones stay.
   const keepsVoice = (session: SessionRow) =>
     session.record_ok === 1 && session.recording_stopped_at === undefined;
 
-  // Blank words cost nothing, so they spend no turn.
   function spendTurn(c: Context, session: SessionRow): Response | undefined {
     return countSpeechCall(db, session.id, SPEECH_CALLS_PER_SESSION)
       ? undefined
       : c.json(NO_TURNS, 429);
   }
 
-  // The caller decides whether the recording is kept; here it only becomes words.
   async function hearAudio(
     c: Context,
     session: SessionRow,
@@ -315,8 +307,8 @@ export function apiRoutes(
     return c.json(config);
   });
 
-  // S4: the code is checked before the gate below, which every other patient route sits behind. It still works after
-  // the close, so the patient can open the read-only summary on a new device, but the sealed record gets no event.
+  // Before the gate. Works after the close so the patient can open the summary on a new device, but the sealed
+  // record gets no event.
   api.post("/s/:token/otp", requireJson, jsonLimit, async (c) => {
     const session = findPatientLink(db, c.req.param("token"));
     if (!session) return c.json(GONE, 404);
@@ -424,8 +416,7 @@ export function apiRoutes(
     if (closed) return closed;
     const { language } = parsed.data;
     const own = loadVersion(db, session.procedure_version_id);
-    // A session made on a version that is no longer live (the example goes back to review on every start) still
-    // starts on its own version in its own language.
+    // The example goes back to review on every start, so a session falls back to its own version.
     const version =
       liveVersion(db, session.procedure_id, language) ??
       (own?.language === language ? own : undefined);
@@ -444,7 +435,6 @@ export function apiRoutes(
     return c.json({ error: "The conversation has already started." }, 409);
   });
 
-  // A demo session starts on the free keyword check; "Use the real check" turns the model on while calls are left.
   api.post("/s/:token/real-check", requireJson, jsonLimit, (c) => {
     const session = findByPatientToken(db, c.req.param("token"));
     if (!session) return c.json(GONE, 404);
@@ -461,7 +451,6 @@ export function apiRoutes(
         { error: "The real check is not available right now.", keyless: true },
         503,
       );
-    // The record shows from which answer on the model checked.
     db.transaction(() => {
       const turned = db
         .prepare(
@@ -490,7 +479,6 @@ export function apiRoutes(
     })();
   }
 
-  // A tap sends recordOk and gets 204; spoken words get the reading back, or understood false when no yes or no was heard.
   api.post("/s/:token/consent", requireJsonOrAudio, speechLimit, async (c) => {
     const token = c.req.param("token");
     const session = findByPatientToken(db, token);
@@ -560,7 +548,6 @@ export function apiRoutes(
       }
       if (isUnheard(words.text, part.points)) return c.json({ heard: false });
 
-      // The answer counts at once; "Not what I said" takes it back without using a try.
       const checked = await checkAnswer(
         part,
         words.text,
@@ -599,7 +586,6 @@ export function apiRoutes(
           ...answer,
           clipSha256: clip?.sha256,
           english: checked.english,
-          // Every English line saved is the translate model's; a line saved before this flag has no flag at all.
           machineEnglish: checked.english !== undefined,
           hints: checked.hints.length > 0 ? checked.hints : undefined,
           assistedBy,
@@ -661,7 +647,6 @@ export function apiRoutes(
     return hearWords(c, session, spoken);
   }
 
-  // S7: the patient says who they are and reads the code on the screen, so the record shows they were there, live.
   api.post("/s/:token/identity", requireJsonOrAudio, speechLimit, async (c) => {
     const session = findByPatientToken(db, c.req.param("token"));
     if (!session) return c.json(GONE, 404);
@@ -713,8 +698,7 @@ export function apiRoutes(
     return c.body(null, 204);
   });
 
-  // S12: after two unheard answers the patient taps the points they remember. They are kept as tapped, never as
-  // Covered, and the part ends.
+  // Tapped points are kept as tapped, never Covered, and the part ends.
   api.post(
     "/s/:token/answers/:partId/tapped",
     requireJson,

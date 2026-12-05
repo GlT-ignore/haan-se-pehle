@@ -10,8 +10,6 @@ export type StepProps = {
   onError: (error: unknown) => void;
 };
 
-// Runs a step's script once per run; leaving the step stops it at its next wait. The step ends only once its last
-// caption was up long enough to read.
 export function useStep(
   step: StepProps,
   script: (d: Director) => Promise<void>,

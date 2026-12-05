@@ -77,8 +77,7 @@ export function NotConsentLine() {
   return <p className="font-semibold text-ink-2">{copy.notConsent}</p>;
 }
 
-// The link is shown on one line and copied whole; "Copied" shows on the button itself. The buttons have fixed widths
-// on a laptop, so both rows line up and the button does not move when its label changes.
+// Fixed widths on a laptop, so both rows line up and the button does not move when its label changes.
 export function CopyLink({
   label,
   url,

@@ -226,7 +226,6 @@ function procedureOf(db: Database.Database, session: SessionRow): Procedure {
   return content;
 }
 
-// A tapped answer has no words: the patient tapped the points they remember (S12).
 const isTap = (a: AnswerRecord) => a.heard_right === 1 && a.transcript === "";
 
 const IdentityChecked = z.object({
@@ -236,7 +235,6 @@ const IdentityChecked = z.object({
   clipSha256: z.string().optional(),
 });
 
-// The model's quotes kept as hints on an answer or a re-check; events from before hints have none.
 const SavedHints = z.object({
   partId: z.string(),
   answerId: z.number().optional(),
@@ -267,8 +265,7 @@ export function surgeonRoutes(
   const nameOf = (id: number | undefined) =>
     id === undefined ? undefined : staffById(db, id)?.name;
 
-  // A demo session acts as its surgeon (or the first seeded surgeon) without a sign-in, so the 3-step tour needs no
-  // PIN; anyone can make a demo session, so it holds nothing real. A real session needs its surgeon's own sign-in.
+  // A demo session needs no sign-in: anyone can make one, so it holds nothing real.
   // On a demo, a counselor's sign-in counts as none, so the tour also runs where the counselor is signed in.
   function actorFor(
     c: Context,
@@ -295,7 +292,6 @@ export function surgeonRoutes(
     return { status: 401, error: "Sign in first." };
   }
 
-  // Every write: the link, then the surgeon, then the seal.
   function acting(
     c: Context,
   ): { session: SessionRow; staff: Staff } | Response {
@@ -337,7 +333,6 @@ export function surgeonRoutes(
       if (event.type === "recheck.saved" && typeof data.recheckId === "number")
         byRecheck.set(data.recheckId, line);
     }
-    // A demo answer with no translated line takes its English from Ramesh's script, line for line.
     const replies = demo.replies[session.language];
     const scripted = (lines: DemoReply[], text: string): EnglishLine => {
       const en =
@@ -363,7 +358,6 @@ export function surgeonRoutes(
     };
   }
 
-  // The latest hint per point, from answers that still count and from re-checks.
   function hintsOf(session: SessionRow, answers: AnswerRecord[]) {
     const kept = new Set(
       answers.filter((a) => a.heard_right === 1).map((a) => a.id),
@@ -470,7 +464,6 @@ export function surgeonRoutes(
       const covered = new Set<string>();
       let tries = 0;
       for (const answer of mine) {
-        // S12: Saathi offered the points as buttons after two unheard answers; the tap ends the part.
         if (isTap(answer)) {
           transcript.push(say(saathi.tapPrompt), {
             kind: "tapped",
@@ -493,8 +486,6 @@ export function surgeonRoutes(
           takenBack: answer.heard_right !== 1,
           assistedBy: answer.assisted_by,
         });
-        // The lines the patient app plays next: the ask again after "Not what I said", else the saved-question line,
-        // then the close of the part or the missed points explained again and the ask.
         if (answer.heard_right !== 1) {
           transcript.push(say(part.ask));
           continue;
@@ -539,7 +530,7 @@ export function surgeonRoutes(
         ];
       });
     transcript.unshift(...identity);
-    // The last question before the end has no answer of its own; only a question it held is kept.
+    // The final ask saves no answer row, so it shows here only when the patient asked something that was saved.
     for (const q of questions.filter((q) => q.answer_id === undefined))
       transcript.push(say(saathi.finalQuestion), {
         kind: "patient",
@@ -846,8 +837,7 @@ export function surgeonRoutes(
     };
   }
 
-  // The patient says the point back on the surgeon's device. Only the check can make it Covered after the talk; when
-  // it does not hear the point, the attempt is kept as ask_again and the point stays open.
+  // Only the check can make a point Covered after the talk; a miss is kept as ask_again.
   api.post(
     "/record/:token/points/:partId/:pointId/said-back",
     requireJsonOrAudio,
@@ -1006,7 +996,6 @@ export function surgeonRoutes(
     },
   );
 
-  // Both signatures, the close event and closed_at land in one transaction, so a half-signed close never exists.
   api.post("/record/:token/close", requireJson, closeLimit, async (c) => {
     const found = acting(c);
     if (found instanceof Response) return found;

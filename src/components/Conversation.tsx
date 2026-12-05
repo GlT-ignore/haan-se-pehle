@@ -4,15 +4,13 @@ import { card } from "./styles.ts";
 
 const text = copy.patient;
 
-// A patient's own words are shown once, as heard, never translated. Words brought back after a reload have no time,
-// because the clock starts again with the page.
+// Words restored after a reload have no time: the clock restarts with the page.
 export type Row =
   | { id: string; who: "saathi"; line: Tri; seconds: number }
   | {
       id: string;
       who: "you";
       words: string;
-      // Only the demo tour knows the English of what was said.
       english?: string;
       seconds: number | undefined;
     };

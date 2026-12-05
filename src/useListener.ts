@@ -36,8 +36,7 @@ type Recognition = {
   abort: () => void;
 };
 
-// Every start bumps run, and a result from an older run is dropped: a Repeat tap during the permission prompt, a tap
-// on Yes just as the recording stops, or leaving the page must never deliver a stale answer or leave the mic on.
+// A result from an older run is dropped, so no stale answer lands and the mic never stays on.
 export function useListener(onHeard: (heard: Listened) => void) {
   const [listening, setListening] = useState(false);
   const [words, setWords] = useState("");
@@ -245,7 +244,6 @@ export function useListener(onHeard: (heard: Listened) => void) {
   return {
     listening,
     words,
-    // Called inside a tap, so the audio context that measures the mic is allowed to run on every phone.
     prime: () => {
       context.current ??= new AudioContext();
       void context.current.resume();

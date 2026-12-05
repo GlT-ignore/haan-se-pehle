@@ -25,7 +25,6 @@ import { Notice } from "./Notice.tsx";
 const text = copy.surgeon;
 const CONTEXT = `${text.context} · ${text.contextNote}`;
 
-// Loads the record by the surgeon link token; reload() fetches it again after every save.
 export function useRecord(token: string) {
   const [record, setRecord] = useState<RecordView | undefined>();
   const [error, setError] = useState<string | undefined>();
@@ -55,15 +54,12 @@ export function useRecord(token: string) {
   return { record, error, reload };
 }
 
-// S17: parts with points still to discuss come first; the rest keep the order Saathi used.
 function partsOpenFirst(record: RecordView) {
   const open = (part: RecordView["parts"][number]) =>
     part.points.some((p) => p.status === "to_discuss") ? 0 : 1;
   return [...record.parts].sort((a, b) => open(a) - open(b));
 }
 
-// The surgeon's screen for one conversation (Figma 6 to 9). The demo tour renders it with a demo session's token and
-// the signatures it draws.
 export function SurgeonRecord({
   token,
   tour,
@@ -72,7 +68,6 @@ export function SurgeonRecord({
   tour?: { autographs: { patient?: Stroke[]; surgeon?: Stroke[] } };
 }) {
   const { record, error, reload } = useRecord(token);
-  // A signed-in surgeon gets the staff bar on any record, a demo one too, as on Verify; the tour shows no bar.
   const me = useSignedIn(tour !== undefined);
   const clips = useClips();
   const [activePoint, setActivePoint] = useState<string | undefined>();

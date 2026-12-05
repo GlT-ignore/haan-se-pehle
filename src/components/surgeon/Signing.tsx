@@ -18,8 +18,7 @@ const HEIGHT = 200;
 export type Stroke = [number, number][];
 
 const POINTS_PER_FRAME = 3;
-// A tap or a dot is not a signature: the ink has to run at least this far in pad units (a short scribble on the
-// 600-wide pad) before the pad counts as signed and Close can turn on.
+// Minimum ink length in pad units (a short scribble on the 600-wide pad), so a tap or dot is not a signature.
 const MIN_INK_LENGTH = 80;
 
 function startPen(pen: CanvasRenderingContext2D) {
@@ -29,8 +28,6 @@ function startPen(pen: CanvasRenderingContext2D) {
   pen.strokeStyle = "#1b1a18";
 }
 
-// Pointer events cover mouse, touch and pen alike (developer.mozilla.org/en-US/docs/Web/API/Pointer_events).
-// The demo tour gives autograph: strokes in pad units that are drawn in front of the viewer, as a hand would.
 export function SignaturePad({
   name,
   language,
@@ -49,7 +46,6 @@ export function SignaturePad({
   const canvas = useRef<HTMLCanvasElement>(null);
   // The pointer that draws: a second finger or a palm on the pad is ignored until it lifts.
   const drawing = useRef<number>(undefined);
-  // Where the pen last touched the pad; undefined while the captured pointer is off it.
   const last = useRef<{ x: number; y: number }>(undefined);
   const inkLength = useRef(0);
   // A stroke counts toward the minimum only once it ends with a lift, so a cancelled one adds nothing.
@@ -230,7 +226,6 @@ export function patientSigner(record: RecordView): string {
     : s.patientName;
 }
 
-// S18 close: the patient signs first, then the surgeon; both images, the close event and the seal are one request.
 export function CloseCard({
   record,
   token,
@@ -347,7 +342,7 @@ export function ClosedCard({
   const s = record.session;
   const { language, closedAt, closedBy, confirm } = s;
   const print = (mode: string) => `/record/${token}/print?${mode}=1`;
-  // S23: the same confirmation the counselor sends; it says the talk took place, never that consent was given.
+  // The same confirmation the counselor sends; it says the talk took place, never that consent was given.
   const confirmation =
     confirm &&
     closedAt &&

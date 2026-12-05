@@ -36,7 +36,6 @@ function State({ changed }: { changed: boolean }) {
   );
 }
 
-// S19 and S20. The demo tour renders it with a demo session's token to show a simulated tamper and its undo.
 export function VerifyRecord({ token }: { token: string }) {
   const [verify, setVerify] = useState<VerifyData | undefined>();
   const [error, setError] = useState<string | undefined>();

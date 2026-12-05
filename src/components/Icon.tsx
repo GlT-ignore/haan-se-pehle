@@ -1,4 +1,3 @@
-// Paths copied from the Figma icon components, so the glyphs match the design without an icon library.
 const PATHS = {
   user: [
     "M16 8C16 10.2091 14.2091 12 12 12C9.79086 12 8 10.2091 8 8C8 5.79086 9.79086 4 12 4C14.2091 4 16 5.79086 16 8Z",
@@ -10,9 +9,7 @@ const PATHS = {
     "M12 17H12.01",
   ],
   arrow: ["M5 12H19", "M12 5L19 12L12 19"],
-  // The arrow mirrored, for the tour's Back.
   back: ["M19 12H5", "M12 19L5 12L12 5"],
-  // Skip: a play arrow up to a bar.
   skip: ["M5 5L15 12L5 19V5Z", "M19 5V19"],
   play: ["M7 4L20 12L7 20V4Z"],
   stop: [

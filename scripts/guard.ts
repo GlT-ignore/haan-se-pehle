@@ -52,7 +52,6 @@ const X_OF_Y = [
   ),
 ];
 
-// Catches counters built in code, like `Part ${n} of ${total}` or {n} of {total} in JSX.
 const X_OF_Y_IN_CODE = /[}]\s*(of|out of|\/|में से|mein se)\s*\$?\{/i;
 
 const SECRETS = [
@@ -76,7 +75,6 @@ function isProductFile(file: string): boolean {
   );
 }
 
-// Product text is what a patient or surgeon reads: string literals, plus JSX text in .tsx files.
 function productText(file: string, line: string): string[] {
   const pieces = [...line.matchAll(/(["'`])((?:\\.|(?!\1)[^\\])*)\1/g)].map(
     (m) => m[2] ?? "",
@@ -123,7 +121,7 @@ export function checkFile(file: string, content: string): Finding[] {
   return findings;
 }
 
-// Templates (.env.example, .env.sample, .env.template and their backups) are allowed; their contents are still scanned for secrets.
+// Templates pass this filter; their contents are still scanned for secrets.
 export function checkPaths(files: string[]): Finding[] {
   return files
     .filter(

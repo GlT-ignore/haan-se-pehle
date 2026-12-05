@@ -38,8 +38,8 @@ export function hasWholeWord(text: string, word: string): boolean {
   return anyWord([word]).test(normalize(text));
 }
 
-// One pattern for a long list, compiled once: a new RegExp per word per call made a stop-phrase check take a second.
-// The lookahead finds overlapping words too, so the result is every listed word in the text.
+// Compiled once: a RegExp per word per call made a stop-phrase check take a second. The lookahead also finds
+// overlapping words.
 export function wholeWordsIn(words: string[]): (text: string) => Set<string> {
   const byForm = new Map(words.map((w) => [normalize(w), w]));
   const options = [...byForm.keys()].map(escape).join("|");
@@ -572,12 +572,9 @@ function bare(text: string): string {
 
 export type QuoteHint = { pointId: string; quote: string };
 
-// The model can name a point the patient never said, so a point counts only when its quote is the patient's own
-// whole words in a statement: not in a question (or the topic just before one), and not in an answer with a negator.
-// Live, the model gave "मुझे बेहोश करेंगे" (put to sleep) for warning signs and "एक हफ्ते में काम पर लौट सकता हूँ" (back
-// to work) for pain, so a quote counts only with a cue word of its own point, and not when given for another point too.
-// A quote of two words or more that passes all but the cue word is a hint for the surgeon, unless it states a point
-// here or in another part; one word ("मुझे", "hai") says nothing on its own.
+// The model can name a point never said, so a quote counts only as the patient's own words in a statement (not a
+// question or the topic just before one), with a cue word of its own point, and not given for another point. A quote
+// of two or more words missing only the cue is a hint, unless it states another point.
 export function confirmQuoted(
   points: Point[],
   text: string,

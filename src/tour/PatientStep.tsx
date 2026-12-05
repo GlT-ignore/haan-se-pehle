@@ -13,10 +13,8 @@ import { conversation, LAG_MS, rameshClip, saathiClip } from "./plan.ts";
 import { useStep, type StepProps } from "./step.ts";
 
 const say = copy.tour.captions;
-// How long the tour lets a finished part, the mishearing and the end card sit before it taps on.
 const SETTLE_MS = { about: 500, risks: 800, misheard: 1200, end: 1800 };
 
-// Step 2 in ms: the conversation with its pauses, plus the tour's own taps, each with its scroll.
 export function patientMs(
   language: Language,
   lengths: ReadonlyMap<string, number>,
@@ -57,14 +55,12 @@ const speaker = () =>
     .querySelector("[data-tour-speaker]")
     ?.getAttribute("data-tour-speaker");
 
-// On a phone the speaker card sits under the part's points, so the tour brings it into view as each part starts.
 const toSpeaker = async (d: Director) => {
   if (window.innerWidth >= 1024) return;
   const card = await d.element("[data-tour-speaker]");
   await d.scrollTo(card, "start");
 };
 
-// Step 2: the real patient screen with Ramesh's scripted, voiced replies. The tour taps what Ramesh would tap.
 export function PatientStep({
   demo,
   ...step
@@ -96,7 +92,6 @@ export function PatientStep({
     await d.wait(SETTLE_MS.risks);
     await d.tap('[data-tour="next-part"]');
 
-    // The caption comes with Ramesh's misheard words, which stay on screen a moment before he takes them back.
     await d.until(() => stage() === "recovery");
     await toSpeaker(d);
     await d.until(() => speaker() === "listening");
@@ -106,7 +101,6 @@ export function PatientStep({
     await d.tap('[data-tour="not-what-i-said"]');
     await toSpeaker(d);
 
-    // Ramesh answers the last question himself, so Finish is never tapped over Saathi.
     await d.until(() => stage() === "end");
     await d.say(say.end);
     await d.wait(SETTLE_MS.end);

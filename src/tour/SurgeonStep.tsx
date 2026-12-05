@@ -10,10 +10,8 @@ import { AUTOGRAPHS } from "./script.ts";
 import { useStep, type StepProps } from "./step.ts";
 
 const say = copy.tour.captions;
-// How long each screen settles, each thing stays ringed, and each signature is left to be seen.
 const MS = { settle: 400, point: 3200, sign: 2000, end: 1500 };
 
-// Step 3 in ms: Ramesh's re-check clip sets the typing; each ringed thing and tap may scroll first.
 export const surgeonMs = (
   language: Language,
   lengths: ReadonlyMap<string, number>,
@@ -39,7 +37,6 @@ export const surgeonMs = (
   );
 };
 
-// Step 3: the real surgeon record and Verify for the conversation Ramesh just had.
 export function SurgeonStep({
   demo,
   language,
@@ -53,7 +50,6 @@ export function SurgeonStep({
   const clip = useRef<HTMLAudioElement>(undefined);
   const token = demo.summaryToken;
 
-  // Leaving the step (Skip, Back, a new language, the logo) stops Ramesh mid-sentence, as step 2 does.
   useEffect(
     () => () => {
       clip.current?.pause();
@@ -61,7 +57,6 @@ export function SurgeonStep({
     [],
   );
 
-  // Ramesh says the point back in his own voice while the surgeon types it; without the clip the typing sets the pace.
   const playClip = async (src: string): Promise<number> => {
     const audio = new Audio(src);
     clip.current = audio;

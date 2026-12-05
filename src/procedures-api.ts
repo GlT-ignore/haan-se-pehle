@@ -31,12 +31,10 @@ class ProceduresError extends Error {
   name = "ProceduresError";
 }
 
-// The line or version changed under the screen (sent, taken back, kept, made live), so the screen reloads it.
 export class ConflictError extends RefusedError {
   name = "ConflictError";
 }
 
-// Every refusal from these routes carries words for the counselor, so they are shown as they are.
 async function call<T>(
   method: "GET" | "POST",
   path: string,

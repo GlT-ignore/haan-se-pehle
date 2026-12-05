@@ -4,7 +4,6 @@ import { pill } from "../components/styles.ts";
 import { TopBar } from "../components/TopBar.tsx";
 import { copy } from "../copy.ts";
 
-// A page that is not there, or a link that no longer works, still sits in the app with a way on.
 export function Notice({
   title,
   text,

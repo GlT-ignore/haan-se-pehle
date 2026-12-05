@@ -592,7 +592,6 @@ describe("confirmQuoted needs the point's own cue word in its quote", () => {
   });
 });
 
-// A quote that is the patient's own words but holds no cue word of its point is kept for the surgeon, never Covered.
 describe("confirmQuoted hints", () => {
   const about = gallbladder.parts[0];
   it("keeps a paraphrase as a hint, not as Covered", () => {

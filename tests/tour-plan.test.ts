@@ -65,7 +65,6 @@ async function post(path: string, body: unknown) {
   return res.status === 204 ? {} : await res.json();
 }
 
-// What Saathi says in step 2 when the real routes answer each of Ramesh's replies, the way the patient screen plays it.
 async function saathiOnServer(language: Language): Promise<string[]> {
   const demo = DemoStartSchema.parse(await post("demo", { language }));
   const token = demo.patientToken;

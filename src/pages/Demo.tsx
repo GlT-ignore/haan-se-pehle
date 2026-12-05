@@ -31,8 +31,7 @@ type View =
   | { kind: "step"; step: Step; run: number }
   | { kind: "end" };
 
-// Ramesh's session moves on with the tour: made in step 1, talked through in step 2, closed in step 3. A run of a
-// step claims it, so a step played again never reuses a conversation that already started.
+// A run of a step claims the session, so a replayed step never reuses a started conversation.
 type Session = {
   demo: DemoStart;
   language: Language;
@@ -48,7 +47,6 @@ const LANGUAGES: { id: Language; label: string; short: string }[] = [
 
 const COUNT_MS = 250;
 
-// Each step's length in ms for a language, from its script and the length of every clip it plays.
 function usePlan(language: Language): number[] | undefined {
   const [plan, setPlan] = useState<{ language: Language; ms: number[] }>();
   useEffect(() => {
@@ -138,7 +136,6 @@ export function Demo() {
   const step = view.kind === "step" ? view.step : undefined;
   const run = view.kind === "step" ? view.run : 0;
 
-  // Steps 2 and 3 need a session at the right point; one made for another language or used already is replaced.
   useEffect(() => {
     if (step === undefined || step === 0) return;
     if (fits(session, step, run, language)) {
@@ -375,8 +372,7 @@ function TourBar({
   );
 }
 
-// The time left in the tour: this step's own length, less what has played of it (never below zero, so a slow network
-// holds the count instead of running it out), plus the steps after it. A pause stops it.
+// The count never goes below zero, so a slow network holds it instead of running it out.
 function TimeLeft({
   step,
   after,
@@ -502,7 +498,6 @@ function LanguagePicker({
   );
 }
 
-// On a phone the controls are icons in the top bar, so they never sit on top of the screen's own buttons.
 function Control({
   icon,
   label,
@@ -577,7 +572,6 @@ function Controls({
   );
 }
 
-// Follows the element as the page scrolls, so the ring stays on what the caption is about.
 function RingOverlay({ ring }: { ring: Ring }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -637,7 +631,6 @@ function StepList({ lines }: { lines: readonly string[] }) {
   );
 }
 
-// The language picker sits in the bar; on the first and last panels it sets the language the next play uses.
 function Begin({
   language,
   onPlay,

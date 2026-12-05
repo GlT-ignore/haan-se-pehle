@@ -2,21 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import { tourPause } from "./tour/director.ts";
 import type { Listened } from "./useListener.ts";
 
-// A short pause before Ramesh starts, then about the pace of calm speech when his clip is missing. After his clip a
-// moment passes before his words reach the page, as a patient finishes and the screen catches up.
+// About the pace of calm speech, for when Ramesh's clip is missing.
 const LEAD_IN_WORDS = 2;
 const WORD_MS = 320;
 const TICK_MS = 80;
 const AFTER_CLIP_MS = 500;
 
-// How long a reply takes from his first word to the page, for the tour's countdown.
 export const replyMs = (text: string, clipMs?: number) =>
   clipMs === undefined
     ? (text.split(" ").length + LEAD_IN_WORDS + 1) * WORD_MS
     : clipMs + AFTER_CLIP_MS;
 
-// Ramesh in the demo tour: his clip plays and his words appear with it, then reach the page the way browser speech
-// does, so the real conversation code runs with no microphone. Without a clip the words come at a steady pace.
+// Stands in for browser speech in the tour, so the real conversation code runs with no microphone.
 export function useScriptedListener(onHeard: (heard: Listened) => void) {
   const [listening, setListening] = useState(false);
   const [words, setWords] = useState("");

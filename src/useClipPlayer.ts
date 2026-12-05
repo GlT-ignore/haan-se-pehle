@@ -17,23 +17,18 @@ export const PlayerStatus = {
 export type PlayerStatus = (typeof PlayerStatus)[keyof typeof PlayerStatus];
 
 const SLOW_RATE = 0.85;
-// A script version from Procedures can be live before its clips exist (the hernia example has none), so a line with no
-// clip on the server shows as a caption that stays up about as long as reading it takes.
+// A Procedures version can be live before its clips exist, so a clipless line shows as a caption.
 const VERSION_CLIP = /^v\d+\//;
 const BREATH_TICK_MS = 100;
 const captionMs = (text: string, slow: boolean) =>
   Math.min(14_000, Math.max(2_500, 1_500 + 70 * text.length)) /
   (slow ? SLOW_RATE : 1);
 
-// src overrides the clip path for audio made per answer, such as the read-back of the patient's words.
 export type ScriptLine = SpokenLine & { id: string; src?: string };
-// clips: the version's own clips the server has for this voice. Without it, a missing clip still falls back to the
-// caption after a failed load.
 export type Speech = {
   language: Language;
   voice: Voice;
   clips?: ReadonlySet<string>;
-  // The demo tour leaves a breath after each line, which does not run out while held (the tour's Pause).
   breath?: { ms: number; held: () => boolean };
 };
 
@@ -57,7 +52,6 @@ export function useClipPlayer(onLine: (line: ScriptLine) => void) {
   const [status, setStatus] = useState<PlayerStatus>(PlayerStatus.idle);
   const [slow, setSlow] = useState(false);
 
-  // A breath or a caption that outlives the page would start the next line, or the patient's turn, somewhere else.
   useEffect(
     () => () => {
       clearInterval(breathing.current);

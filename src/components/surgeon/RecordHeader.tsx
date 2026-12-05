@@ -9,7 +9,6 @@ const text = copy.surgeon;
 const dot = (items: (string | undefined)[]) =>
   items.filter((item): item is string => Boolean(item)).join("  ·  ");
 
-// Figma 7, 8 and 9: who the patient is, the operation and the surgeon, and a recording chip that tells the truth.
 export function RecordHeader({
   record,
   onRefresh,

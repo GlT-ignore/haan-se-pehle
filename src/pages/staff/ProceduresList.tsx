@@ -122,7 +122,6 @@ function OperationRow({ operation }: { operation: Operation }) {
   );
 }
 
-// The demo tour hands over the seeded operations, so nothing is fetched.
 export function ProceduresList({
   me,
   given,
@@ -149,7 +148,6 @@ export function ProceduresList({
       }
     };
     void load();
-    // While a script is being made the list checks again, so its chips turn to Needs review on their own.
     const timer = running ? setInterval(() => void load(), POLL_MS) : undefined;
     return () => {
       controller.abort();
@@ -157,7 +155,6 @@ export function ProceduresList({
     };
   }, [running, given]);
 
-  // While a script is being made the faster check above already runs.
   const refresh = useAutoRefresh(
     given ? undefined : getOperations,
     (fresh) => {

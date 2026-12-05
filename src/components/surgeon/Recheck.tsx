@@ -27,8 +27,6 @@ const small = `${pill.secondary} py-2.5 text-lg`;
 const strong = `${pill.primary} py-3 text-lg`;
 const link = `cursor-pointer text-ink-2 underline underline-offset-4 ${focus}`;
 
-// S18: the surgeon explains a To discuss point in person, then the patient says it back on the surgeon's device.
-// With a key the words are recorded and turned into text; without one (and in the demo) the surgeon types them.
 export function Recheck({
   token,
   partId,
@@ -53,7 +51,6 @@ export function Recheck({
   const [phase, setPhase] = useState<Phase>({ kind: "ready" });
   const [listening, setListening] = useState(canListen);
   const [why, setWhy] = useState<string | undefined>();
-  // In the demo tour the tour types Ramesh's words itself, as he says them.
   const [typed, setTyped] = useState("");
   const listener = useListener((heard) => void onHeard(heard));
 

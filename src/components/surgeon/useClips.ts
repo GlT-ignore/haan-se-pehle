@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 export const PLAY_ALL = "all";
 
-// One audio element for the page, so starting a clip stops the one before it. Play all plays every kept clip in the
-// order it was said; a clip that fails to load is skipped.
+// One audio element for the page, so starting a clip stops the one before it.
 export function useClips() {
   const audio = useRef<HTMLAudioElement>(undefined);
   const queue = useRef<string[]>([]);

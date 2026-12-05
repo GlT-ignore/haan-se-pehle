@@ -153,7 +153,6 @@ const STEP_COLOR = {
   discuss: "text-ink",
 };
 
-// The English name wraps under a long Telugu or Hindi name on a phone instead of being dropped.
 export function TopicSteps({
   language,
   topics,

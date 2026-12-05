@@ -70,8 +70,7 @@ import { identityReply } from "../tour/script.ts";
 
 const text = copy.patient;
 
-// Points with their own Figma illustration. A list shows art only when every item in it has some, so no row is left
-// without a picture next to rows that have one; a placeholder sheet is never shown.
+// A list shows art only when every item has some, so no row sits without a picture next to rows with one.
 const ART: Record<string, string> = {
   bleeding: "/illus/bleeding.svg",
   infection: "/illus/infection.svg",
@@ -102,7 +101,6 @@ type Stage =
   | { kind: "final" }
   | { kind: "end" };
 
-// The patient's turn: the recording question, who they are, a say-back of the part, or the last question.
 type Turn = "consent" | "identity" | "answer" | "final";
 
 type Phase =
@@ -118,7 +116,7 @@ function partKey(token: string): string {
   return `hsp-part-${token}`;
 }
 
-// A reload restarts the part the patient was in; storage can be blocked, which only means starting from the first part.
+// Storage can be blocked; that only means starting from the first part.
 function readPart(token: string): number {
   try {
     return Math.max(
@@ -144,9 +142,7 @@ function partScript(part: Part): ScriptLine[] {
 
 type Reply = { text: string; clip?: string; en?: string };
 
-// What Saathi says after an answer. A question gets the short saved line first, then the point's own explanation from
-// content/ if it is about one; then the part ends, or the points left out are explained again before its question. The
-// demo tour works out its length from this too.
+// The demo tour works out its length from this too.
 export function afterAnswer(
   part: Part,
   saathi: PatientView["saathi"],
@@ -187,7 +183,6 @@ export function Patient() {
 type Gate =
   { kind: "none" } | { kind: "code"; locked: boolean; closed: boolean };
 
-// The demo tour runs this same page with Ramesh's scripted replies, keyless, so no microphone or key is needed.
 export function PatientSession({
   token,
   demo,
@@ -223,7 +218,6 @@ export function PatientSession({
         setError(text.loadError);
       }
     };
-    // Without the setup the browser listens, which works with or without a key.
     const loadMode = async () => {
       try {
         setMode((await getConfig(controller.signal)).stt);
@@ -307,13 +301,12 @@ export function PatientSession({
   );
 }
 
-// "Try it as a patient" is a demo session, so its end screen can open what the surgeon sees.
 function surgeonLink(view: PatientView): string | undefined {
   const token = view.session.demoSummaryToken;
   return token && `/summary/${token}`;
 }
 
-// The guardian or legal representative is the one Saathi talks to (S13).
+// The guardian or legal representative is the one Saathi talks to.
 function speakerName(view: PatientView): string {
   const { session } = view;
   const name =
@@ -334,7 +327,6 @@ function Conversing({
   view: PatientView;
   mode: Mode;
   demo: DemoStart | undefined;
-  // The surgeon closed the conversation while the patient was on it: the page shows the closed screen.
   onClosed: (view: PatientView) => void;
 }) {
   const { session, saathi } = view;
@@ -384,7 +376,6 @@ function Conversing({
   );
   const [saving, setSaving] = useState(false);
   const [alert, setAlert] = useState<Tri | undefined>();
-  // The latest answer, which "Not what I said" can take back until the next one.
   const [latest, setLatest] = useState<Answered | undefined>();
   const [covered, setCovered] = useState<string[]>([]);
   const [discuss, setDiscuss] = useState<string[]>([]);
@@ -393,7 +384,6 @@ function Conversing({
     view.questions.toReversed(),
   );
   const [typed, setTyped] = useState("");
-  // S12: after a second unheard answer the part's points become tap buttons.
   const [tapping, setTapping] = useState(false);
   const [tapped, setTapped] = useState<string[]>([]);
   const startedAt = useRef(0);
@@ -424,8 +414,7 @@ function Conversing({
           ],
     );
   });
-  // On a phone the dock sits under the speaker card; each new screen brings it into view once, so Pause and Repeat are
-  // in reach, and a patient who scrolls away stays where they are for the later lines. The tour scrolls its own way.
+  // Once per screen, so Pause and Repeat are in reach but a patient who scrolls away stays put for later lines.
   const screenId = stage.kind === "part" ? `part-${stage.at}` : stage.kind;
   useEffect(() => {
     if (demo || window.innerWidth >= 1024) return;
@@ -436,12 +425,10 @@ function Conversing({
   const listener = useListener((heard) => void onHeard(heard));
   const ramesh = useScriptedListener((heard) => void onHeard(heard));
   const ears = demo ? ramesh : listener;
-  // The part a scripted reply belongs to, and how many of its replies Ramesh has said.
   const partAt = useRef(0);
   const said = useRef<Record<string, number>>({});
 
-  // A part with more turns than the script gets its last reply again. Who they are has no clip: Ramesh reads his name
-  // and the code on his screen.
+  // A part with more turns than the script repeats its last reply.
   const scripted = (turn: Turn): Reply => {
     const replies = demo?.replies[language];
     if (!replies) return { text: "" };
@@ -468,9 +455,7 @@ function Conversing({
       en: line.en,
     };
   };
-  // What Ramesh is saying now, for the English under his words.
   const replying = useRef<Reply>({ text: "" });
-  // In the tour, the mishearing is the answer Ramesh takes back.
   const misheard = (words: string | undefined) =>
     Object.values(demo?.replies[language].parts ?? {}).some((lines) =>
       lines.some((line) => line.heard === words),
@@ -585,7 +570,6 @@ function Conversing({
     play([identityAsk], () => listen("identity"));
   };
 
-  // After the recording answer comes who they are (S7), then the first part.
   const afterRecording = (at = 0) => {
     if (identityDone) startPart(at);
     else startIdentity();
@@ -644,7 +628,6 @@ function Conversing({
   const sample = player.lines[0]?.id === SAMPLE_ID;
   const sampling = sample && player.speaking ? voice : undefined;
 
-  // Listen picks the voice it plays; changing either choice stops a sample, so it always matches the selection.
   const listenSample = (next: Voice) => {
     if (sampling === next) {
       player.stop();
@@ -693,7 +676,6 @@ function Conversing({
     afterRecording();
   };
 
-  // A reply that is neither yes nor no gets the question once more; after that only the buttons are left.
   const unclearReply = () => {
     if (unclear.current > 0) {
       setPhase({ kind: "wait", turn: "consent", listening: false });
@@ -703,7 +685,7 @@ function Conversing({
     play([{ ...saathi.recordAsk, id: "record-ask" }], () => listen("consent"));
   };
 
-  // The answer is final, and on a phone the second tap of a double tap on Start lands on the dock's Yes or No.
+  // The answer is final, and on a phone the second tap of a double tap on Start lands on Yes or No.
   const tapConsent = async (ok: boolean) => {
     if (performance.now() - recordShownAt.current < ANSWER_DELAY_MS) return;
     stopListening();
@@ -726,7 +708,6 @@ function Conversing({
   const part = stage.kind === "part" ? procedure.parts[stage.at] : undefined;
   const last = stage.kind === "part" && stage.at === procedure.parts.length - 1;
 
-  // The current turn is asked again: after a stop, a sorry, or "Not what I said".
   const askAgain = (turn: Turn = "answer") => {
     if (turn === "identity") play([identityAsk], () => listen("identity"));
     else if (turn === "final") play([finalAsk], () => listen("final"));
@@ -734,7 +715,6 @@ function Conversing({
       play([{ ...part.ask, id: `${part.id}-ask` }], () => listen("answer"));
   };
 
-  // A part ends with Next part, or on the last part with the last question for the surgeon.
   const partEnded = (script: ScriptLine[]) => {
     if (last) play(script, startFinal);
     else play(script, () => setPhase({ kind: "finished" }));
@@ -757,7 +737,6 @@ function Conversing({
     play(script, () => listen("answer"));
   };
 
-  // Mishearing once gets the sorry line; a second time in a row opens typing, and in a part the points to tap too.
   const notHeard = (turn: Turn) => {
     unheard.current += 1;
     if (turn === "final") {
@@ -776,8 +755,6 @@ function Conversing({
     } else setPhase({ kind: "type", why: "silent" });
   };
 
-  // S15: the stop holds for the rest of the conversation. Saathi says so, then asks the same turn again, and from then
-  // on the browser listens, so no clip is made.
   const recordingStopped = async (turn: Turn | undefined, byTap: boolean) => {
     stopListening();
     player.stop();
@@ -901,14 +878,12 @@ function Conversing({
         else setPhase({ kind: "finished" });
         return;
       }
-      // Today's Sarvam budget is used up: the same turn is asked again and the browser listens.
       if (err instanceof KeylessError) {
         setMode("keyless");
         if (realCheck === "on") setRealCheck("used_up");
         play([{ ...saathi.sorry, id: "sorry" }], () => listen(turn, "keyless"));
         return;
       }
-      // No turns left: taps still work for yes or no, and the part can be left with Next part.
       if (err instanceof NoTurnsError) {
         setAlert(text.turnsUsed);
         if (turn === "final") endWith([]);
@@ -939,7 +914,6 @@ function Conversing({
     else setPhase({ kind: "type", why: heard.kind });
   }
 
-  // The answer stops counting, its questions leave the list, and Saathi asks the part again without using a try.
   const notWhatISaid = async () => {
     if (!latest) return;
     const answer = latest;
@@ -1014,7 +988,8 @@ function Conversing({
     state: TopicState.coming,
   }));
 
-  // The chip tells the truth (sweep): Recording only while the mic makes a clip that is kept, Text only once none is.
+  // The chip shows Recording only while the mic makes a clip that is kept, and Text only once the patient declines
+  // or stops the recording.
   const keepsVoice = recordOk === true && !stopped && !demo;
   const capturing =
     keepsVoice && mode === "sarvam" && phase.kind === "wait" && phase.listening;
@@ -1053,7 +1028,6 @@ function Conversing({
     </>
   );
 
-  // Typing makes no clip, so there is nothing to stop while the patient types.
   const stopButton = keepsVoice && phase.kind !== "type" && (
     <button
       type="button"
@@ -1166,7 +1140,6 @@ function Conversing({
         <div className="xl:hidden">
           <NotConsent language={language} />
         </div>
-        {/* On a phone Start stays in reach at the bottom instead of below the choices. */}
         <div className="sticky bottom-3 z-10 lg:hidden">
           <StartButton language={language} onStart={begin} />
         </div>
@@ -1263,7 +1236,6 @@ function Conversing({
     );
   }
 
-  // The patient's turn for identity, the say-back and the last question share one dock.
   const turnDock = (turn: Turn, extra?: ReactNode) => {
     if (phase.kind === "type")
       return (
@@ -1345,7 +1317,6 @@ function Conversing({
     );
   };
 
-  // His words stay up while they are checked, with the English under them in the tour.
   const heardWords = ears.words === "" ? undefined : ears.words;
   const gloss =
     demo && heardWords === replying.current.text
@@ -1627,7 +1598,6 @@ function StartButton({
   );
 }
 
-// The code is new for every session and shown only to the person on this screen (S7).
 function CodeCard({ code, language }: { code: string; language: Language }) {
   return (
     <section className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border-[1.5px] border-saathi bg-saathi-tint px-5 py-4 lg:px-8">
@@ -1657,7 +1627,6 @@ function TapPoints({
   onToggle: (id: string) => void;
   onSave: () => void;
 }) {
-  // On a phone the points sit below the typing box, so they scroll into sight when Saathi asks for a tap.
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
     box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -1701,7 +1670,6 @@ function TapPoints({
   );
 }
 
-// Saathi's question stays above the box, so the patient knows what to type.
 function TypingBox({
   language,
   question,
@@ -1779,7 +1747,6 @@ function ChoiceGroup({
   );
 }
 
-// Two across in the laptop main column; stacked on a phone and in the laptop side card.
 function Tips({ language, voice }: { language: Language; voice: Voice }) {
   return (
     <ul className="flex flex-col gap-2 lg:flex-row lg:gap-4 xl:flex-col xl:gap-2">
@@ -1799,7 +1766,6 @@ function Tips({ language, voice }: { language: Language; voice: Voice }) {
   );
 }
 
-// Newest first, in the patient's own words; Saathi never answers them, the surgeon does.
 function Questions({
   language,
   questions,
@@ -1895,7 +1861,6 @@ function RecordNote({ language, long }: { language: Language; long: boolean }) {
   );
 }
 
-// The patient's language in bold and English under it, not joined on one bold line.
 function NotConsent({ language }: { language: Language }) {
   return (
     <div className="flex flex-col gap-0.5">

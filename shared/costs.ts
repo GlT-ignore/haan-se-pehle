@@ -27,25 +27,21 @@ export const chatPaise = (inputTokens: number, outputTokens: number) =>
 export const tokensFor = (chars: number, indicChars = 0) =>
   Math.ceil(chars / 3) + indicChars;
 
-// Room the model gets to think and answer; the cap check counts all of it before the call.
 export const STRUCTURE_MAX_TOKENS = 8_000;
 export const CHECK_MAX_TOKENS = 6_000;
-// A reply that is cut off or not the asked JSON is asked for once more, and paid for again.
 export const CHAT_TRIES = 2;
 // The longest system prompt with its example of the shape, rounded up.
 const PROMPT_CHARS = 4_000;
 
-// The model writes the same shape whatever the sheet (three parts, lines, points with a re-explanation), and each point
-// restates a line, so the script runs longer than a short sheet. Real runs: an 861-character sheet made 1,550 characters
-// of script, and the hand-written 1,409-character hernia sheet made 1,886.
+// Measured: an 861-character sheet made 1,550 characters of script, the 1,409-character hernia sheet 1,886.
 const SCRIPT_BASE_CHARS = 900;
 export function scriptChars(sheetChars: number): number {
   return Math.min(6_000, SCRIPT_BASE_CHARS + sheetChars);
 }
-// Lines and re-explanations are spoken, titles and labels are not (90 percent in the real run).
+// Lines and re-explanations are spoken, titles and labels are not (90 percent in the real run; 0.95 adds margin).
 const SPOKEN_SHARE = 0.95;
-// Hindi and Telugu came out at 0.98 and 1.02 times the English length; the back-translation and their clips are
-// priced on the longer text.
+// Measured: Hindi and Telugu run 0.98 and 1.02 times the English length. 1.1 adds margin, and the back-translation
+// and Indic clips are priced on it.
 const INDIC_LENGTH = 1.1;
 
 export type Estimate = {

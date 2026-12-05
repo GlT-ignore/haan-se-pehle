@@ -25,7 +25,6 @@ import { liveProcedures, operations, review } from "./procedures-routes.ts";
 import { hashPin, staffList } from "./staff.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-// A demo session is only for watching, so it lives a day.
 const DEMO_TTL_DAYS = 1;
 const GONE = { error: "This link is not valid or has expired." };
 
@@ -38,8 +37,7 @@ const demo = DemoSchema.parse(
   ),
 );
 
-// The demo tour and "Try it as a patient", with no sign-in. Everything here is read-only except making a demo session,
-// and it shows only the seeded operations (gallbladder and the hernia example), never a hospital's own scripts.
+// No sign-in: read-only except making a demo session, and only the seeded operations.
 export function tourRoutes(
   db: Database.Database,
   settings: { dailySessionCap: number; hospitalName: string },
@@ -54,7 +52,6 @@ export function tourRoutes(
     return { example, ids: new Set([gallbladder?.id, example?.id]) };
   };
 
-  // Sunita makes Ramesh's session in the tour; the code is real, though a demo link opens without it.
   api.post("/", requireJson, jsonLimit, async (c) => {
     const parsed = DemoBody.safeParse((await readBody(c)) ?? {});
     if (!parsed.success)
@@ -63,6 +60,7 @@ export function tourRoutes(
     const people = staffList(db);
     const surgeon = people.find((p) => p.role === "surgeon");
     if (!surgeon) return c.json({ error: "No surgeon is set up." }, 500);
+    // The tour's desk step shows this code, though a demo link opens without asking for it.
     const otp = newCode();
     const { details } = demo;
     const now = Date.now();

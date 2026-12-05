@@ -66,8 +66,6 @@ describe("check", () => {
       covered: [{ id: "bleeding", quote: "khoon beh sakta hai" }],
     });
     const body = sentBody();
-    // The model once invented "keyhole क्या है?" for an answer with no question, so it is never asked for questions.
-    // It once wrote an English line the patient never said, so the English comes from the translate model instead.
     const schema = body.response_format.json_schema.schema;
     expect(schema.required).toEqual(["covered"]);
     expect(Object.keys(schema.properties)).toEqual(["covered"]);

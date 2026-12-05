@@ -15,8 +15,6 @@ import { afterAnswer } from "../pages/Patient.tsx";
 import { readingMs } from "./director.ts";
 import { identityReply } from "./script.ts";
 
-// The tour's countdown is worked out from the script it plays: the seeded operation, Saathi's lines, Ramesh's replies
-// and the length of every clip, so it follows the content and the audio instead of a guess.
 const procedure = ProcedureSchema.parse(gallbladder);
 const saathi = SaathiSchema.parse(saathiScript);
 const demo = DemoSchema.parse(demoScript);
@@ -27,10 +25,8 @@ export const LAG_MS = 80;
 export type Said =
   | { who: "saathi"; audio: string }
   | { who: "ramesh"; text: string; clip?: string }
-  // Where the tour taps on: the end of a part, or "Not what I said" after the mishearing.
   | { who: "tour"; after: string };
 
-// Step 2 as the patient screen runs it with the free keyword check: every line of Saathi's and every reply of Ramesh's.
 export function conversation(language: Language): Said[] {
   const replies = demo.replies[language];
   const said: Said[] = [];
@@ -55,7 +51,6 @@ export function conversation(language: Language): Said[] {
         clip: partClip(part.id, lines, Math.min(at, lines.length - 1)),
       });
       const result = match(part.points, text);
-      // The mishearing is taken back before it counts, and Saathi asks again.
       if (line.heard) {
         said.push({ who: "tour", after: "misheard" });
         speak([part.ask]);
@@ -91,7 +86,6 @@ export const rameshClip = (language: Language, clip: string) =>
 export const recheckReply = (language: Language) =>
   demo.replies[language].recheck.said;
 
-// Every clip the tour plays in a language.
 export function tourClips(language: Language): string[] {
   const clips = conversation(language).flatMap((s) =>
     s.who === "saathi"
@@ -103,8 +97,7 @@ export function tourClips(language: Language): string[] {
   return [...new Set([...clips, rameshClip(language, "recheck")])];
 }
 
-// Reads only each clip's header for its length; a clip that does not load counts as nothing, so the countdown runs
-// short rather than stalling.
+// A clip that fails to load counts as nothing, so the countdown runs short rather than stalling.
 export async function clipLengths(
   srcs: string[],
   signal: AbortSignal,
@@ -131,6 +124,5 @@ export async function clipLengths(
   return new Map(lengths);
 }
 
-// A run of captions, each with the work the step does while it is up: the next caption waits until this one was read.
 export const captionsMs = (runs: [string, number][]) =>
   runs.reduce((sum, [text, work]) => sum + Math.max(readingMs(text), work), 0);

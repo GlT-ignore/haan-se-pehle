@@ -55,7 +55,6 @@ function procedureOf(db: Database.Database, session: SessionRow) {
 const nameOf = (db: Database.Database, id: number | undefined) =>
   id === undefined ? undefined : staffById(db, id)?.name;
 
-// The counselor's view of one conversation; the demo tour shows it for a demo session too.
 export function deskDetail(
   db: Database.Database,
   session: SessionRow,
@@ -101,7 +100,6 @@ export function deskDetail(
   };
 }
 
-// The counselor desk (S1 to S4, S14): create a conversation, see each one, read out the code, start it assisted.
 export function counselorRoutes(
   db: Database.Database,
   settings: { dailySessionCap: number },
@@ -115,7 +113,6 @@ export function counselorRoutes(
     return session && session.is_demo === 0 ? session : undefined;
   }
 
-  // A new code turns off every device that entered the old one, and clears the lock.
   async function freshCode(session: SessionRow, by: Staff): Promise<string> {
     const otp = newCode();
     const hash = await hashPin(otp);
@@ -243,8 +240,6 @@ export function counselorRoutes(
     return c.json({ otp: await freshCode(session, c.get("staff")) });
   });
 
-  // S14: the counselor's own device gets the pass, so the patient starts there without the code, and every answer
-  // given on it is marked assisted with the helper's name.
   api.post(
     "/sessions/:id/assist",
     counselor,

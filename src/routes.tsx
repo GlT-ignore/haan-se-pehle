@@ -8,9 +8,8 @@ import { Notice } from "./pages/Notice.tsx";
 import { Patient } from "./pages/Patient.tsx";
 import { usePageTitle } from "./usePageTitle.ts";
 
-// Staff, surgeon and tour screens load on first visit, so the patient link downloads only the patient flow.
-// React.lazy needs a default export (react.dev/reference/react/lazy), so each named page is mapped to one.
-// The tour renders every role's screens, so it is its own chunk too.
+// Lazy, so the patient link downloads only the patient flow. React.lazy needs a default export
+// (react.dev/reference/react/lazy).
 const Demo = lazy(async () => ({
   default: (await import("./pages/Demo.tsx")).Demo,
 }));
@@ -101,7 +100,7 @@ export const routes: RouteObject[] = [
       </Titled>
     ),
   },
-  // The counselor form moved under /staff; old links still land on it. Replace, so Back skips the old address.
+  // Old /new links; replace so Back skips the old address.
   { path: "/new", loader: () => replace("/staff/new") },
   {
     path: "/s/:token",

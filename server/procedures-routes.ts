@@ -55,7 +55,6 @@ const DEFAULT_CAP_RUPEES = 150;
 const LANGUAGES: Language[] = ["hi", "te", "en"];
 const EXAMPLE_SHEET = new URL("../content/hernia-sheet.txt", import.meta.url);
 
-// Scripts written by hand before Procedures existed, or as the keyless example; every other version was generated.
 const HAND_WRITTEN = new Set([EXAMPLE_SOURCE, "content/gallbladder.json"]);
 const NOT_FOUND = { error: "No such operation, version or line." };
 const KEY_NOT_SET = {
@@ -96,7 +95,6 @@ export function operations(db: Database.Database): Operation[] {
   const lastRun = db.prepare(
     "SELECT id, status, error FROM generation_runs WHERE procedure_id = ? ORDER BY id DESC LIMIT 1",
   );
-  // The same lines the surgeon's home lists: held on a version in review, never one still being made.
   const heldOn = db.prepare(
     `SELECT COUNT(*) AS n FROM procedure_lines l JOIN procedure_versions v ON v.id = l.version_id
      WHERE v.procedure_id = ? AND v.language = ? AND v.status = 'review' AND l.with_doctor = 1`,
@@ -157,7 +155,6 @@ export function operations(db: Database.Database): Operation[] {
   });
 }
 
-// The Listen button plays Ishita's clip, or Ashutosh's when only his was made. A shared ask clip is always there.
 function clipPath(
   db: Database.Database,
   audio: string | undefined,
@@ -245,7 +242,6 @@ export function review(
   };
 }
 
-// Lines sent to the doctor on versions still in review, oldest first, for the surgeon's home.
 function heldLines(db: Database.Database): HeldLine[] {
   const rows = db
     .prepare(
@@ -300,7 +296,6 @@ function goLive(
       .get(versionId) as
       { procedure_id: number; language: Language; status: string } | undefined;
     if (!version) return { ...NOT_FOUND, status: 404 as const };
-    // Anyone can sign in with the public demo PIN; a live example would break the tour for everyone after them.
     if (version.procedure_id === procedureByName(db, EXAMPLE_NAME)?.id)
       return {
         error: "The example stays in review so everyone can try it.",
@@ -338,7 +333,6 @@ function goLive(
   })();
 }
 
-// The same sheet again: a language of that master with nothing live or in review comes back for review, at Rs 0.
 function reuse(db: Database.Database, sha256: string): number | undefined {
   const master = masterBySha(db, sha256);
   if (!master) return undefined;
@@ -394,8 +388,6 @@ const id = (c: Context) => Number(c.req.param("id"));
 
 export type ProcedureSettings = { procedureRunCapRupees?: number };
 
-// Mounted at /api/procedures. Every route here is for signed-in staff.
-// The counselor form's operation list: every live language of every operation.
 export function liveProcedures(db: Database.Database): LiveProcedure[] {
   return liveVersions(db).flatMap((v) =>
     v.content
@@ -486,7 +478,6 @@ export function procedureRoutes(
         },
         400,
       );
-    // Versions made under the example's name would land on the example, which never goes live.
     const example = procedureByName(db, EXAMPLE_NAME);
     if (example && procedureByName(db, parsed.data.name)?.id === example.id)
       return c.json(
@@ -651,8 +642,7 @@ export function procedureRoutes(
     })();
   }
 
-  // Send to doctor holds the version back until a surgeon keeps or edits the line, or the counselor takes it back.
-  // A second send keeps the first sender and time, so the surgeon's home still shows how long the line has waited.
+  // A second send keeps the first sender and time, so the surgeon's home shows how long the line has waited.
   api.post("/lines/:id{[0-9]+}/doctor", counselor, (c) =>
     holdLine(c, (line) => {
       db.prepare(
@@ -710,7 +700,6 @@ export function procedureRoutes(
   return api;
 }
 
-// A version's own clips, at the path the patient player already builds: /audio/<voice>/<language>/v<id>/<line>.mp3.
 export function procedureClips(db: Database.Database): Hono {
   const app = new Hono();
   app.get(

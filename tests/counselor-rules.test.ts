@@ -41,7 +41,6 @@ describe("asking to stop the recording", () => {
   });
 
   it.each([
-    // Negations of the request.
     "recording band mat karo",
     "recording band nahi karna",
     "रिकॉर्डिंग बंद मत करो",
@@ -53,7 +52,6 @@ describe("asking to stop the recording", () => {
     "రికార్డింగ్ ఆపకండి",
     "రికార్డింగ్ ఆపొద్దు",
     "రికార్డింగ్ వద్దు అనలేదు",
-    // Question forms ask about it; the button stops it.
     "recording band karoon?",
     "kya recording band ho gayi",
     "kya aap recording band kar sakte hain",
@@ -63,7 +61,6 @@ describe("asking to stop the recording", () => {
     "is the recording off?",
     "రికార్డింగ్ ఆపాలా?",
     "రికార్డింగ్ ఆపుతారా",
-    // Not about the recording at all.
     "khoon beh sakta hai",
     "band ho jayega pet",
     "I don't mind the recording",

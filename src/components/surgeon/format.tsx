@@ -12,12 +12,10 @@ const CLOCK = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
 });
 
-// "28 Nov, 10:42 am"
 export function clock(iso: string): string {
   return CLOCK.format(new Date(iso));
 }
 
-// "30 Nov 2026" from the counselor form's YYYY-MM-DD, as on the counselor's desk; anything else shows as typed.
 export function surgeryDay(date: string): string {
   const day = /^\d{4}-\d{2}-\d{2}$/.test(date)
     ? new Date(`${date}T00:00:00Z`)
@@ -25,12 +23,10 @@ export function surgeryDay(date: string): string {
   return day && !Number.isNaN(day.getTime()) ? dayLabel(date) : date;
 }
 
-// Spaces that do not break, so a name or a short label never splits over two lines ("Dr." / "Mehta").
 export function whole(text: string): string {
   return text.replace(/ /g, "\u00a0");
 }
 
-// Time since the patient started, as on the patient's own screen: "1:09".
 export function sinceStart(at: string, start: string | undefined): string {
   if (!start) return clock(at);
   const seconds = Math.max(
@@ -48,7 +44,6 @@ export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? name;
 }
 
-// The session language first and English after it, for words the patient sees on the surgeon's device.
 export function Both({
   text,
   language,

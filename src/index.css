@@ -3,7 +3,6 @@
 /* A laptop screen that is short (1280 by 720): the landing page tightens so all three actions show at once. */
 @custom-variant short (@media (min-width: 64rem) and (max-height: 50rem));
 
-/* Values from the Figma "Editorial v2.1" variables and type styles. */
 @theme {
   /* Plex Sans has no Devanagari or Telugu glyphs, so the browser falls through per script. */
   --font-sans:

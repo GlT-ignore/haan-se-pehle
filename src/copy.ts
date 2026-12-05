@@ -2,7 +2,6 @@ import type { Language, Voice } from "../shared/schema.ts";
 
 export type Tri = Record<Language, string>;
 
-// Patient text shows the session language first and English after it, as one label.
 export function pair(text: Tri, language: Language): string {
   return language === "en" ? text.en : `${text[language]} · ${text.en}`;
 }
@@ -37,7 +36,6 @@ export const copy = {
   ],
   badLink: "This link does not open",
   opening: "Opening the page...",
-  // Tab titles, after the product name.
   titles: {
     patient: "Your conversation",
     demo: "3-step demo",

@@ -80,7 +80,6 @@ export function CounselorSession({ me }: { me: StaffMe }) {
   );
 }
 
-// The demo tour shows Ramesh's demo session with the code it was made with; its buttons are not pressed there.
 export function CounselorSessionView({
   me,
   detail,
@@ -250,7 +249,6 @@ function CodeBlock({
       await onCode(await makeNewCode(id));
     } catch (err) {
       console.error("Could not make a code", err);
-      // A tab opened before the surgeon closed the talk gets the server's "closed" answer, not a retry hint.
       setError(err instanceof RefusedError ? err.message : text.codeError);
     } finally {
       setBusy(false);
@@ -316,7 +314,7 @@ function CodeBlock({
   );
 }
 
-// S14: the counselor names who is helping, and the patient screen opens in a new tab so this page keeps both links.
+// The patient screen opens in a new tab, so this page keeps both links.
 function Assist({ me, id }: { me: StaffMe; id: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [helper, setHelper] = useState(me.name);

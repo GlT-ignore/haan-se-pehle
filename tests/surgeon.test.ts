@@ -21,7 +21,6 @@ import {
   type RecordView,
 } from "../shared/schema.ts";
 
-// A real 1 by 1 PNG, as a signature pad would send.
 const PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
@@ -145,7 +144,6 @@ const sayBack = (token: string, point: string, text: string, cookie?: string) =>
     cookie,
   );
 
-// Every point still open gets the surgeon's note and every question is answered, so the close can go through.
 async function goOverEverything(token: string, cookie?: string) {
   const record = await view(token, cookie);
   for (const part of record.parts)
@@ -313,7 +311,6 @@ describe("the record view", () => {
     expect(record.questions[0].english).toBe(
       "Can I take my sugar medicine before the operation?",
     );
-    // Turning on the real check later never makes Ramesh's written English a machine translation.
     db.prepare("UPDATE sessions SET real_check = 1").run();
     const later = await view(summaryToken);
     expect(pointOf(later, "risks", "bleeding").words?.machine).toBe(false);
@@ -609,7 +606,6 @@ describe("in-person re-check", () => {
       sessionEvents(db, session.id).at(-1)?.payload ?? "",
     );
     expect(payload.clipSha256).toBe(clip.sha256);
-    // An English re-check is its own English, so no English line is stored.
     expect(payload.english).toBeUndefined();
     expect(payload.machineEnglish).toBe(false);
   });
@@ -827,7 +823,6 @@ describe("Verify", () => {
       seq,
     ]);
     expect(changed.steps.find((s) => s.seq === seq)?.type).toBe("answer.saved");
-    // A second tap does not swap the letter back.
     await post(`verify/${token}/tamper`, {});
     expect((await verify(token)).ok).toBe(false);
     const undo = await post(`verify/${token}/undo`, {});
@@ -887,7 +882,6 @@ describe("Verify", () => {
     );
   });
 
-  // Before the flag, an answer's English was a translation on every session but a plain demo.
   it.each([
     [false, false, true],
     [true, false, false],
@@ -934,7 +928,6 @@ describe("Verify", () => {
     const body = await (
       await get(`record/${session.summary_token}/export.json`)
     ).json();
-    // English answers have no English line, so nothing in them is a machine translation.
     expect(body.englishNote).toBeUndefined();
     expect(body.status).toBe(
       "Unsigned draft. The hospital consent form is signed separately.",

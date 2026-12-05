@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getConfig, REQUEST_TIMEOUT_MS } from "../src/api.ts";
 
-// A server that never answers: the request ends only when its signal aborts.
 function hangingFetch(_url: RequestInfo | URL, init?: RequestInit) {
   return new Promise<Response>((_resolve, reject) =>
     init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)),

@@ -493,7 +493,6 @@ describe("with a Sarvam key", () => {
     expect(db.prepare("SELECT transcript FROM answers").all()).toEqual([
       { transcript: "khoon beh sakta hai. Bada. Chira lag sakta hai" },
     ]);
-    // The record holds the clip's hash, so Verify can tell when a kept clip changes.
     const saved = db
       .prepare("SELECT payload FROM events WHERE type = 'answer.saved'")
       .get() as { payload: string };
@@ -707,7 +706,6 @@ describe("with a Sarvam key", () => {
     const refused = await sendAudio(token);
     expect(refused.status).toBe(503);
     expect(await refused.json()).toMatchObject({ keyless: true });
-    // The model's open_cut from the spoken answer stays; bleeding comes from the keyword check alone.
     const typed = await sayBack(token, "bleeding ho sakta hai");
     expect(typed.covered).toEqual(["bleeding", "open_cut"]);
     expect(fetchMock).toHaveBeenCalledTimes(3);

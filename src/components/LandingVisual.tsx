@@ -4,8 +4,7 @@ import { copy } from "../copy.ts";
 import { SpeakerCard, SpeakerState, SpokenLine } from "./Saathi.tsx";
 import { TopicCard, TopicState } from "./Topics.tsx";
 
-// The landing page visual is the real patient screen's speaker card and topic list, filled with the tour's own data:
-// Ramesh's first say-back of the main risks, which leaves out the bigger cut.
+// Uses the tour's own data: Ramesh's first say-back of the main risks, which leaves out the bigger cut.
 const risks = gallbladder.parts.find((part) => part.id === "risks");
 const said = demoScript.replies.hi.parts.risks[0];
 const VISUAL_TOPICS = (risks?.points ?? []).map((point) => ({

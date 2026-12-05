@@ -1,4 +1,3 @@
-// One pause for the whole tour. Media the real screens play is paused with it, and the scripted steps wait.
 const media = new Set<HTMLMediaElement>();
 const held = new Set<HTMLMediaElement>();
 let paused = false;
@@ -21,7 +20,6 @@ export const tourPause = {
       held.clear();
     }
   },
-  // Leaving a step or the tour stops its audio and forgets what a pause held, so nothing plays on the next screen.
   leave() {
     paused = false;
     for (const element of [...document.querySelectorAll("audio"), ...media])
@@ -43,10 +41,8 @@ export class Stopped extends Error {
 }
 
 const TICK_MS = 100;
-// A tap shows its ring this long first; a scroll to what comes next takes about this long.
 export const TAP_MS = 650;
 export const SCROLL_MS = 500;
-// The pause after each line of Saathi's in the tour, as a person leaves before going on.
 export const BREATH_MS = 600;
 
 // A caption stays up long enough to read: about 3.3 words a second, plus a second to find it.
@@ -55,8 +51,6 @@ export const readingMs = (text: string) =>
 
 export type Ring = { element: Element; kind: "tap" | "point" };
 
-// The scripted side of a tour step: waits that stop while paused, captions that stay up until read, and taps that show
-// where they land.
 export function director(
   signal: AbortSignal,
   show: (ring: Ring | undefined) => void,
@@ -66,7 +60,6 @@ export function director(
     if (signal.aborted) throw new Stopped();
   };
 
-  // Time the current caption has been readable, not counting a pause.
   let read = { since: 0, held: 0, needs: 0 };
 
   const wait = async (ms: number) => {
@@ -125,7 +118,6 @@ export function director(
     wait,
     until,
     hold,
-    // A new caption waits until the one before it was up long enough to read.
     say: async (text: string) => {
       await hold();
       caption(text);
@@ -137,7 +129,6 @@ export function director(
       selector: string,
       timeoutMs?: number,
     ) => until(() => find<T>(selector), timeoutMs),
-    // A ring around something the caption talks about, for a while.
     point: async (element: Element, ms: number) => {
       await scrollTo(element, "center");
       show({ element, kind: "point" });
@@ -159,7 +150,7 @@ export function director(
       check();
       element.click();
     },
-    // Types into a React-controlled field the way a person does, a few characters at a time, taking ms in all.
+    // React ignores a plain .value write, so the prototype setter and an input event stand in for typing.
     type: async (
       element: HTMLInputElement | HTMLTextAreaElement,
       text: string,

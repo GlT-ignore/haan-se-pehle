@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import type Database from "better-sqlite3";
 import type { Context } from "hono";
 
-// Every event type the build writes. A step's Verify label comes from its type, so new types are added here first.
 export const EVENT_TYPES = [
   "session.created",
   "session.started",
@@ -43,7 +42,6 @@ export function sha256Hex(data: string | Uint8Array): string {
   return createHash("sha256").update(data).digest("hex");
 }
 
-// Keys sorted at every depth, no spaces, so the same payload always hashes the same.
 export function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== "object") {
     if (typeof value === "number" && !Number.isFinite(value))
@@ -68,8 +66,8 @@ export function eventHash(
   return sha256Hex(prevHash + type + payloadHash + at);
 }
 
-// Runs inside the caller's transaction when there is one (better-sqlite3 nests it as a savepoint). Routes refuse a
-// closed session up front; the throw here rolls back a write that raced the close while it waited on Sarvam.
+// Nests as a savepoint in the caller's transaction; the throw rolls back a write that raced a close while it
+// waited on Sarvam.
 export function appendEvent(
   db: Database.Database,
   sessionId: string,
@@ -130,14 +128,12 @@ export const CLOSED = {
   error: "This conversation is closed. Its record can no longer change.",
 };
 
-// For a router's onError: a write that waited on Sarvam or a hash while the surgeon closed gets the seal's 409, not a
-// 500. Any other error goes on to the app's handler.
+// A write that raced the surgeon's close gets the seal's 409, not a 500.
 export function closedRace(error: Error, c: Context): Response {
   if (error instanceof SessionClosedError) return c.json(CLOSED, 409);
   throw error;
 }
 
-// The seal: every write route calls this first, so nothing changes after the surgeon closes the conversation.
 export function sealed(
   c: Context,
   session: { closed_at: string | undefined },
@@ -170,8 +166,6 @@ function parsed(payload: string): Record<string, unknown> | undefined {
   }
 }
 
-// Recomputes every hash from the stored rows alone. A step is changed when its seq, its link to the step before, its
-// payload hash, its own hash or a clip or signature hash it names no longer matches.
 export function verifyChain(
   db: Database.Database,
   sessionId: string,
@@ -244,8 +238,7 @@ export function verifyChain(
   return { steps, files };
 }
 
-// Simulate tamper swaps the case of one ASCII letter: in the patient's words when they hold one, else in the first
-// key. Swapping twice gives the original back, and the stored payload hash confirms it, so undo needs no copy.
+// Swaps the case of one ASCII letter, so swapping again restores it and undo needs no copy.
 function tamperIndex(payload: string): number {
   const words = /"transcript":"/.exec(payload);
   if (words) {
@@ -272,8 +265,7 @@ function isDemo(db: Database.Database, sessionId: string): boolean {
   return row?.is_demo === 1;
 }
 
-// Demo sessions only (the events trigger refuses every other session too). Changes the first saved answer, or the
-// last step when there is none, and returns its seq.
+// Demo sessions only; the events trigger refuses the rest.
 export function simulateTamper(
   db: Database.Database,
   sessionId: string,

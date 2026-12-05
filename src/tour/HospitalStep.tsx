@@ -18,10 +18,8 @@ import { captionsMs } from "./plan.ts";
 import { useStep, type StepProps } from "./step.ts";
 
 const say = copy.tour.captions;
-// How long each screen settles, each thing stays ringed, and each desk field takes to type.
 const MS = { settle: 500, point: 3200, line: 5000, typing: 900 };
 
-// Step 1 in ms, with a scroll to each thing it rings, types into or taps.
 export const hospitalMs = () =>
   captionsMs([
     [say.operations, MS.settle + 2 * MS.point + 2 * SCROLL_MS],
@@ -37,7 +35,6 @@ type Screen = "operations" | "review" | "desk" | "session";
 const reviewLanguage = (language: Language): Language =>
   language === "en" ? "hi" : language;
 
-// Step 1: the real Operations, review, counselor form and session screens, driven with the seeded data.
 export function HospitalStep({
   language,
   make,
@@ -92,7 +89,6 @@ export function HospitalStep({
     }
   };
 
-  // Nothing plays in this step, so each screen stays as long as its caption takes to read, or what it rings.
   useStep(step, async (d: Director) => {
     await d.until(() => loaded.current.hospital && loaded.current.review);
     await d.say(say.operations);
@@ -158,7 +154,6 @@ export function HospitalStep({
   );
 }
 
-// Sunita as the staff screens show her; the tour signs nobody in.
 function sunita(hospital: TourHospital): StaffMe {
   return {
     id: 1,

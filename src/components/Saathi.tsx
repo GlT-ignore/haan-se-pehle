@@ -133,7 +133,6 @@ function Who({ language, split }: { language: Language; split: boolean }) {
   );
 }
 
-// The state word already says Saathi is listening, so under the name only a reason to type is shown.
 function YouListening({
   language,
   note,
@@ -198,7 +197,6 @@ export function SpeakerCard({
   voice: Voice;
   state: SpeakerState;
   note?: Tri;
-  // The demo tour names Ramesh; a real patient sees "You".
   patientName?: string;
   children: ReactNode;
 }) {
@@ -268,7 +266,6 @@ export function SpokenLine({
   voice: Voice;
   line: Tri;
   words?: string;
-  // English under the patient's words, only where it is known (the demo tour's script).
   gloss?: string;
   state: SpeakerState;
   art: string | undefined;

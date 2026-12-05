@@ -1,14 +1,12 @@
 import { z } from "zod";
 
-// The sign-in page shows this PIN only while the server still uses it.
 export const DEMO_PIN = "2026";
 
 const Env = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(8740),
   DATA_DIR: z.string().min(1).default("./data"),
   SESSION_TTL_DAYS: z.coerce.number().positive().max(365).default(7),
-  // A spoken Hindi or Telugu answer costs three Sarvam calls (speech to text, the check and its English line), a typed
-  // one or a spoken English one two, and a typed English one one, so 240 is at least 80 answers a day.
+  // A spoken Hindi or Telugu answer costs three Sarvam calls, so 240 is at least 80 answers a day.
   SARVAM_DAILY_CALLS: z.coerce.number().int().min(1).default(240),
   // Anyone can open a demo, so demos get a small share (about one spoken conversation each) and the rest of
   // SARVAM_DAILY_CALLS stays for real patients.

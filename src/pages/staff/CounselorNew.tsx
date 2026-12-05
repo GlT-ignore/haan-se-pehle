@@ -46,7 +46,6 @@ function indiaDay(daysAhead: number): string {
 
 type Surgeon = { id: number; name: string };
 
-// The demo tour fills the same form with the seeded lists and makes a demo session instead of a real one.
 export type TourForm = {
   surgeons: Surgeon[];
   procedures: LiveProcedure[];
@@ -131,7 +130,6 @@ function Field({
   );
 }
 
-// The form's inputs by the body field they fill, so a problem shows under its input and the first one gets focus.
 const INPUTS = {
   patientName: "patient-name",
   phone: "phone",
@@ -220,7 +218,6 @@ function SessionForm({
   const [relation, setRelation] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
-  // A field's problem shows once the counselor leaves it, and every problem shows after a Create attempt.
   const [left, setLeft] = useState<ReadonlySet<Input>>(new Set());
   const [tried, setTried] = useState(false);
 
@@ -238,7 +235,6 @@ function SessionForm({
     if (next === "guardian" && reason === "") setReason(text.reasonDefault);
   };
 
-  // The server's own rules, so the form refuses nothing the server takes and takes nothing it refuses.
   const parsed = CounselorSessionBody.safeParse({
     patientName: name,
     phone,

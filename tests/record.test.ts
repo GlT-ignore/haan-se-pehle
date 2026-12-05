@@ -73,7 +73,6 @@ function post(path: string, body: unknown) {
   });
 }
 
-// What G's Verify does: every payload hash, every link and every event hash, from the stored rows alone.
 function chainHolds(events: EventRow[]): boolean {
   let prev = GENESIS_HASH;
   return events.every((e, index) => {

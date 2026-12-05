@@ -53,8 +53,7 @@ export const SaathiSchema = z.object({
   finalQuestion: SpokenText,
 });
 
-// What Ramesh says in the demo tour, in each language, in the order Saathi asks. `heard` is a mishearing the tour
-// shows before Ramesh taps "Not what I said"; his clip always says `said`. `en` is the English shown under his words.
+// `heard` is the mishearing shown before Ramesh taps "Not what I said"; his clip always says `said`.
 const DemoReply = z.object({
   said: z.string().min(1),
   heard: z.string().min(1).optional(),
@@ -64,7 +63,6 @@ export const DemoRepliesSchema = z.object({
   consent: DemoReply,
   parts: z.record(z.string().min(1), z.array(DemoReply).min(1)),
   final: DemoReply,
-  // What he says back on the surgeon's device when the open point is gone over in person.
   recheck: DemoReply,
 });
 const DemoRepliesByLanguage = z.object({
@@ -138,7 +136,7 @@ export const RealCheckStateSchema = z.enum([
   "unavailable",
 ]);
 
-// A heard answer counts at once; covered and missed are for the whole part so far.
+// A heard answer counts as a try right away. Covered and missed cover every try in the part so far.
 export const HeardSchema = z.discriminatedUnion("heard", [
   z.object({ heard: z.literal(false), stopped: z.literal(true).optional() }),
   z.object({
@@ -154,7 +152,6 @@ export const HeardSchema = z.discriminatedUnion("heard", [
   }),
 ]);
 
-// After "Not what I said": the part as it stands without that answer.
 export const UndoneSchema = z.object({
   covered: z.array(z.string()),
   missed: z.array(z.string()),
@@ -182,21 +179,17 @@ export const PatientViewSchema = z.object({
     identityDone: z.boolean(),
     ended: z.boolean(),
     closedAt: z.string().optional(),
-    // Demo sessions only: they hold nothing real, so "Try it as a patient" can open what the surgeon sees.
+    // Demo only: a demo holds nothing real, so the patient may open the surgeon's view.
     demoSummaryToken: z.string().optional(),
-    // Demo sessions only.
     realCheck: RealCheckStateSchema.optional(),
   }),
   procedure: ProcedureSchema,
-  // The languages this operation is live in, the only ones the start screen offers.
   languages: z.array(LanguageSchema).min(1),
-  // The script version's own clips on disk per voice; any other v<id>/ line is shown as a caption.
   clips: z.object({
     ishita: z.array(z.string()),
     ashutosh: z.array(z.string()),
   }),
   saathi: SaathiSchema,
-  // What the patient said that still counts, and the questions saved so far, so a reload mid-part shows them again.
   said: z.array(z.object({ id: z.number().int(), words: z.string() })),
   questions: z.array(z.string()),
 });
@@ -244,8 +237,7 @@ export const ConfigSchema = z.object({
 
 const ConsentPathSchema = z.enum(["self", "guardian", "legal_rep"]);
 const SexSchema = z.enum(["female", "male", "other"]);
-// Hidden direction marks come along when a name is pasted from a chat or a right-to-left text; they are dropped, not
-// refused, as nobody can see them to remove them.
+// Dropped, not refused: pasted names carry invisible direction marks nobody can remove.
 export const stripBidi = (text: string) =>
   text.replace(/\p{Bidi_Control}/gu, "");
 const plainText = (max: number) =>
@@ -257,7 +249,7 @@ const plainText = (max: number) =>
     .refine((text) => text.isWellFormed() && !/\p{Cc}/u.test(text));
 export const ADULT_AGE = 18;
 
-// S2: a competent adult says it back for themselves; a minor needs a guardian, and an adult who lacks capacity a
+// A competent adult says it back for themselves; a minor needs a guardian, and an adult who lacks capacity a
 // legal representative, each with a reason, the person's name and the relation.
 export const CounselorSessionBody = z
   .object({
@@ -302,8 +294,6 @@ export const CounselorSessionBody = z
 
 type DeskField = keyof z.input<typeof CounselorSessionBody>;
 
-// One message per field, so the form and the server both say which field to fix. The who-says-it-back rules carry
-// their own message on consentPath.
 export const DESK_FIELD_MESSAGES = {
   patientName: "Enter the patient's name.",
   phone: "Enter a 10-digit mobile number that starts with 6, 7, 8 or 9.",
@@ -329,8 +319,7 @@ function deskFieldMessage(field: DeskField): string {
 const isDeskField = (key: PropertyKey | undefined): key is DeskField =>
   key === "consentPath" || Object.hasOwn(DESK_FIELD_MESSAGES, key ?? "");
 
-// The first message for each field the body gets wrong, in form order. A body that is not an object fails at the
-// root, with no field to name.
+// A body that is not an object fails at the root, with no field to name.
 export function deskProblems(
   error: z.ZodError,
 ): Partial<Record<DeskField, string>> {
@@ -407,7 +396,6 @@ export const AssistBody = z.object({
 });
 export const AssistedSchema = z.object({ patientToken: z.string().min(1) });
 export const OtpBody = z.object({ code: z.string().regex(/^\d{6}$/) });
-// The patient link answers 401 with this until the code is entered on this device.
 export const OtpGateSchema = z.object({
   error: z.string().min(1),
   otp: z.enum(["needed", "locked"]),
@@ -433,7 +421,6 @@ export const FinalHeardSchema = z.discriminatedUnion("heard", [
   z.object({ heard: z.literal(true), saved: z.boolean() }),
 ]);
 
-// The patient's own end screen: what was gone over in each part, in plain words, and their questions.
 export const PatientRecapSchema = z.object({
   id: z.string().min(1),
   procedure: Text,
@@ -449,9 +436,8 @@ export const PatientRecapSchema = z.object({
   closedAt: z.string().optional(),
 });
 
-// The surgeon's record of one conversation. Covered comes only from the patient's own words: to Saathi, or said back
-// in person after the surgeon's talk. "discussed" is the surgeon's note and never counts as Covered. machine marks an
-// English line from the translate model, never one from Ramesh's written script.
+// Covered comes only from the patient's own words; "discussed" never counts. machine marks a translate-model line,
+// never Ramesh's script.
 const RecordPointSchema = z.object({
   id: z.string().min(1),
   label: Text,
@@ -522,7 +508,6 @@ const TranscriptEntrySchema = z.discriminatedUnion("kind", [
 export const RecordViewSchema = z.object({
   hospital: z.string().min(1),
   canAct: z.boolean(),
-  // Who saves a re-check or signs as the surgeon: the signed-in surgeon, or the seeded one on a demo session.
   actor: z.string().optional(),
   keyless: z.boolean(),
   session: z.object({
@@ -542,9 +527,7 @@ export const RecordViewSchema = z.object({
     voiceKept: z.boolean(),
     recordingStoppedAt: z.string().optional(),
     assistedBy: z.string().optional(),
-    // The last identity check (S7): whether the code read out matched the one on the screen.
     identity: z.object({ matched: z.boolean(), at: z.string() }).optional(),
-    // Only after the close, for the surgeon's "Send confirmation on WhatsApp".
     confirm: z
       .object({ phone: z.string().optional(), patientToken: z.string() })
       .optional(),
@@ -761,7 +744,6 @@ export const ReviewSchema = z.object({
   lines: z.array(ReviewLineSchema),
 });
 
-// A line sent to the doctor, as the surgeon's home lists it. Lines held before the sender was kept have none.
 export const HeldLineSchema = z.object({
   lineId: z.number().int(),
   key: z.string().min(1),
@@ -785,7 +767,6 @@ export const EditLineBody = z.object({
 
 export type Point = z.infer<typeof PointSchema>;
 export type Procedure = z.infer<typeof ProcedureSchema>;
-// The demo tour's look at the hospital side: the seeded operations, the form lists and the hernia example's review.
 export const TourHospitalSchema = z.object({
   hospital: z.string().min(1),
   operations: z.array(OperationSchema),

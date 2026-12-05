@@ -166,7 +166,6 @@ const chatReply = (content: object) =>
     usage: { prompt_tokens: 1000, completion_tokens: 2000 },
   });
 
-// Lines and sources come from the hernia sheet, plus one with a number the sheet never gives.
 const STRUCTURE = {
   about: {
     lines: [
@@ -377,8 +376,7 @@ describe("estimate", () => {
     );
   });
 
-  // What the run's meter counts for a finished script: each own line out to every language and back, each spoken
-  // line per language and voice. Chat is left out: it settles to the tokens used, far under what the estimate holds.
+  // Chat is left out: it settles to the tokens used, far under the estimate.
   function metered(content: Procedure, voices: number): number {
     const own = textSlots(content).filter(
       (s) => !s.key.endsWith(".title") && !s.key.endsWith(".ask"),
@@ -406,7 +404,6 @@ describe("estimate", () => {
     expect(real.script.chars).toBeGreaterThanOrEqual(1550 * 2);
     expect(real.check.chars).toBeGreaterThanOrEqual(1519 + 1583);
     expect(real.clips.chars).toBeGreaterThanOrEqual(2716 + 2832 + 2782);
-    // The hand-written hernia script against its own sheet, priced the way the meter would.
     const hernia = ProcedureSchema.parse(
       JSON.parse(
         readFileSync(
@@ -458,7 +455,6 @@ describe("keyless", () => {
     ]);
     const review = await reviewOf(who, hernia?.id ?? 0, "te");
     expect(review.version.madeBy).toBe("hand");
-    // Only the main risks carry the example's back-translation; every other line is still to check.
     expect(
       review.lines.every((l) =>
         l.key.startsWith("risks.risks-l")
@@ -475,7 +471,6 @@ describe("keyless", () => {
     expect(
       content?.parts.every((p) => p.review === "needs hospital review"),
     ).toBe(true);
-    // The ask keeps the reviewed gallbladder clip.
     expect(lineOf(review, "about.ask").clip).toBe(
       "/audio/ishita/te/about-ask.mp3",
     );
@@ -570,12 +565,10 @@ describe("generate", () => {
 
     const te = await reviewOf(who, procedureId, "te");
     expect(te.version).toMatchObject({ status: "review", madeBy: "generated" });
-    // The model kept "can"; the way back said "will", so the check blocks it.
     expect(lineOf(te, "risks.risks-l1")).toMatchObject({
       check: "changed",
       backText: "Rarely, the hernia will come back.",
     });
-    // A number the sheet never gives is caught even though the model said match.
     expect(lineOf(te, "recovery.recovery-l1")).toMatchObject({
       check: "changed",
       note: expect.stringContaining("Not in the master: 3"),
@@ -632,7 +625,6 @@ describe("generate", () => {
     const info = SheetInfoSchema.parse(
       await (await upload(who, "hernia-new.txt", NEW_SHEET)).json(),
     );
-    // Over the cap on the estimate: refused before anything is spent.
     const refused = await call(who, "POST", "/generate", {
       sha256: info.sha256,
       name: "Hernia",
@@ -644,7 +636,6 @@ describe("generate", () => {
   });
 
   it("stops in the middle when real spend would pass the cap, and keeps nothing", async () => {
-    // The estimate fits a Rs 10 cap, but the model writes a far longer script than the sheet suggests.
     app = mount(10);
     const who = await cookie("counselor");
     const info = SheetInfoSchema.parse(
@@ -752,7 +743,6 @@ describe("review", () => {
       backText: "Rarely, the hernia may return.",
       editedAt: expect.any(String),
     });
-    // The master itself says "3 days", which the sheet does not: only the doctor can clear it.
     const invented = lineOf(te, "recovery.recovery-l1");
     expect(
       (await call(counselor, "POST", `/versions/${te.version.id}/go-live`))
@@ -1598,7 +1588,6 @@ describe("the example", () => {
 });
 
 describe("sheets", () => {
-  // The smallest PDF with one line of text, with its byte offsets worked out.
   function pdf(text: string): Uint8Array {
     const stream = `BT /F1 10 Tf 20 700 Td (${text}) Tj ET`;
     const objects = [

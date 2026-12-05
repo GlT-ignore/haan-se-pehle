@@ -26,7 +26,7 @@ export function sarvamMode(): Mode {
   return apiKey() ? "sarvam" : "keyless";
 }
 
-// Every failure is logged here. Callers never pass transcripts or the key, and the detail stays in the log.
+// Callers never pass transcripts or the key.
 function fail(message: string, status?: number, detail?: string): Failed {
   console.error(detail ? `${message}: ${detail}` : message);
   return { kind: "error", status, message };
@@ -109,7 +109,6 @@ export async function stt(
 const TtsResponse = z.object({ audios: z.array(z.string().min(1)).min(1) });
 
 // Field names and codecs from docs.sarvam.ai/api-reference-docs/text-to-speech/convert.
-// voice is any bulbul:v3 speaker: Saathi's two, or Ramesh's in the demo tour (scripts only).
 export async function tts(
   text: string,
   speech: { language: Language; voice: string },
@@ -143,9 +142,8 @@ const CheckOutput = z.object({
   covered: z.array(z.object({ id: z.string(), quote: z.string() })),
 });
 
-// Questions come from the patient's own sentences (shared/matcher.ts): asked for them, the model once invented
-// "keyhole क्या है?" for an answer with no question in it. The quote lets the server see that the patient said the
-// point: given ids alone, the model once counted a sugar medicine question as bleeding.
+// Asked for questions, the model invented one; given ids alone, it misattributed points. So it returns each point
+// id with the patient's exact quote, and the server finds questions (shared/matcher.ts).
 const CHECK_INSTRUCTIONS =
   "You check a patient's teach-back of one part of a surgery explanation. " +
   "Given the key points and the patient's words (Hindi, Telugu, English or mixed), list the points the patient stated in their own words. " +
@@ -223,17 +221,13 @@ export async function check(
   }
 }
 
-// sarvam-translate:v1 takes up to 2,000 characters per call (docs.sarvam.ai/api-reference-docs/text/translate), so an
-// answer's English line is one call.
+// sarvam-translate:v1 takes up to 2,000 characters per call (docs.sarvam.ai/api-reference-docs/text/translate).
 export const ANSWER_TRANSLATE_MAX_CHARS = 2000;
 
 const TranslateResponse = z.object({ translated_text: z.string() });
 
-// The English line under an answer for the surgeon. It comes from the translate model, not the check: asked for
-// both, the check model once wrote an English line the patient never said. Live, mayura:v1 dropped a clause of a
-// Hindi answer and invented a sentence for a Telugu one, so answers use sarvam-translate:v1. It takes only the
-// formal mode and no output_script (docs.sarvam.ai/api-reference-docs/text/translate and
-// docs.sarvam.ai/api/api-guides-tutorials/models/sarvam-translate).
+// The check model once invented an English line and mayura:v1 dropped and invented clauses, so this uses
+// sarvam-translate:v1 (formal mode only, no output_script; docs.sarvam.ai/api-reference-docs/text/translate).
 export async function translateToEnglish(
   text: string,
   from: Language,

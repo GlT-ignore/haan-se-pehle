@@ -17,7 +17,6 @@ const DAILY_SESSION_CAP = 500;
 const db = openDb(env.DATA_DIR);
 await seedStaff(db, env.STAFF_DEMO_PIN);
 purgeExpired(db);
-// A failed hourly purge (a full disk) is logged and retried next hour instead of stopping the server.
 const purge = setInterval(() => {
   try {
     purgeExpired(db);
@@ -56,7 +55,6 @@ const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
   console.log(`Haan Se Pehle listening on port ${info.port}`);
 });
 
-// In-flight requests still use the database, so it closes only after the server has drained.
 function shutdown(): void {
   clearInterval(purge);
   server.close(() => db.close());

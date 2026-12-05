@@ -2,8 +2,7 @@ import type Database from "better-sqlite3";
 import { createSession } from "../server/db.ts";
 import type { Language } from "../shared/schema.ts";
 
-// Sessions are made at the counselor desk now, so patient-route tests make one straight in the database. It has no
-// code, like a session from before the code existed, so the patient routes open without one.
+// The session has no code, like one from before codes existed, so the patient routes open without one.
 export function newSession(
   db: Database.Database,
   input: { patientName: string; language?: Language },

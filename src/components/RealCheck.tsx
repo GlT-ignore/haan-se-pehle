@@ -8,9 +8,7 @@ const text = copy.patient.realCheck;
 
 type Status = "idle" | "busy" | "error";
 
-// "Try it as a patient" starts on the free keyword check, so a judge sees why and can switch to Sarvam's model.
-// The start screen gets the full note; the answer area gets one compact line that sits below the dock. The state
-// lives in the page, so a result on the start screen still shows on the part screens.
+// The state lives in the page, so a result on the start screen still shows on the part screens.
 export function RealCheck({
   token,
   language,

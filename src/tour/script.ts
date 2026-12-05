@@ -10,12 +10,10 @@ import {
 } from "../api.ts";
 import type { Stroke } from "../components/surgeon/Signing.tsx";
 
-// Ramesh says who he is the way a patient reads the code off the screen, digit by digit.
 export const identityReply = (name: string, code: string) =>
   `${name}, ${[...code].join(" ")}`;
 
-// Step 3 needs a finished conversation. When step 2 was skipped, Ramesh's replies go through the same patient routes
-// the screen uses, with "Not what I said" after the mishearing, so the record is the one step 2 would leave.
+// Step 3 needs a finished conversation, so a skipped step 2 is talked through on the same patient routes.
 export async function talkThrough(demo: DemoStart, language: Language) {
   const token = demo.patientToken;
   const replies = demo.replies[language];
@@ -45,7 +43,6 @@ export async function talkThrough(demo: DemoStart, language: Language) {
     }
 }
 
-// A handwritten-looking signature on the 600 by 200 pad: a tall capital, a slanted run of humps, an underline.
 function signature(from: number, heights: number[], hump: number): Stroke[] {
   const base = 125;
   const slant = (x: number, y: number): [number, number] => [

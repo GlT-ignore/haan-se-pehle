@@ -20,8 +20,7 @@ const surgeon = copy.surgeon;
 const box = "flex flex-col gap-2 break-inside-avoid";
 const heading = "border-b border-ink pb-1 text-lg font-semibold";
 
-// S21: the record as one printable page. ?print=1 and ?pdf=1 open the print window once it has loaded, where the
-// browser's Save as PDF makes the file.
+// ?print=1 and ?pdf=1 open the print dialog once loaded; the browser's Save as PDF makes the file.
 export function RecordPrint() {
   const { token = "" } = useParams();
   const [params] = useSearchParams();

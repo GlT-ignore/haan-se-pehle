@@ -55,7 +55,6 @@ class ConfigError extends Error {
   name = "ConfigError";
 }
 
-// A refusal the server explained in words a person can read (bad input, daily cap).
 export class RefusedError extends Error {
   name = "RefusedError";
 }
@@ -86,7 +85,6 @@ class ApiError extends Error {
   name = "ApiError";
 }
 
-// The server answers 409 when this link already has the choice saved, for example from a second tab.
 export class AlreadySavedError extends Error {
   name = "AlreadySavedError";
 }
@@ -94,8 +92,6 @@ export class AlreadySavedError extends Error {
 // The server can take up to 8 s for speech to text, then 8 s for the check and the voice (server/sarvam.ts TIMEOUT_MS).
 const SPEECH_TIMEOUT_MS = 30_000;
 
-// A demo session (the tour, Try it as a patient) is a real session the server marks as a demo, so the same code runs
-// and Sarvam is called only after "Use the real check".
 export async function startDemo(language: Language): Promise<DemoStart> {
   try {
     const res = await fetch("/api/demo", {
@@ -168,7 +164,6 @@ export async function saveConsent(token: string, recordOk: boolean) {
   await postChoice(token, "consent", { recordOk });
 }
 
-// The server answers 429 once this conversation has used every listening turn.
 export class NoTurnsError extends Error {
   name = "NoTurnsError";
 }
@@ -229,7 +224,6 @@ export async function sendAnswer(
   return postSpeech(token, `answers/${partId}`, speech, HeardSchema);
 }
 
-// "Not what I said": the answer stops counting and the part is asked again without using a try.
 export async function undoAnswer(
   token: string,
   answerId: number,
@@ -272,7 +266,6 @@ export async function getStaffPeople(
   }
 }
 
-// Undefined when nobody is signed in on this browser.
 export async function getStaffMe(
   signal: AbortSignal,
 ): Promise<StaffMe | undefined> {
@@ -371,7 +364,6 @@ async function getJson<T>(
   }
 }
 
-// The surgeon link's token opens the record, its clips, Verify and the print page.
 export async function getRecord(
   token: string,
   signal: AbortSignal,
@@ -396,7 +388,6 @@ export async function getSurgeonSessions(
   );
 }
 
-// A refusal comes back as RefusedError in the server's words (closed, already noted, sign in first).
 async function postRecord(
   path: string,
   body: { type: string; data: BodyInit },
@@ -483,7 +474,6 @@ export async function undoTamper(token: string): Promise<void> {
   await postRecord(`/api/verify/${token}/undo`, asJson({}));
 }
 
-// The patient link answers 401 until its code is entered on this device (S4).
 export class CodeNeededError extends Error {
   name = "CodeNeededError";
   readonly locked: boolean;
@@ -652,7 +642,6 @@ export async function startAssisted(
   ).patientToken;
 }
 
-// The demo tour's hospital step: read-only, no sign-in.
 export async function getTourHospital(
   signal: AbortSignal,
 ): Promise<TourHospital> {

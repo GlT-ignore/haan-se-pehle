@@ -2,8 +2,6 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 const REFRESH_MS = 20_000;
 
-// Loads a screen's data again every 20 seconds and when the tab shows again: never while the tab is hidden or the
-// screen says skip, one request at a time. A refresh that does not finish keeps the data on screen.
 export function useAutoRefresh<T>(
   load: ((signal: AbortSignal) => Promise<T>) | undefined,
   apply: (value: T) => void,

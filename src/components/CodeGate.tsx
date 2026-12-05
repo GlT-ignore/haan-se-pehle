@@ -7,8 +7,8 @@ import { TopBar } from "./TopBar.tsx";
 
 const text = copy.patient;
 
-// The session language is not known before the code, so every line shows in all three languages. The code itself
-// is never shown here; the counselor reads it out (S4).
+// The session language is unknown before the code, so all three show. The code is never shown here; the counselor
+// reads it out.
 function AllThree({ line, className }: { line: Tri; className: string }) {
   return (
     <div className="flex flex-col gap-0.5">

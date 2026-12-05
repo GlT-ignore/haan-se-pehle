@@ -68,7 +68,6 @@ function post(path: string, body: unknown) {
   });
 }
 
-// A review version with its own title, so a test can tell which version a screen read.
 function addVersion(language: "hi" | "te" | "en", titleEn: string): number {
   const content = {
     ...gallbladder,
@@ -209,7 +208,6 @@ describe("procedure registry", () => {
   });
 });
 
-// The tables as the build before this one left them (user_version 5), with a session, an answer and its clip.
 function writeVersionFiveDb(path: string) {
   const old = new Database(path);
   old.exec(`

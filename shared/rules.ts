@@ -131,7 +131,7 @@ function countWords(text: string): number {
     .filter(Boolean).length;
 }
 
-// Unheard repeats the ask without using a try; a single key-point word ("khoon") is a real answer.
+// A single key-point word ("khoon") is a real answer.
 export function isUnheard(text: string, points: Point[]): boolean {
   const words = countWords(text);
   if (words === 0) return true;
@@ -196,7 +196,6 @@ const STOP_AFTER = [
   "cheyakandi",
   "cheyoddu",
 ];
-// English puts the verb first ("stop the recording", "don't record").
 const STOP_BEFORE = [
   "stop",
   "end",
@@ -311,12 +310,10 @@ export function digitsSaid(text: string): string {
     .join("");
 }
 
-// The code read from the screen counts when its digits come in order anywhere in the reply.
 export function saidCode(text: string, code: string): boolean {
   return code !== "" && digitsSaid(text).includes(code);
 }
 
-// What the patient says at the last question is kept for the surgeon, unless it is only a no or too short to be one.
 export function finalQuestion(text: string): string | undefined {
   const words = text.trim();
   const asked = match([], words).questions;

@@ -39,7 +39,6 @@ export function TopBar({
   onSignOut?: () => void;
   voice?: Voice;
   help?: readonly string[];
-  // Where the logo goes: a signed-in staff member's own home, the landing page for everyone else.
   home?: string;
 }) {
   const text = copy.patient;
@@ -64,7 +63,6 @@ export function TopBar({
     if (history.state?.help) history.back();
   };
 
-  // The tour bar is the one header in the tour; a second brand bar under it would read as another page.
   if (tour) return null;
 
   return (

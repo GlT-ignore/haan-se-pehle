@@ -87,7 +87,6 @@ export function liveVersion(
   return row && toVersion(row);
 }
 
-// Every live version, for the counselor's procedure picker and the operations list.
 export function liveVersions(db: Database.Database): ProcedureVersion[] {
   return (
     db
@@ -103,7 +102,7 @@ const SEED_NAME = "Laparoscopic gallbladder removal";
 const SEED_LANGUAGES: Language[] = ["hi", "te", "en"];
 
 // Idempotent, so it runs on every start. Each language version holds the whole file: the patient screen shows the
-// session language with English under it. Sessions from before the registry get the live version of their language.
+// session language with English under it.
 export function seedProcedures(db: Database.Database): void {
   db.transaction(() => {
     const now = new Date().toISOString();
@@ -395,7 +394,6 @@ export function saveContent(
   );
 }
 
-// A finished version goes to review, and an older version of that language still in review steps aside for it.
 export function finishVersion(db: Database.Database, versionId: number): void {
   db.prepare(
     `UPDATE procedure_versions SET status = 'retired'
@@ -447,11 +445,10 @@ const SHARED_CLIPS = new Set(["about-ask", "risks-ask", "recovery-ask"]);
 const HAND_NOTE =
   "Written by hand before Procedures existed. Not checked line by line here.";
 
-// The hernia example is seeded in review with no clips, so the review screens work without a key and the player falls
-// back to captions. Anyone with the public demo PIN can change it, so it goes back to that state on every start.
-// Versions from before Procedures (gallbladder v1) get their lines once, so every version opens.
+// Anyone with the public demo PIN can change the example, so every start puts it back in review with no clips.
 export function seedExample(db: Database.Database): void {
   db.transaction(() => {
+    // The seeded gallbladder v1 predates Procedures and has no lines; it gets them once so its review page has them.
     const bare = db
       .prepare(
         `SELECT id, language FROM procedure_versions v WHERE content IS NOT NULL
@@ -485,7 +482,6 @@ export function seedExample(db: Database.Database): void {
         ),
       ),
     );
-    // The main risks come with a back-translation written for the example, so the review shows a checked line.
     const checked = z
       .record(z.string(), z.record(z.string(), z.string()))
       .parse(
@@ -538,10 +534,8 @@ export function seedExample(db: Database.Database): void {
       for (const language of SEED_LANGUAGES) add(procedureId, language);
       return;
     }
-    // A session's record and recap read the words of its version, so a version a session used keeps them and only steps
-    // aside. The newest copy of the sheet that no session used is written again in place (nothing points at a line), or
-    // a new copy is made, so a start with nothing changed adds no rows. Its runs go, since a stopped one keeps an alert
-    // on the tour's list.
+    // A version a session used keeps its words and steps aside; an unused copy is rewritten in place, so a clean
+    // start adds no rows. Its runs go, since a stopped one keeps an alert on the tour's list.
     db.prepare("DELETE FROM generation_runs WHERE procedure_id = ?").run(
       found.id,
     );

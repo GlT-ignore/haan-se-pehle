@@ -23,7 +23,6 @@ export const PASS_COOKIE = "hsp_pass";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
-// A pass is the patient's own device after the code, or the counselor's device for an assisted start.
 export type Pass = "patient" | "assisted";
 export type Gate = Pass | "needed" | "locked";
 
@@ -35,7 +34,6 @@ export function todayInIndia(now = Date.now()): string {
   return new Date(now + IST_OFFSET_MS).toISOString().slice(0, 10);
 }
 
-// S3: the link works until the end of the surgery day in India, and never for less than a day.
 export function linkExpiry(surgeryDate: string, now = Date.now()): string {
   const endOfDay = Date.parse(`${surgeryDate}T23:59:59.999+05:30`);
   return new Date(Math.max(endOfDay, now + DAY_MS)).toISOString();
@@ -84,7 +82,7 @@ export function codeLocked(session: SessionRow): boolean {
   );
 }
 
-// Demo sessions and sessions made before the code existed open without one.
+// Demos and sessions from before codes existed open without one.
 export function gateOf(c: Context, session: SessionRow): Gate {
   const pass = readPass(c, session);
   if (pass) return pass;
@@ -94,8 +92,8 @@ export function gateOf(c: Context, session: SessionRow): Gate {
 
 type CodeTry = { kind: "locked" } | { kind: "counted"; left: number };
 
-// The try is counted before the code is checked, so guesses sent in parallel cannot get past the limit. The try that
-// reaches the limit locks the link until the counselor makes a new code.
+// Counted before the check, so parallel guesses cannot get past the limit.
+// The try that reaches the limit locks the link until the counselor makes a new code.
 export function takeCodeTry(db: Database.Database, sessionId: string): CodeTry {
   return db.transaction((): CodeTry => {
     const row = db
@@ -168,7 +166,7 @@ export type PartState = {
   tapped: string[];
 };
 
-// A part with a tapped answer is finished: the patient has shown what they remember and goes on (S12).
+// A part with a tapped answer is finished: the patient has shown what they remember and goes on.
 export function partStates(
   db: Database.Database,
   session: SessionRow,
@@ -227,7 +225,6 @@ export function recapOf(
   procedure: Procedure,
 ): PatientRecap {
   const states = partStates(db, session, procedure);
-  // A point the surgeon went over in person (said back or talked through) is gone over for the patient too.
   const inPerson = db
     .prepare(
       "SELECT part_id, point_id FROM recheck WHERE session_id = ? AND kind != 'ask_again'",

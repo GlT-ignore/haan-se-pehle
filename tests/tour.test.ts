@@ -20,7 +20,6 @@ import {
   type Language,
 } from "../shared/schema.ts";
 
-// A real 1 by 1 PNG, as a signature pad would send.
 const PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 const LANGUAGES: Language[] = ["hi", "te", "en"];
@@ -85,7 +84,6 @@ async function startDemo(language: Language): Promise<DemoStart> {
   return DemoStartSchema.parse(res.body);
 }
 
-// Step 2 of the tour, the way the patient screen sends it: every reply, with "Not what I said" after the mishearing.
 async function talk(demo: DemoStart, language: Language) {
   const token = demo.patientToken;
   const replies = demo.replies[language];
@@ -129,8 +127,6 @@ describe.each(LANGUAGES)("the tour in %s", (language) => {
     const [about] = outcomes.about;
     expect(about).toMatchObject({ heard: true, done: true, missed: [] });
 
-    // One answer misses the bigger cut, so Saathi explains only that again; one asks a question; the bigger cut is
-    // still open after the third try.
     const [first, second, third] = outcomes.risks;
     expect(first).toMatchObject({ done: false, missed: ["open_cut"] });
     expect(first.questions).toEqual([]);
@@ -138,7 +134,6 @@ describe.each(LANGUAGES)("the tour in %s", (language) => {
     expect(second.questions).toHaveLength(1);
     expect(third).toMatchObject({ done: true, missed: ["open_cut"] });
 
-    // The mishearing drops the warning signs; after "Not what I said" the reply said again covers them.
     const [misheard, again] = outcomes.recovery;
     expect(misheard).toMatchObject({ done: false, missed: ["warning_signs"] });
     expect(again).toMatchObject({ done: true, missed: [] });

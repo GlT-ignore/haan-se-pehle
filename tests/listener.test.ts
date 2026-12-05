@@ -90,7 +90,6 @@ describe("useListener", () => {
   it("waits for the mic to open before the first-words wait starts", async () => {
     const { heard, hook } = listener();
     hook.start("keyless", "hi");
-    // The permission prompt is still open after 10 s.
     await vi.advanceTimersByTimeAsync(10_000);
     expect(heard).toEqual([]);
     FakeRecognition.last?.onaudiostart?.();

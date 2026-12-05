@@ -1,5 +1,4 @@
-// Makes Saathi's clips, and Ramesh's for the demo tour, with Sarvam: node --env-file=.env scripts/generate-audio.ts [--dry-run]
-// A manifest of text hashes means a reviewed line regenerates only its own clips.
+// node --env-file=.env scripts/generate-audio.ts [--dry-run]. A manifest of text hashes regenerates only changed clips.
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -75,7 +74,6 @@ function clip(voice: string, language: Language, name: string, text: string) {
   };
 }
 
-// Ramesh's replies in the demo tour, in his own voice, under public/audio/ramesh.
 function rameshClips(): Clip[] {
   const demo = DemoSchema.parse(readJson("demo-ramesh.json"));
   return LANGUAGES.flatMap((language) =>

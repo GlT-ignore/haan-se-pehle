@@ -106,7 +106,6 @@ describe("staff seeding", () => {
       expect(row.pin_hash).not.toContain("2026");
     }
     expect(rows[0].pin_hash).not.toBe(rows[1].pin_hash);
-    // The second seed found staff and changed nothing, so the first PIN still works.
     expect(
       (await signIn({ staffId: idOf("Sunita R."), pin: "2026" })).status,
     ).toBe(200);
@@ -337,7 +336,6 @@ describe("staff lockout with a hospital's own PIN", () => {
     expect(await locked.json()).toMatchObject({
       error: "Too many tries. Wait 5 minutes, then try again.",
     });
-    // Dr. Mehta's own count is separate.
     expect(
       (await signIn({ staffId: idOf("Dr. Mehta"), pin: "2026" })).status,
     ).toBe(200);
@@ -405,7 +403,6 @@ describe("requireStaff", () => {
     expect(await refused.json()).toEqual({
       error: "This needs a surgeon sign-in.",
     });
-    // Past the role check, an unknown path still gets the JSON 404.
     expect((await get("/surgeon/anything", surgeon)).status).toBe(404);
     expect((await get("/procedures/live")).status).toBe(401);
     expect((await get("/procedures/live", surgeon)).status).toBe(200);

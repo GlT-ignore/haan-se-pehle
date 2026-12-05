@@ -4,8 +4,8 @@ import { Icon, type IconName } from "./Icon.tsx";
 import type { Tri } from "../copy.ts";
 import { focus } from "./styles.ts";
 
-// On a phone the dock sits under the speaker card, not over the page, so it never hides the line being spoken. The
-// patient page scrolls it into view once when a screen starts (data-dock).
+// On a phone the dock sits under the speaker card so it never hides the spoken line. The patient page scrolls it
+// into view once when a screen starts (data-dock).
 export function Dock({
   children,
   wide,
@@ -39,7 +39,6 @@ export function DockButton({
   primary?: boolean;
   pressed?: boolean;
   disabled?: boolean;
-  // What the demo tour taps.
   tour?: string;
   onClick: () => void;
 }) {

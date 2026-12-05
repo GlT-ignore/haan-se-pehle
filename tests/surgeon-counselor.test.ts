@@ -16,7 +16,6 @@ import {
   VerifySchema,
 } from "../shared/schema.ts";
 
-// A real 1 by 1 PNG, as a signature pad would send.
 const PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -78,7 +77,6 @@ async function deskSession(change: object = {}): Promise<Desk> {
   };
 }
 
-// The patient's device: the code, the recording choice and the identity step.
 async function patientReady(desk: Desk): Promise<string> {
   const entered = await post(`s/${desk.token}/otp`, { code: desk.otp });
   expect(entered.status).toBe(204);
@@ -112,7 +110,6 @@ async function record(desk: Desk, cookie = mehta) {
   return RecordViewSchema.parse(await res.json());
 }
 
-// Every point and question is gone over in person, so the close can go through.
 async function resolveAll(desk: Desk) {
   const view = await record(desk);
   for (const part of view.parts)

@@ -125,7 +125,6 @@ export function signedInStaff(
 
 const SIGN_IN_FIRST = { error: "Sign in first." };
 
-// Any signed-in staff member, or only one role. The staff member is on c.get("staff") after it.
 export function requireStaff(db: Database.Database, role?: StaffRole) {
   return createMiddleware<StaffEnv>(async (c, next) => {
     const staff = signedInStaff(db, c);
@@ -141,8 +140,8 @@ type Try =
   | { kind: "refused"; until: string }
   | { kind: "counted"; left: number; until: string | undefined };
 
-// The try is counted before the PIN is checked, so guesses sent in parallel cannot get past the limit. The try that
-// reaches the limit sets the lock; a right PIN on it still signs in and clears it. A lock that has run out starts over.
+// Counted before the PIN check, so parallel guesses cannot pass the limit. A right PIN on the locking try still
+// signs in. A lock that has run out starts over.
 function takeTry(db: Database.Database, staffId: number): Try {
   return db.transaction((): Try => {
     const now = new Date();

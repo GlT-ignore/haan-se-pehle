@@ -319,7 +319,6 @@ function Side({ review }: { review: Review }) {
   );
 }
 
-// The demo tour hands over the hernia example's review, so nothing is fetched.
 export function ProceduresReview({
   me,
   given,
@@ -441,7 +440,6 @@ export function ProceduresReview({
         ...current,
         [key]: error instanceof RefusedError ? error.message : text.saveError,
       }));
-      // Someone else changed the line or version first, so the page shows what is true now.
       if (error instanceof ConflictError) {
         if (key === editing?.id) setEditing(undefined);
         setReload((n) => n + 1);
@@ -469,7 +467,6 @@ export function ProceduresReview({
     }
   };
 
-  // The list of operations is the counselor's, so the surgeon goes back to their own patients.
   const back =
     me.role === "surgeon"
       ? { to: "/staff", label: copy.surgeon.homeTitle }

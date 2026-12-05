@@ -6,7 +6,6 @@ import { card } from "./styles.ts";
 
 const ROWS = ["stt", "check"] as const;
 
-// Staff see what each Sarvam feature runs on; patients and the landing page never see this.
 export function KeyStrip() {
   const [config, setConfig] = useState<Config | undefined>();
   const [failed, setFailed] = useState(false);

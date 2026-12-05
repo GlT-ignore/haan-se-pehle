@@ -12,7 +12,6 @@ import { TopBar } from "./TopBar.tsx";
 
 const text = copy.patient;
 
-// A question keeps its own question mark; anything else ends with a full stop, so the message never reads "?.".
 const sentence = (words: string) =>
   /[.?!।]$/.test(words.trim()) ? words.trim() : `${words.trim()}.`;
 
@@ -49,8 +48,7 @@ function Block({
   );
 }
 
-// S16 and S23: the patient's own summary at the end, and the read-only one after the surgeon closes the talk. It
-// lists only what was gone over and what the surgeon will go over, never a count.
+// Never a count: only what was gone over and what the surgeon will go over.
 export function PatientEnd({
   token,
   name,
@@ -220,7 +218,6 @@ export function PatientEnd({
           <Icon name="arrow" />
           <PairText text={text.sendWhatsApp} language={language} />
         </a>
-        {/* Only a demo session has a surgeon view to show, and a way back to the demo's home page. */}
         {surgeonView && (
           <>
             <Link to={surgeonView} className={`${pill.secondary} font-medium`}>

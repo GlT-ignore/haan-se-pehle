@@ -3,7 +3,6 @@ import { extractText, getDocumentProxy } from "unpdf";
 import { sha256Hex } from "./record.ts";
 
 export const MAX_SHEET_BYTES = 5 * 1024 * 1024;
-// A consent sheet is a few pages; past this the script and its cost stop being a short read.
 export const MAX_SHEET_CHARS = 20_000;
 const MIN_SHEET_CHARS = 200;
 const KEEP_MS = 2 * 60 * 60 * 1000;
@@ -66,7 +65,6 @@ export async function readSheet(
   else if (startsWith(data, "PK\u0003\u0004") && /\.docx$/i.test(name))
     text = await docxText(data);
   else if (/\.txt$/i.test(name)) text = plainText(data);
-  // A .pdf or .docx name with other bytes is a broken or renamed file, not the wrong kind.
   else if (/\.(pdf|docx)$/i.test(name))
     throw new SheetError("This file could not be read. Try another copy.");
   else throw new SheetError("Upload a PDF, a .docx or a .txt file.");
