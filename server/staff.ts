@@ -10,6 +10,7 @@ import {
   type StaffRole,
 } from "../shared/schema.ts";
 import { counselorRoutes } from "./counselor.ts";
+import { DEMO_PIN } from "./env.ts";
 import { jsonLimit, readBody, requireJson } from "./http.ts";
 import { sha256Hex } from "./record.ts";
 
@@ -73,6 +74,18 @@ export async function seedStaff(
     "INSERT INTO staff (name, role, title, pin_hash) VALUES (@name, @role, @title, @pin_hash)",
   );
   db.transaction(() => rows.forEach((row) => add.run(row)))();
+}
+
+export async function demoPinInUse(
+  db: Database.Database,
+): Promise<string | undefined> {
+  const rows = db.prepare("SELECT pin_hash FROM staff").all() as {
+    pin_hash: string;
+  }[];
+  const matches = await Promise.all(
+    rows.map((row) => pinMatches(DEMO_PIN, row.pin_hash)),
+  );
+  return matches.every(Boolean) ? DEMO_PIN : undefined;
 }
 
 export function staffList(db: Database.Database): Staff[] {
@@ -205,15 +218,17 @@ export function staffRoutes(
     const { staffId, pin } = parsed.data;
     const staff = staffById(db, staffId);
     if (!staff) return c.json({ error: "No such staff member." }, 404);
-    const counted = takeTry(db, staffId);
-    if (counted.kind === "refused") return lockedReply(c, counted.until);
+    // The sign-in page shows the demo PIN, so a lock would only let any visitor lock staff out mid-demo.
+    const counted =
+      settings.showDemoPin === undefined ? takeTry(db, staffId) : undefined;
+    if (counted?.kind === "refused") return lockedReply(c, counted.until);
     const { pin_hash } = db
       .prepare("SELECT pin_hash FROM staff WHERE id = ?")
       .get(staffId) as { pin_hash: string };
     if (!(await pinMatches(pin, pin_hash))) {
-      if (counted.until) return lockedReply(c, counted.until);
+      if (counted?.until) return lockedReply(c, counted.until);
       return c.json(
-        { error: "That PIN does not match.", triesLeft: counted.left },
+        { error: "That PIN does not match.", triesLeft: counted?.left },
         401,
       );
     }

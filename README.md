@@ -24,7 +24,7 @@ docker compose up --build
 
 Then open http://localhost:8740 and press **Watch the 3-step demo**, or sign in as staff.
 
-**Staff sign-in**: pick Sunita R. (counselor) or Dr. Mehta (surgeon). The demo PIN is **2026**. Five PINs that do not match lock that person out for 5 minutes.
+**Staff sign-in**: pick Sunita R. (counselor) or Dr. Mehta (surgeon). The demo PIN is **2026**. It is public, so a PIN that does not match never locks anyone out. With a hospital's own PIN, five PINs that do not match lock that person out for 5 minutes.
 
 If port 8740 is taken, pick another one:
 
@@ -63,7 +63,7 @@ Other optional values (the server stops at startup if one is not valid):
 - `DEMO_DAILY_CALLS` (default 100): Sarvam calls every demo session together may spend in a day, so the rest of `SARVAM_DAILY_CALLS` stays for real patients. `SARVAM_DAILY_CALLS` still caps the whole day, so raise it too if demos should get more.
 - `SESSION_TTL_DAYS` (default 7, up to 365): an open session is deleted after this. A closed session is the record and is kept.
 - `HOSPITAL_NAME` (default City Hospital): shown in the staff top bar.
-- `STAFF_DEMO_PIN` (default 2026, 4 to 8 digits): the demo staff PIN, set when the data volume is first created.
+- `STAFF_DEMO_PIN` (default 2026, 4 to 8 digits): the staff PIN, set only when the data volume is first created. Demo mode follows the PIN stored on the volume: while it is 2026, the sign-in page shows it and there is no lock; with any other PIN, the page does not show it and five misses lock that person out for 5 minutes.
 
 ## Develop
 

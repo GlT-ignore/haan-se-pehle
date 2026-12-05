@@ -6,7 +6,13 @@ import type { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../server/api.ts";
 import { openDb, purgeExpired } from "../server/db.ts";
-import { MAX_PIN_TRIES, seedStaff, staffList } from "../server/staff.ts";
+import {
+  demoPinInUse,
+  hashPin,
+  MAX_PIN_TRIES,
+  seedStaff,
+  staffList,
+} from "../server/staff.ts";
 import { StaffMeSchema, StaffPeopleSchema } from "../shared/schema.ts";
 
 let dir: string;
@@ -63,6 +69,13 @@ async function signedIn(name: string): Promise<string> {
   const res = await signIn({ staffId: idOf(name), pin: "2026" });
   expect(res.status).toBe(200);
   return cookieOf(res);
+}
+
+async function miss(times: number, name = "Sunita R.") {
+  const statuses: number[] = [];
+  for (let i = 0; i < times; i++)
+    statuses.push((await signIn({ staffId: idOf(name), pin: "1111" })).status);
+  return statuses;
 }
 
 function me(cookie?: string) {
@@ -217,8 +230,11 @@ describe("staff sign-in", () => {
     expect(res.status).toBe(415);
   });
 
-  it("says how many tries are left after a PIN that does not match", async () => {
-    const res = await signIn({ staffId: idOf("Sunita R."), pin: "1111" });
+  it("says how many tries are left after a PIN that does not match, with a hospital's own PIN", async () => {
+    const res = await signIn(
+      { staffId: idOf("Sunita R."), pin: "1111" },
+      mount(undefined),
+    );
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({
       error: "That PIN does not match.",
@@ -227,15 +243,90 @@ describe("staff sign-in", () => {
   });
 });
 
-describe("staff lockout", () => {
-  async function miss(times: number, name = "Sunita R.") {
-    const statuses: number[] = [];
-    for (let i = 0; i < times; i++)
-      statuses.push(
-        (await signIn({ staffId: idOf(name), pin: "1111" })).status,
-      );
-    return statuses;
+describe("staff sign-in on the demo PIN", () => {
+  function lockRow() {
+    return db
+      .prepare("SELECT pin_fails, locked_until FROM staff WHERE id = ?")
+      .get(idOf("Sunita R."));
   }
+
+  it("refuses a PIN that does not match without a tries count", async () => {
+    const res = await signIn({ staffId: idOf("Sunita R."), pin: "1111" });
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "That PIN does not match." });
+  });
+
+  it("never locks or counts toward a lock, so the right PIN still signs in", async () => {
+    expect(await miss(MAX_PIN_TRIES + 3)).toEqual(
+      Array(MAX_PIN_TRIES + 3).fill(401),
+    );
+    expect(lockRow()).toEqual({ pin_fails: 0, locked_until: null });
+    expect(
+      (await signIn({ staffId: idOf("Sunita R."), pin: "2026" })).status,
+    ).toBe(200);
+  });
+
+  it("lets a row locked before the server started in demo mode sign in", async () => {
+    db.prepare(
+      "UPDATE staff SET pin_fails = ?, locked_until = ? WHERE id = ?",
+    ).run(
+      MAX_PIN_TRIES,
+      new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+      idOf("Sunita R."),
+    );
+    expect(await miss(1)).toEqual([401]);
+    expect(
+      (await signIn({ staffId: idOf("Sunita R."), pin: "2026" })).status,
+    ).toBe(200);
+    expect(lockRow()).toEqual({ pin_fails: 0, locked_until: null });
+  });
+});
+
+describe("demo mode at startup follows the PIN stored on the volume", () => {
+  function freshDb(): Database.Database {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+    dir = mkdtempSync(join(tmpdir(), "hsp-staff-"));
+    return openDb(dir);
+  }
+
+  it("keeps the lock and hides 2026 on a volume seeded with a hospital PIN", async () => {
+    db = freshDb();
+    await seedStaff(db, "48213");
+    app = mount(await demoPinInUse(db));
+    expect(
+      await (await app.request("/staff/people")).json(),
+    ).not.toHaveProperty("demoPin");
+    expect(await miss(MAX_PIN_TRIES)).toEqual([401, 401, 401, 401, 429]);
+    expect(
+      (await signIn({ staffId: idOf("Sunita R."), pin: "48213" })).status,
+    ).toBe(429);
+  });
+
+  it("shows 2026 and has no lock on a volume seeded with the demo PIN", async () => {
+    app = mount(await demoPinInUse(db));
+    expect(await (await app.request("/staff/people")).json()).toMatchObject({
+      demoPin: "2026",
+    });
+    expect(await miss(MAX_PIN_TRIES + 3)).not.toContain(429);
+    expect(
+      (await signIn({ staffId: idOf("Sunita R."), pin: "2026" })).status,
+    ).toBe(200);
+  });
+
+  it("is not demo mode unless every staff member is on the demo PIN", async () => {
+    db.prepare("UPDATE staff SET pin_hash = ? WHERE id = ?").run(
+      await hashPin("48213"),
+      idOf("Dr. Mehta"),
+    );
+    expect(await demoPinInUse(db)).toBeUndefined();
+  });
+});
+
+describe("staff lockout with a hospital's own PIN", () => {
+  beforeEach(() => {
+    app = mount(undefined);
+  });
 
   it("locks after 5 PINs that do not match, for 5 minutes, even for the right PIN", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });

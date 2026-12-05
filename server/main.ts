@@ -5,9 +5,9 @@ import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { api } from "./api.ts";
 import { openDb, purgeExpired } from "./db.ts";
-import { DEMO_PIN, readEnv } from "./env.ts";
+import { readEnv } from "./env.ts";
 import { procedureClips } from "./procedures-routes.ts";
-import { seedStaff } from "./staff.ts";
+import { demoPinInUse, seedStaff } from "./staff.ts";
 
 const env = readEnv(process.env);
 const DIST = fileURLToPath(new URL("../dist", import.meta.url));
@@ -37,7 +37,7 @@ app.route(
     demoSessionCalls: env.DEMO_SESSION_CALLS,
     demoDailyCalls: env.DEMO_DAILY_CALLS,
     hospitalName: env.HOSPITAL_NAME,
-    showDemoPin: env.STAFF_DEMO_PIN === DEMO_PIN ? DEMO_PIN : undefined,
+    showDemoPin: await demoPinInUse(db),
     procedureRunCapRupees: env.PROCEDURE_RUN_CAP_RUPEES,
   }),
 );

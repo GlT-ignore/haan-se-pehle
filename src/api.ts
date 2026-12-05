@@ -291,7 +291,6 @@ const SignInRefused = z.object({
   triesLeft: z.number().int().optional(),
 });
 
-// The PIN did not match (triesLeft set) or the staff member is locked out for a while.
 export class SignInRefusedError extends Error {
   name = "SignInRefusedError";
   readonly triesLeft: number | undefined;
