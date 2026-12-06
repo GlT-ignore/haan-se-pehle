@@ -5,7 +5,7 @@ import type Database from "better-sqlite3";
 import type { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../server/api.ts";
-import { openDb, purgeExpired } from "../server/db.ts";
+import { createSession, openDb, purgeExpired } from "../server/db.ts";
 import {
   demoPinInUse,
   hashPin,
@@ -230,6 +230,65 @@ describe("staff seeding", () => {
     await seedStaff(db, "2026");
     expect(doctorOf("knee")).toBe("Dr. Khan");
     expect(doctorOf("appendix")).toBe("Dr. Mehta");
+  });
+
+  it("gives every conversation without a doctor to its operation's doctor, so it shows only on that doctor's list", async () => {
+    const make = (patientName: string) =>
+      createSession(db, {
+        patientName,
+        language: "hi",
+        ttlDays: 7,
+        dailyCap: 100,
+      })!.id;
+    const old = make("Ramesh Kumar");
+    const assigned = make("Asha Devi");
+    const other = make("Mohan Lal");
+    const signed = make("Kamala Bai");
+    db.prepare(
+      "UPDATE sessions SET closed_at = ?, closed_by = ? WHERE id = ?",
+    ).run(new Date().toISOString(), idOf("Dr. Khan"), signed);
+    const example = db
+      .prepare(
+        "SELECT p.id AS procedureId, v.id AS versionId FROM procedures p JOIN procedure_versions v ON v.procedure_id = p.id WHERE p.slug != 'gallbladder' LIMIT 1",
+      )
+      .get() as { procedureId: number; versionId: number };
+    db.prepare("UPDATE procedures SET surgeon_id = ? WHERE id = ?").run(
+      idOf("Dr. Rao"),
+      example.procedureId,
+    );
+    db.prepare("UPDATE sessions SET procedure_version_id = ? WHERE id = ?").run(
+      example.versionId,
+      other,
+    );
+    db.prepare("UPDATE sessions SET surgeon_id = ? WHERE id = ?").run(
+      idOf("Dr. Iyer"),
+      assigned,
+    );
+    const listed = async (name: string) =>
+      (
+        (await (
+          await app.request("/surgeon/sessions", {
+            headers: { cookie: await signedIn(name) },
+          })
+        ).json()) as { patientName: string }[]
+      ).map((s) => s.patientName);
+    expect(await listed("Dr. Rao")).toContain("Ramesh Kumar");
+
+    await seedStaff(db, "2026");
+
+    const doctorIdOf = (id: string) =>
+      (
+        db.prepare("SELECT surgeon_id FROM sessions WHERE id = ?").get(id) as {
+          surgeon_id: number;
+        }
+      ).surgeon_id;
+    expect(doctorIdOf(old)).toBe(idOf("Dr. Mehta"));
+    expect(doctorIdOf(other)).toBe(idOf("Dr. Rao"));
+    expect(doctorIdOf(assigned)).toBe(idOf("Dr. Iyer"));
+    expect(doctorIdOf(signed)).toBe(idOf("Dr. Khan"));
+    expect(await listed("Dr. Rao")).toEqual(["Mohan Lal"]);
+    expect(await listed("Dr. Mehta")).toEqual(["Ramesh Kumar"]);
+    expect(await listed("Dr. Khan")).toEqual(["Kamala Bai"]);
   });
 
   it("returns the same person from /me as from sign-in, department included", async () => {
