@@ -19,7 +19,7 @@ Pull requests are squash merged, so the title becomes the commit on `main`. CI m
 1. `npm run verify` is green (typecheck, lint, test, build, guard). For content-only changes, `npm test` and `npm run guard` are enough.
 2. `git log origin/main..HEAD --format='%an <%ae>'` shows the email you chose for this repo.
 3. Any changed screen has a 360 px screenshot in the pull request; audio or mic changes were tried on a real phone.
-4. The diff has no real names, phone numbers, keys or patient details. Demo people are Ramesh, Sunita and Dr. Mehta.
+4. The diff has no real names, phone numbers, keys or patient details. Demo people are Ramesh, Sunita and the five doctors: Dr. Mehta, Dr. Iyer, Dr. Rao, Dr. Khan and Dr. Reddy.
 5. Never force-push a branch someone else pulled.
 
 ## Commit identity

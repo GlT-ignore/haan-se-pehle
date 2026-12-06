@@ -115,6 +115,7 @@ export const uploadSheet = (file: File): Promise<SheetInfo> =>
 export const generate = (input: {
   sha256: string;
   name: string;
+  surgeonId: number;
   languages: Language[];
   voices: Voice[];
 }) =>

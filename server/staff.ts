@@ -5,11 +5,13 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import {
   SignInBody,
+  type Doctor,
   type StaffMe,
   type StaffPeople,
   type StaffRole,
 } from "../shared/schema.ts";
 import { counselorRoutes } from "./counselor.ts";
+import { withoutNulls } from "./db.ts";
 import { DEMO_PIN } from "./env.ts";
 import { jsonLimit, readBody, requireJson } from "./http.ts";
 import { sha256Hex } from "./record.ts";
@@ -19,6 +21,7 @@ export type Staff = {
   name: string;
   role: StaffRole;
   title: string;
+  department: string | undefined;
 };
 export type StaffEnv = { Variables: { staff: Staff } };
 
@@ -29,8 +32,37 @@ const SIGN_IN_MS = 12 * 60 * 60 * 1000;
 const KEY_BYTES = 32;
 
 const SEED_STAFF: Omit<Staff, "id">[] = [
-  { name: "Sunita R.", role: "counselor", title: "Counselor" },
-  { name: "Dr. Mehta", role: "surgeon", title: "Surgeon" },
+  {
+    name: "Sunita R.",
+    role: "counselor",
+    title: "Counselor",
+    department: undefined,
+  },
+  {
+    name: "Dr. Mehta",
+    role: "surgeon",
+    title: "Surgeon",
+    department: "General surgery",
+  },
+  {
+    name: "Dr. Iyer",
+    role: "surgeon",
+    title: "Surgeon",
+    department: "Cardiac",
+  },
+  { name: "Dr. Rao", role: "surgeon", title: "Surgeon", department: "Neuro" },
+  {
+    name: "Dr. Khan",
+    role: "surgeon",
+    title: "Surgeon",
+    department: "Orthopedics",
+  },
+  {
+    name: "Dr. Reddy",
+    role: "surgeon",
+    title: "Surgeon",
+    department: "Gynecology",
+  },
 ];
 
 function scryptKey(pin: string, salt: Buffer): Promise<Buffer> {
@@ -58,22 +90,37 @@ export async function pinMatches(
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-// Seeds only an empty table, so a later STAFF_DEMO_PIN applies to a fresh data volume.
+// Staff added to a volume that already has staff take the PIN the volume uses, so a changed STAFF_DEMO_PIN never splits the PIN.
 export async function seedStaff(
   db: Database.Database,
   pin: string,
 ): Promise<void> {
-  const { n } = db.prepare("SELECT COUNT(*) AS n FROM staff").get() as {
-    n: number;
-  };
-  if (n > 0) return;
+  const known = db.prepare("SELECT id FROM staff WHERE name = ? AND role = ?");
+  const missing = SEED_STAFF.filter((s) => !known.get(s.name, s.role));
+  const existing = db
+    .prepare("SELECT pin_hash FROM staff ORDER BY id LIMIT 1")
+    .get() as { pin_hash: string } | undefined;
   const rows = await Promise.all(
-    SEED_STAFF.map(async (s) => ({ ...s, pin_hash: await hashPin(pin) })),
+    missing.map(async (s) => ({
+      ...s,
+      department: s.department ?? null,
+      pin_hash: existing?.pin_hash ?? (await hashPin(pin)),
+    })),
   );
   const add = db.prepare(
-    "INSERT INTO staff (name, role, title, pin_hash) VALUES (@name, @role, @title, @pin_hash)",
+    "INSERT INTO staff (name, role, title, department, pin_hash) VALUES (@name, @role, @title, @department, @pin_hash)",
   );
-  db.transaction(() => rows.forEach((row) => add.run(row)))();
+  const fillDepartment = db.prepare(
+    "UPDATE staff SET department = ? WHERE name = ? AND role = ? AND department IS NULL",
+  );
+  db.transaction(() => {
+    rows.forEach((row) => add.run(row));
+    for (const s of SEED_STAFF)
+      if (s.department) fillDepartment.run(s.department, s.name, s.role);
+    db.prepare(
+      "UPDATE procedures SET surgeon_id = (SELECT id FROM staff WHERE role = 'surgeon' ORDER BY id LIMIT 1) WHERE surgeon_id IS NULL",
+    ).run();
+  })();
 }
 
 export async function demoPinInUse(
@@ -89,18 +136,39 @@ export async function demoPinInUse(
 }
 
 export function staffList(db: Database.Database): Staff[] {
-  return db
-    .prepare("SELECT id, name, role, title FROM staff ORDER BY id")
-    .all() as Staff[];
+  return (
+    db
+      .prepare(
+        "SELECT id, name, role, title, department FROM staff ORDER BY id",
+      )
+      .all() as Record<string, unknown>[]
+  ).map((row) => withoutNulls<Staff>(row));
 }
 
 export function staffById(
   db: Database.Database,
   id: number,
 ): Staff | undefined {
-  return db
-    .prepare("SELECT id, name, role, title FROM staff WHERE id = ?")
-    .get(id) as Staff | undefined;
+  const row = db
+    .prepare("SELECT id, name, role, title, department FROM staff WHERE id = ?")
+    .get(id) as Record<string, unknown> | undefined;
+  return row && withoutNulls<Staff>(row);
+}
+
+export function asDoctor({ id, name, department }: Staff): Doctor {
+  return { id, name, department };
+}
+
+export function doctorOf(
+  db: Database.Database,
+  procedureId: number,
+): Doctor | undefined {
+  const row = db
+    .prepare("SELECT surgeon_id FROM procedures WHERE id = ?")
+    .get(procedureId) as { surgeon_id: number | null } | undefined;
+  const doctor =
+    row?.surgeon_id == null ? undefined : staffById(db, row.surgeon_id);
+  return doctor && asDoctor(doctor);
 }
 
 // "Sunita R." shows as "Sunita", the way the Figma top bar has it.
@@ -118,13 +186,15 @@ export function signedInStaff(
 ): Staff | undefined {
   const token = getCookie(c, STAFF_COOKIE);
   if (!token) return undefined;
-  return db
+  const row = db
     .prepare(
-      `SELECT staff.id, staff.name, staff.role, staff.title FROM staff_sessions
+      `SELECT staff.id, staff.name, staff.role, staff.title, staff.department FROM staff_sessions
        JOIN staff ON staff.id = staff_sessions.staff_id
        WHERE staff_sessions.token_hash = ? AND staff_sessions.expires_at > ?`,
     )
-    .get(sha256Hex(token), new Date().toISOString()) as Staff | undefined;
+    .get(sha256Hex(token), new Date().toISOString()) as
+    Record<string, unknown> | undefined;
+  return row && withoutNulls<Staff>(row);
 }
 
 const SIGN_IN_FIRST = { error: "Sign in first." };

@@ -28,6 +28,8 @@ import {
 import { liveVersion, loadVersion } from "./procedures.ts";
 import { appendEvent, closedRace, sealed } from "./record.ts";
 import {
+  asDoctor,
+  doctorOf,
   hashPin,
   requireStaff,
   staffById,
@@ -172,6 +174,14 @@ export function counselorRoutes(
         },
         409,
       );
+    const doctor = doctorOf(db, version.procedureId);
+    if (doctor && doctor.id !== surgeon.id)
+      return c.json(
+        {
+          error: `This operation's doctor is ${doctor.name}. Reload the form.`,
+        },
+        400,
+      );
     const otp = newCode();
     const otpHash = await hashPin(otp);
     const self = body.consentPath === "self";
@@ -214,6 +224,10 @@ export function counselorRoutes(
     ).map((row) => withoutNulls<SessionRow>(row));
     const list: CounselorSessionRow[] = rows.map((session) => {
       const { version, content } = procedureOf(db, session);
+      const surgeon =
+        session.surgeon_id === undefined
+          ? undefined
+          : staffById(db, session.surgeon_id);
       return {
         id: session.id,
         patientName: session.patient_name,
@@ -221,6 +235,7 @@ export function counselorRoutes(
         surgeryDate: session.surgery_date,
         status: sessionStatus(db, session, content),
         createdAt: session.created_at,
+        doctor: surgeon && asDoctor(surgeon),
       };
     });
     return c.json(list);

@@ -2,12 +2,13 @@ import { useEffect, useId, useState, type ChangeEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { estimateRun, rupees } from "../../../shared/costs.ts";
 import type {
+  Doctor,
   Language,
   SheetInfo,
   StaffMe,
   Voice,
 } from "../../../shared/schema.ts";
-import { RefusedError } from "../../api.ts";
+import { getStaffPeople, RefusedError } from "../../api.ts";
 import { Icon } from "../../components/Icon.tsx";
 import { card, chip, focus, pill } from "../../components/styles.ts";
 import { copy } from "../../copy.ts";
@@ -163,11 +164,57 @@ function CostCard({
   );
 }
 
+export function DoctorSelect({
+  id,
+  surgeons,
+  value,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  surgeons: Doctor[];
+  value: number | undefined;
+  disabled: boolean;
+  onChange: (surgeonId: number | undefined) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={id} className="font-semibold">
+        {text.doctorLabel}
+      </label>
+      <select
+        id={id}
+        value={value ?? ""}
+        disabled={disabled}
+        onChange={(e) =>
+          onChange(e.target.value === "" ? undefined : Number(e.target.value))
+        }
+        aria-describedby={`${id}-help`}
+        className={`min-h-16 rounded-2xl border-[1.5px] border-hairline bg-surface px-5 py-3 text-xl ${focus}`}
+      >
+        <option value="">{text.doctorPick}</option>
+        {surgeons.map((surgeon) => (
+          <option key={surgeon.id} value={surgeon.id}>
+            {[surgeon.name, surgeon.department].filter(Boolean).join(" · ")}
+          </option>
+        ))}
+      </select>
+      <p id={`${id}-help`} className="text-ink-3">
+        {text.doctorHelp}
+      </p>
+    </div>
+  );
+}
+
 export function ProceduresNew({ me }: { me: StaffMe }) {
   const navigate = useNavigate();
   const nameId = useId();
   const fileId = useId();
+  const doctorId = useId();
   const [setup, setSetup] = useState<ProceduresSetup | undefined>();
+  const [surgeons, setSurgeons] = useState<Doctor[]>([]);
+  const [doctorsFailed, setDoctorsFailed] = useState(false);
+  const [surgeonId, setSurgeonId] = useState<number | undefined>();
   const [name, setName] = useState("");
   const [sheet, setSheet] = useState<SheetInfo | undefined>();
   const [reading, setReading] = useState(false);
@@ -185,7 +232,18 @@ export function ProceduresNew({ me }: { me: StaffMe }) {
         if (!controller.signal.aborted) console.error(err);
       }
     };
+    const loadDoctors = async () => {
+      try {
+        const people = await getStaffPeople(controller.signal);
+        setSurgeons(people.people.filter((p) => p.role === "surgeon"));
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        console.error("Doctor list did not load:", err);
+        setDoctorsFailed(true);
+      }
+    };
     void load();
+    void loadDoctors();
     return () => controller.abort();
   }, []);
 
@@ -226,14 +284,19 @@ export function ProceduresNew({ me }: { me: StaffMe }) {
       setError(text.needName);
       return;
     }
+    if (!sheet.existing && surgeonId === undefined) {
+      setError(text.needDoctor);
+      return;
+    }
     setBusy(true);
     setError(undefined);
     try {
       if (sheet.existing) await reuseSheet(sheet.sha256);
-      else
+      else if (surgeonId !== undefined)
         await generate({
           sha256: sheet.sha256,
           name: name.trim(),
+          surgeonId,
           languages,
           voices,
         });
@@ -327,6 +390,18 @@ export function ProceduresNew({ me }: { me: StaffMe }) {
           />
           <p className="text-ink-3">{text.nameHelp}</p>
         </div>
+        <DoctorSelect
+          id={doctorId}
+          surgeons={surgeons}
+          value={sheet?.existing ? sheet.existing.doctor?.id : surgeonId}
+          disabled={sheet?.existing !== undefined}
+          onChange={setSurgeonId}
+        />
+        {doctorsFailed && (
+          <p role="alert" className="text-ramesh">
+            {copy.staff.loadError}
+          </p>
+        )}
         <div className="flex flex-col gap-2">
           <p className="font-semibold">{text.sheetLabel}</p>
           <div className="flex flex-col gap-4 rounded-2xl border-[1.5px] border-dashed border-hairline bg-canvas p-5 lg:flex-row lg:items-center">

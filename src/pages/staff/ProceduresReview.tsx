@@ -487,6 +487,10 @@ export function ProceduresReview({
   const { version } = review;
   const names = LANGUAGE_NAMES[language];
   const open = version.status === "review";
+  const otherDoctor =
+    me.role === "surgeon" && review.doctor?.id !== me.id
+      ? review.doctor
+      : undefined;
   // A version that went live while an action ran hides the line actions, so its refusal shows here instead.
   const refused = Object.values(errors).find(Boolean);
   const count = (test: (line: ReviewLine) => boolean) =>
@@ -538,6 +542,9 @@ export function ProceduresReview({
       <p className="text-ink-3">
         {[review.procedure.nameEn, from, made].join(" · ")}
       </p>
+      {open && otherDoctor && (
+        <p className="text-ink-3">{text.onlyDoctor(otherDoctor.name)}</p>
+      )}
       {refresh.failed && (
         <p className="text-ink-3">{copy.staff.refreshError}</p>
       )}
@@ -580,7 +587,7 @@ export function ProceduresReview({
             actions={{
               role: me.role,
               surgeons: review.surgeons,
-              open,
+              open: open && otherDoctor === undefined,
               playing: playing === line.id,
               busy: busy === line.id,
               error: errors[line.id],

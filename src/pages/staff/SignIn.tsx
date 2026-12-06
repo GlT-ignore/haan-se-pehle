@@ -17,6 +17,20 @@ function safeNext(next: string | null): string {
     : "/staff";
 }
 
+export function groupByDepartment<T extends { department?: string }>(
+  people: T[],
+): { department: string | undefined; people: T[] }[] {
+  const groups = new Map<string | undefined, T[]>([[undefined, []]]);
+  for (const person of people)
+    groups.set(person.department, [
+      ...(groups.get(person.department) ?? []),
+      person,
+    ]);
+  return [...groups]
+    .filter(([, members]) => members.length > 0)
+    .map(([department, members]) => ({ department, people: members }));
+}
+
 export function SignIn() {
   const [people, setPeople] = useState<StaffPeople | undefined>();
   const [loadFailed, setLoadFailed] = useState(false);
@@ -69,6 +83,29 @@ export function SignIn() {
     }
   };
 
+  const personCard = (person: StaffPeople["people"][number]) => (
+    <label
+      key={person.id}
+      className={`flex cursor-pointer items-center gap-4 rounded-2xl border-[1.5px] px-5 py-4 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-saathi ${person.id === staffId ? "border-saathi bg-saathi-tint" : "border-hairline bg-surface"}`}
+    >
+      <input
+        type="radio"
+        name="staff"
+        value={person.id}
+        checked={person.id === staffId}
+        onChange={() => setStaffId(person.id)}
+        className="sr-only"
+      />
+      <span className="grid size-10 place-items-center rounded-full bg-canvas text-ink-2">
+        <Icon name="user" />
+      </span>
+      <span>
+        <span className="block text-xl font-semibold">{person.name}</span>
+        <span className="block text-ink-2">{person.title}</span>
+      </span>
+    </label>
+  );
+
   return (
     <div className="min-h-dvh">
       <TopBar
@@ -107,30 +144,21 @@ export function SignIn() {
           >
             <fieldset className="flex flex-col gap-3">
               <legend className="mb-2 font-semibold">{text.whoLabel}</legend>
-              {people.people.map((person) => (
-                <label
-                  key={person.id}
-                  className={`flex cursor-pointer items-center gap-4 rounded-2xl border-[1.5px] px-5 py-4 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-saathi ${person.id === staffId ? "border-saathi bg-saathi-tint" : "border-hairline bg-surface"}`}
-                >
-                  <input
-                    type="radio"
-                    name="staff"
-                    value={person.id}
-                    checked={person.id === staffId}
-                    onChange={() => setStaffId(person.id)}
-                    className="sr-only"
-                  />
-                  <span className="grid size-10 place-items-center rounded-full bg-canvas text-ink-2">
-                    <Icon name="user" />
-                  </span>
-                  <span>
-                    <span className="block text-xl font-semibold">
-                      {person.name}
-                    </span>
-                    <span className="block text-ink-2">{person.title}</span>
-                  </span>
-                </label>
-              ))}
+              {groupByDepartment(people.people).map((group) =>
+                group.department === undefined ? (
+                  group.people.map(personCard)
+                ) : (
+                  <fieldset
+                    key={group.department}
+                    className="mt-2 flex flex-col gap-3"
+                  >
+                    <legend className="mb-2 font-semibold text-ink-2">
+                      {group.department}
+                    </legend>
+                    {group.people.map(personCard)}
+                  </fieldset>
+                ),
+              )}
             </fieldset>
             <div className="flex flex-col gap-2">
               <label htmlFor="staff-pin" className="font-semibold">

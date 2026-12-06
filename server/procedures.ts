@@ -315,7 +315,11 @@ export function procedureByName(
   return row && { id: row.id, nameEn: row.name_en };
 }
 
-export function createProcedure(db: Database.Database, name: string): number {
+export function createProcedure(
+  db: Database.Database,
+  name: string,
+  surgeonId: number | undefined,
+): number {
   const base =
     name
       .toLowerCase()
@@ -327,9 +331,10 @@ export function createProcedure(db: Database.Database, name: string): number {
   return Number(
     db
       .prepare(
-        "INSERT INTO procedures (slug, name_en, created_at) VALUES (?, ?, ?)",
+        "INSERT INTO procedures (slug, name_en, created_at, surgeon_id) VALUES (?, ?, ?, ?)",
       )
-      .run(slug, name.trim(), new Date().toISOString()).lastInsertRowid,
+      .run(slug, name.trim(), new Date().toISOString(), surgeonId ?? null)
+      .lastInsertRowid,
   );
 }
 
@@ -530,7 +535,7 @@ export function seedExample(db: Database.Database): void {
       );
     const found = procedureByName(db, EXAMPLE_NAME);
     if (!found) {
-      const procedureId = createProcedure(db, EXAMPLE_NAME);
+      const procedureId = createProcedure(db, EXAMPLE_NAME, undefined);
       for (const language of SEED_LANGUAGES) add(procedureId, language);
       return;
     }
