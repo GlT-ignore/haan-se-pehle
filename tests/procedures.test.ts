@@ -30,8 +30,10 @@ import {
   buildScript,
   chunks,
   clipFile,
+  editLine,
   numberCheck,
   sheetCheck,
+  TimeUpError,
   withoutAddedMark,
 } from "../server/generate.ts";
 import { procedureClips } from "../server/procedures-routes.ts";
@@ -40,6 +42,7 @@ import {
   EXAMPLE_SOURCE,
   finishVersion,
   insertVersion,
+  lineById,
   loadVersion,
   procedureByName,
   textSlots,
@@ -1086,6 +1089,167 @@ describe("review", () => {
     );
     expect((await edit()).status).toBe(200);
     expect(fetchMock.mock.calls[1]?.[0]).toBe(fetchMock.mock.calls[0]?.[0]);
+  });
+
+  it("tries a voice clip again after a 429", async () => {
+    const who = await cookie("counselor");
+    const { procedureId } = await generated(who, ["te"]);
+    const line = lineOf(
+      await reviewOf(who, procedureId, "te"),
+      "recovery.no_heavy_lifting.reexplain",
+    );
+    fetchMock.mockClear();
+    let refused = false;
+    fetchMock.mockImplementation(async (input, init) => {
+      if (String(input).endsWith("/text-to-speech") && !refused) {
+        refused = true;
+        return new Response("{}", { status: 429 });
+      }
+      return sarvamStub(input, init);
+    });
+    const text = "[te-IN] Avoid lifting heavy things for some weeks.";
+    const res = await call(who, "POST", `/lines/${line.id}/edit`, { text });
+    expect(res.status).toBe(200);
+    const voiced = fetchMock.mock.calls
+      .filter(([url]) => String(url).endsWith("/text-to-speech"))
+      .map(([, init]) => JSON.parse(String(init?.body)).text);
+    expect(voiced).toEqual([text, text, text]);
+  });
+
+  it("does not try a voice clip again after an answer it cannot use", async () => {
+    const who = await cookie("counselor");
+    const { procedureId } = await generated(who, ["te"]);
+    const line = lineOf(
+      await reviewOf(who, procedureId, "te"),
+      "recovery.no_heavy_lifting.reexplain",
+    );
+    for (const answer of [
+      () => new Response("{}", { status: 200 }),
+      () => new Response("{}", { status: 400 }),
+    ]) {
+      fetchMock.mockClear();
+      fetchMock.mockImplementation(async (input, init) =>
+        String(input).endsWith("/text-to-speech")
+          ? answer()
+          : sarvamStub(input, init),
+      );
+      const res = await call(who, "POST", `/lines/${line.id}/edit`, {
+        text: "[te-IN] Avoid lifting heavy things for some weeks.",
+      });
+      expect(res.status).toBe(502);
+      expect(
+        fetchMock.mock.calls.filter(([url]) =>
+          String(url).endsWith("/text-to-speech"),
+        ),
+      ).toHaveLength(1);
+    }
+  });
+
+  it("answers 504 and saves nothing when an edit reaches its time limit", async () => {
+    const counselor = await cookie("counselor");
+    const hernia = procedureByName(db, EXAMPLE_NAME)?.id ?? 0;
+    const before = lineOf(
+      await reviewOf(counselor, hernia, "te"),
+      "risks.risks-l6",
+    );
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) =>
+      ms === 75_000 ? AbortSignal.abort() : timeout(ms),
+    );
+    const res = await call(counselor, "POST", `/lines/${before.id}/edit`, {
+      text: "[te-IN] new words",
+    });
+    expect(res.status).toBe(504);
+    expect((await res.json()).error).toBe(
+      "This took too long. Nothing was saved; try again.",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(
+      lineOf(await reviewOf(counselor, hernia, "te"), "risks.risks-l6"),
+    ).toMatchObject({ text: before.text, check: before.check });
+  });
+
+  describe("an edit past its time limit", () => {
+    const KEY = "recovery.no_heavy_lifting.reexplain";
+    type Answer = (
+      input: string | URL | Request,
+      init: RequestInit | undefined,
+      stop: (afterMs: number) => void,
+    ) => Promise<Response>;
+    const hang: Answer = (_input, init, stop) => {
+      stop(20);
+      return new Promise((_resolve, reject) =>
+        init?.signal?.addEventListener("abort", () =>
+          reject(init.signal?.reason),
+        ),
+      );
+    };
+    const tooMany: Answer = async (_input, _init, stop) => {
+      stop(20);
+      return new Response("{}", { status: 429 });
+    };
+
+    // The limit runs out only once the edit reaches the stuck call, so each case shows that call stopping.
+    async function editPast(path: string, answer: Answer) {
+      const who = await cookie("counselor");
+      const { procedureId } = await generated(who, ["te"]);
+      const before = lineOf(await reviewOf(who, procedureId, "te"), KEY);
+      const line = lineById(db, before.id);
+      const version = line && loadVersion(db, line.versionId);
+      if (!line || !version?.content) throw new Error("no generated line");
+      const limit = new AbortController();
+      let stoppedAt = 0;
+      const stop = (afterMs: number) =>
+        setTimeout(() => {
+          stoppedAt = Date.now();
+          limit.abort();
+        }, afterMs);
+      fetchMock.mockImplementation((input, init) =>
+        String(input).endsWith(path)
+          ? answer(input, init, stop)
+          : sarvamStub(input, init),
+      );
+      await expect(
+        editLine(db, {
+          line,
+          version: { ...version, content: version.content },
+          text: "[te-IN] Avoid lifting heavy things for some weeks.",
+          staffId: STAFF_IDS().counselor,
+          capPaise: 15_000,
+          deadline: limit.signal,
+        }),
+      ).rejects.toThrow(TimeUpError);
+      expect(stoppedAt).toBeGreaterThan(0);
+      expect(Date.now() - stoppedAt).toBeLessThan(500);
+      expect(lineOf(await reviewOf(who, procedureId, "te"), KEY)).toMatchObject(
+        { text: before.text, check: before.check },
+      );
+    }
+
+    it("stops a translation still running and saves nothing", () =>
+      editPast("/translate", hang));
+
+    it("stops waiting to try a translation again and saves nothing", () =>
+      editPast("/translate", tooMany));
+
+    it("stops a voice clip still running and saves nothing", () =>
+      editPast("/text-to-speech", hang));
+
+    it("stops waiting to try a voice clip again and saves nothing", () =>
+      editPast("/text-to-speech", tooMany));
+
+    it("waits as long as Retry-After asks before trying a voice clip again", () => {
+      let asked = false;
+      return editPast("/text-to-speech", async (input, init, stop) => {
+        if (asked) return sarvamStub(input, init);
+        asked = true;
+        stop(1500);
+        return new Response("{}", {
+          status: 429,
+          headers: { "retry-after": "2" },
+        });
+      });
+    });
   });
 
   it("clears the hold when the surgeon edits the held line, and notes who changed it", async () => {
