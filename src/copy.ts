@@ -52,7 +52,7 @@ export const copy = {
     notFound: "Page not found",
   },
   notConsent:
-    "Recorded e-consent. In the patient's language, Saathi explains lines the surgeon's team reviewed and records the patient saying them back. Then the patient and surgeon sign. Not for emergencies.",
+    "Recorded e-consent. In the patient's language, Saathi explains lines the surgeon's team reviewed and records the patient saying them back. Then the surgeon goes over the open points and takes consent in person, and the patient and surgeon sign. Not for emergencies.",
   languages: [
     { id: "hi", name: "हिंदी", other: "Hindi" },
     { id: "te", name: "తెలుగు", other: "Telugu" },
@@ -202,9 +202,9 @@ export const copy = {
       en: "About the recording",
     },
     recordYes: {
-      hi: "आपकी आवाज़ रिकॉर्ड होती है और आपकी सहमति के सबूत के तौर पर आपके डॉक्टर के लिए रखी जाती है।",
-      te: "మీ గొంతు రికార్డ్ అవుతుంది, మీ సమ్మతికి రుజువుగా మీ డాక్టర్ కోసం ఉంచబడుతుంది.",
-      en: "Your voice is recorded and kept for your doctor, as proof of your consent.",
+      hi: "आपकी आवाज़ रिकॉर्ड होती है और आपके डॉक्टर के लिए रखी जाती है, ताकि डॉक्टर जानें कि आपसे किस बारे में बात करनी है।",
+      te: "మీ గొంతు రికార్డ్ అవుతుంది, మీతో ఏమి మాట్లాడాలో మీ డాక్టర్‌కి తెలిసేలా ఉంచబడుతుంది.",
+      en: "Your voice is recorded and kept for your doctor, so your doctor knows what to go over with you.",
     },
     recordNo: {
       hi: "आप कभी भी रोक सकते हैं। तब यह बातचीत ख़त्म हो जाती है, और आप अपने काउंसलर के साथ फिर से शुरू करते हैं।",
@@ -212,9 +212,9 @@ export const copy = {
       en: "You can stop at any time. Then this talk ends, and you start again with your counselor.",
     },
     recordYesShort: {
-      hi: "आपकी आवाज़ सहमति के सबूत के तौर पर डॉक्टर के पास रहती है।",
-      te: "సమ్మతికి రుజువుగా గొంతు డాక్టర్ దగ్గర ఉంటుంది.",
-      en: "Your voice is kept for your doctor, as proof of consent.",
+      hi: "आपकी आवाज़ डॉक्टर के पास रहती है, ताकि वे जानें किस बारे में बात करनी है।",
+      te: "మీతో ఏమి మాట్లాడాలో తెలియడానికి గొంతు డాక్టర్ దగ్గర ఉంటుంది.",
+      en: "Your voice is kept for your doctor, to know what to go over.",
     },
     recordNoShort: {
       hi: "आप कभी भी रोक सकते हैं।",
@@ -350,14 +350,14 @@ export const copy = {
       en: "Not recording",
     },
     notConsent: {
-      hi: "आपके डॉक्टर की ओर से साथी के ज़रिए आपको आपका ऑपरेशन समझाया जाता है। आप उसे अपने शब्दों में बताते हैं, और यह रिकॉर्ड होता है। फिर, अगर आप सहमत हैं, तो आप और आपके डॉक्टर साइन करते हैं।",
-      te: "మీ డాక్టర్ తరఫున సాథీ మీ ఆపరేషన్ వివరిస్తుంది. మీరు మీ మాటల్లో చెప్పింది రికార్డ్ అవుతుంది. తర్వాత, మీకు సమ్మతమైతే, మీరు, మీ డాక్టర్ సంతకం చేస్తారు.",
-      en: "Saathi explains your operation on behalf of your doctor. You say it back in your own words, and it is recorded. Then, if you agree, you and your doctor sign.",
+      hi: "डॉक्टर से बात करने से पहले साथी आपको आपका ऑपरेशन समझने में मदद करता है। आप उसे अपने शब्दों में बताते हैं, और यह रिकॉर्ड होता है। फिर आपके डॉक्टर आपसे इस पर बात करते हैं और आपकी सहमति लेते हैं। अगर आप सहमत हैं, तो आप और आपके डॉक्टर साइन करते हैं।",
+      te: "మీ డాక్టర్‌తో మాట్లాడే ముందు, సాథీ మీ ఆపరేషన్ అర్థం చేసుకోవడానికి సహాయం చేస్తుంది. మీరు మీ మాటల్లో చెప్పింది రికార్డ్ అవుతుంది. తర్వాత మీ డాక్టర్ మీతో దీని గురించి మాట్లాడి, మీ సమ్మతి తీసుకుంటారు. మీకు సమ్మతమైతే, మీరు, మీ డాక్టర్ సంతకం చేస్తారు.",
+      en: "Saathi helps you understand your operation before you talk to your doctor. You say it back in your own words, and it is recorded. Then your doctor goes over it with you and takes your consent. If you agree, you and your doctor sign.",
     },
     notConsentShort: {
-      hi: "आपके डॉक्टर की ओर से साथी के ज़रिए आपको आपका ऑपरेशन समझाया जाता है। आप उसे अपने शब्दों में बताते हैं, और यह रिकॉर्ड होता है। फिर, अगर आप सहमत हैं, तो आप और आपके डॉक्टर साइन करते हैं।",
-      te: "మీ డాక్టర్ తరఫున సాథీ మీ ఆపరేషన్ వివరిస్తుంది. మీరు మీ మాటల్లో చెప్పింది రికార్డ్ అవుతుంది. తర్వాత, మీకు సమ్మతమైతే, మీరు, మీ డాక్టర్ సంతకం చేస్తారు.",
-      en: "Saathi explains your operation on behalf of your doctor. You say it back in your own words, and it is recorded. Then, if you agree, you and your doctor sign.",
+      hi: "डॉक्टर से बात करने से पहले साथी आपको आपका ऑपरेशन समझने में मदद करता है। आप उसे अपने शब्दों में बताते हैं, और यह रिकॉर्ड होता है। फिर आपके डॉक्टर आपसे इस पर बात करते हैं और आपकी सहमति लेते हैं। अगर आप सहमत हैं, तो आप और आपके डॉक्टर साइन करते हैं।",
+      te: "మీ డాక్టర్‌తో మాట్లాడే ముందు, సాథీ మీ ఆపరేషన్ అర్థం చేసుకోవడానికి సహాయం చేస్తుంది. మీరు మీ మాటల్లో చెప్పింది రికార్డ్ అవుతుంది. తర్వాత మీ డాక్టర్ మీతో దీని గురించి మాట్లాడి, మీ సమ్మతి తీసుకుంటారు. మీకు సమ్మతమైతే, మీరు, మీ డాక్టర్ సంతకం చేస్తారు.",
+      en: "Saathi helps you understand your operation before you talk to your doctor. You say it back in your own words, and it is recorded. Then your doctor goes over it with you and takes your consent. If you agree, you and your doctor sign.",
     },
     codeTitle: { hi: "कोड डालें", te: "కోడ్ ఎంటర్ చేయండి", en: "Enter your code" },
     codeLead: {
@@ -523,9 +523,9 @@ export const copy = {
       questions: string;
       link: string;
     }) => ({
-      hi: `हाँ से पहले, ${p.hospital}. ${p.procedure}. बात हो गई: ${p.goneOver}. डॉक्टर बात करेंगे: ${p.goOver}. मेरे सवाल: ${p.questions} ${p.link} डॉक्टर की ओर से साथी के ज़रिए मरीज़ को ऑपरेशन समझाया जाता है। मरीज़ उसे अपने शब्दों में बताते हैं, और यह रिकॉर्ड होता है। फिर, अगर मरीज़ सहमत हैं, तो मरीज़ और डॉक्टर साइन करते हैं।`,
-      te: `హాన్ సే పెహలే, ${p.hospital}. ${p.procedure}. మాట్లాడాం: ${p.goneOver}. డాక్టర్ మాట్లాడతారు: ${p.goOver}. నా ప్రశ్నలు: ${p.questions} ${p.link} డాక్టర్ తరఫున సాథీ ఆపరేషన్ వివరిస్తుంది. రోగి తన మాటల్లో చెప్పింది రికార్డ్ అవుతుంది. తర్వాత, రోగికి సమ్మతమైతే, రోగి, డాక్టర్ సంతకం చేస్తారు.`,
-      en: `Haan Se Pehle, ${p.hospital}. ${p.procedure}. Gone over: ${p.goneOver}. My doctor will go over: ${p.goOver}. My questions: ${p.questions} ${p.link} Saathi explains the operation on behalf of the doctor. The patient says it back in their own words, and it is recorded. Then, if the patient agrees, the patient and doctor sign.`,
+      hi: `हाँ से पहले, ${p.hospital}. ${p.procedure}. बात हो गई: ${p.goneOver}. डॉक्टर बात करेंगे: ${p.goOver}. मेरे सवाल: ${p.questions} ${p.link} डॉक्टर से बात से पहले साथी मरीज़ को ऑपरेशन समझने में मदद करता है। मरीज़ उसे अपने शब्दों में बताते हैं, और यह रिकॉर्ड होता है। फिर डॉक्टर इस पर बात करते हैं और सहमति लेते हैं। अगर मरीज़ सहमत हैं, तो मरीज़ और डॉक्टर साइन करते हैं।`,
+      te: `హాన్ సే పెహలే, ${p.hospital}. ${p.procedure}. మాట్లాడాం: ${p.goneOver}. డాక్టర్ మాట్లాడతారు: ${p.goOver}. నా ప్రశ్నలు: ${p.questions} ${p.link} డాక్టర్‌తో మాట్లాడే ముందు, సాథీ రోగికి ఆపరేషన్ అర్థం చేసుకోవడానికి సహాయం చేస్తుంది. రోగి తన మాటల్లో చెప్పింది రికార్డ్ అవుతుంది. తర్వాత డాక్టర్ దీని గురించి మాట్లాడి, సమ్మతి తీసుకుంటారు. రోగికి సమ్మతమైతే, రోగి, డాక్టర్ సంతకం చేస్తారు.`,
+      en: `Haan Se Pehle, ${p.hospital}. ${p.procedure}. Gone over: ${p.goneOver}. My doctor will go over: ${p.goOver}. My questions: ${p.questions} ${p.link} Saathi helps the patient understand the operation before the doctor's talk. The patient says it back in their own words, and it is recorded. Then the doctor goes over it and takes consent. If the patient agrees, the patient and doctor sign.`,
     }),
     none: { hi: "कुछ नहीं", te: "ఏమీ లేదు", en: "none" },
     realCheck: {
@@ -800,7 +800,7 @@ export const copy = {
     print: { hi: "प्रिंट करें", te: "ప్రింట్", en: "Print" },
     verify: "Verify the record",
     notConsent:
-      "Saathi explains the lines the surgeon's team reviewed and records the patient saying them back; then the patient and surgeon both sign the consent.",
+      "Saathi explains the lines the surgeon's team reviewed and records the patient saying them back; then the surgeon takes consent in person, and the patient and surgeon both sign.",
     home: "Home",
     homeTitle: "Your patients",
     homeLead: "Open a conversation to review it and sign the consent.",
@@ -850,7 +850,7 @@ export const copy = {
       "Only the patient's own words make a point Covered: their answers to Saathi, or what they say back to you after your talk.",
       "When everything is gone over, the patient signs, then you sign and close. A closed record cannot change.",
       "Lines waiting for you are script lines a counselor sent you. Open one, then keep the words or edit the line.",
-      "Use demo data only. Saathi explains the lines the surgeon's team reviewed and records the patient saying them back; then the patient and surgeon both sign the consent.",
+      "Use demo data only. Saathi explains the lines the surgeon's team reviewed and records the patient saying them back; then the surgeon takes consent in person, and the patient and surgeon both sign.",
     ],
   },
   counselor: {
@@ -983,9 +983,9 @@ export const copy = {
       hospital: string;
       link: string;
     }): Record<"hi" | "te" | "en", string> => ({
-      hi: `नमस्ते ${p.name} जी। ${p.hospital} से आपके ऑपरेशन से पहले की बातचीत का लिंक: ${p.link} आपके काउंसलर आपको 6 अंकों का कोड बताएँगे। आपके डॉक्टर की ओर से साथी के ज़रिए आपको आपका ऑपरेशन समझाया जाता है। आप उसे अपने शब्दों में बताते हैं, और यह रिकॉर्ड होता है। फिर, अगर आप सहमत हैं, तो आप और आपके डॉक्टर साइन करते हैं।`,
-      te: `నమస్తే ${p.name} గారు. ${p.hospital} నుండి మీ ఆపరేషన్‌కు ముందు సంభాషణ లింక్: ${p.link} మీ కౌన్సెలర్ మీకు 6 అంకెల కోడ్ చెబుతారు. మీ డాక్టర్ తరఫున సాథీ మీ ఆపరేషన్ వివరిస్తుంది. మీరు మీ మాటల్లో చెప్పింది రికార్డ్ అవుతుంది. తర్వాత, మీకు సమ్మతమైతే, మీరు, మీ డాక్టర్ సంతకం చేస్తారు.`,
-      en: `Namaste ${p.name} ji. Your before-surgery conversation from ${p.hospital}: ${p.link} Your counselor will read you a 6-digit code. Saathi explains your operation on behalf of your doctor. You say it back in your own words, and it is recorded. Then, if you agree, you and your doctor sign.`,
+      hi: `नमस्ते ${p.name} जी। ${p.hospital} से आपके ऑपरेशन से पहले की बातचीत का लिंक: ${p.link} आपके काउंसलर आपको 6 अंकों का कोड बताएँगे। डॉक्टर से बात करने से पहले साथी आपको आपका ऑपरेशन समझने में मदद करता है। आप उसे अपने शब्दों में बताते हैं, और यह रिकॉर्ड होता है। फिर आपके डॉक्टर आपसे इस पर बात करते हैं और आपकी सहमति लेते हैं। अगर आप सहमत हैं, तो आप और आपके डॉक्टर साइन करते हैं।`,
+      te: `నమస్తే ${p.name} గారు. ${p.hospital} నుండి మీ ఆపరేషన్‌కు ముందు సంభాషణ లింక్: ${p.link} మీ కౌన్సెలర్ మీకు 6 అంకెల కోడ్ చెబుతారు. మీ డాక్టర్‌తో మాట్లాడే ముందు, సాథీ మీ ఆపరేషన్ అర్థం చేసుకోవడానికి సహాయం చేస్తుంది. మీరు మీ మాటల్లో చెప్పింది రికార్డ్ అవుతుంది. తర్వాత మీ డాక్టర్ మీతో దీని గురించి మాట్లాడి, మీ సమ్మతి తీసుకుంటారు. మీకు సమ్మతమైతే, మీరు, మీ డాక్టర్ సంతకం చేస్తారు.`,
+      en: `Namaste ${p.name} ji. Your before-surgery conversation from ${p.hospital}: ${p.link} Your counselor will read you a 6-digit code. Saathi helps you understand your operation before you talk to your doctor. You say it back in your own words, and it is recorded. Then your doctor goes over it with you and takes your consent. If you agree, you and your doctor sign.`,
     }),
     confirmationMessage: (p: {
       name: string;
@@ -1003,7 +1003,7 @@ export const copy = {
       "Fill in the form, then read the 6-digit code to the patient and send the link on WhatsApp.",
       "A patient who cannot use the phone can start on this device with you. Their answers are marked as assisted.",
       "Five codes that do not match lock the link. Open the conversation and make a new code.",
-      "Use demo data only. Saathi explains the lines the surgeon's team reviewed and records the patient saying them back; then the patient and surgeon both sign the consent.",
+      "Use demo data only. Saathi explains the lines the surgeon's team reviewed and records the patient saying them back; then the surgeon takes consent in person, and the patient and surgeon both sign.",
     ],
     operations: "Operations",
   },
@@ -1036,7 +1036,7 @@ export const copy = {
     home: "Staff home",
     help: [
       "Sign out when you leave this device.",
-      "Use demo data only. Saathi explains the lines the surgeon's team reviewed and records the patient saying them back; then the patient and surgeon both sign the consent.",
+      "Use demo data only. Saathi explains the lines the surgeon's team reviewed and records the patient saying them back; then the surgeon takes consent in person, and the patient and surgeon both sign.",
     ],
   },
   record: {
@@ -1285,7 +1285,7 @@ export const copy = {
       "Read every line against the master. A line marked changed stays blocked until it is edited or a doctor keeps it.",
       "A line sent to the doctor shows on the surgeon's home page. Take back brings it back to you to edit.",
       "A version goes live for new conversations only. Conversations that started keep the version they heard.",
-      "Use demo data only. Saathi explains the lines the surgeon's team reviewed and records the patient saying them back; then the patient and surgeon both sign the consent.",
+      "Use demo data only. Saathi explains the lines the surgeon's team reviewed and records the patient saying them back; then the surgeon takes consent in person, and the patient and surgeon both sign.",
     ],
   },
   tour: {
