@@ -55,6 +55,7 @@ import {
 } from "../shared/costs.ts";
 import {
   HeldLineSchema,
+  LiveProcedureSchema,
   OperationSchema,
   PatientViewSchema,
   ProcedureSchema,
@@ -116,13 +117,33 @@ afterEach(() => {
 });
 
 const STAFF_IDS = () =>
-  Object.fromEntries(staffList(db).map((s) => [s.role, s.id]));
+  Object.fromEntries(
+    staffList(db)
+      .filter((s, i, all) => all.findIndex((t) => t.role === s.role) === i)
+      .map((s) => [s.role, s.id]),
+  );
 
 async function cookie(role: "counselor" | "surgeon"): Promise<string> {
   const res = await app.request("/staff/sign-in", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ staffId: STAFF_IDS()[role], pin: "2026" }),
+  });
+  expect(res.status).toBe(200);
+  return (res.headers.get("set-cookie") ?? "").split(";")[0];
+}
+
+const idOf = (name: string) => {
+  const found = staffList(db).find((s) => s.name === name);
+  if (!found) throw new Error(`No ${name}`);
+  return found.id;
+};
+
+async function cookieFor(name: string): Promise<string> {
+  const res = await app.request("/staff/sign-in", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ staffId: idOf(name), pin: "2026" }),
   });
   expect(res.status).toBe(200);
   return (res.headers.get("set-cookie") ?? "").split(";")[0];
@@ -291,6 +312,7 @@ async function generated(who: string, languages = ["te", "en"]) {
     name: "Hernia repair (new sheet)",
     languages,
     voices: ["ishita", "ashutosh"],
+    surgeonId: STAFF_IDS().surgeon,
   });
   expect(res.status).toBe(202);
   const { runId, procedureId } = await res.json();
@@ -434,6 +456,7 @@ describe("keyless", () => {
       name: "Hernia",
       languages: ["hi"],
       voices: ["ishita"],
+      surgeonId: STAFF_IDS().surgeon,
     });
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({
@@ -526,12 +549,18 @@ describe("same sheet again", () => {
     expect(info.existing).toMatchObject({
       nameEn: EXAMPLE_NAME,
       masterVersion: 1,
+      doctor: {
+        id: STAFF_IDS().surgeon,
+        name: "Dr. Mehta",
+        department: "General surgery",
+      },
     });
     const again = await call(who, "POST", "/generate", {
       sha256: info.sha256,
       name: EXAMPLE_NAME,
       languages: ["hi"],
       voices: ["ishita"],
+      surgeonId: STAFF_IDS().surgeon,
     });
     expect(again.status).toBe(409);
     const reused = await call(who, "POST", "/reuse", { sha256: info.sha256 });
@@ -557,6 +586,72 @@ describe("same sheet again", () => {
 });
 
 describe("generate", () => {
+  it("needs a surgeon to make a new operation, and gives the operation to them", async () => {
+    const who = await cookie("counselor");
+    const info = SheetInfoSchema.parse(
+      await (await upload(who, "knee.txt", NEW_SHEET)).json(),
+    );
+    const body = {
+      sha256: info.sha256,
+      name: "Knee replacement",
+      languages: ["en"],
+      voices: ["ishita"],
+    };
+    expect((await call(who, "POST", "/generate", body)).status).toBe(400);
+    const counselorPick = await call(who, "POST", "/generate", {
+      ...body,
+      surgeonId: STAFF_IDS().counselor,
+    });
+    expect(counselorPick.status).toBe(400);
+    expect((await counselorPick.json()).error).toBe(
+      "Pick the operation's doctor.",
+    );
+    expect(
+      (await call(who, "POST", "/generate", { ...body, surgeonId: 999 }))
+        .status,
+    ).toBe(400);
+    const res = await call(who, "POST", "/generate", {
+      ...body,
+      surgeonId: idOf("Dr. Khan"),
+    });
+    expect(res.status).toBe(202);
+    const { runId, procedureId } = await res.json();
+    await waitForRun(who, runId);
+    const knee = z
+      .array(OperationSchema)
+      .parse(await (await call(who, "GET", "")).json())
+      .find((o) => o.id === procedureId);
+    expect(knee?.doctor).toEqual({
+      id: idOf("Dr. Khan"),
+      name: "Dr. Khan",
+      department: "Orthopedics",
+    });
+    const revised = SheetInfoSchema.parse(
+      await (
+        await upload(
+          who,
+          "knee-v2.txt",
+          new TextEncoder().encode(
+            `${new TextDecoder().decode(NEW_SHEET)}\nAsk your doctor any question.`,
+          ),
+        )
+      ).json(),
+    );
+    expect(revised.existing).toBeUndefined();
+    const calls = fetchMock.mock.calls.length;
+    const otherDoctor = await call(who, "POST", "/generate", {
+      ...body,
+      sha256: revised.sha256,
+      name: "knee replacement",
+      surgeonId: idOf("Dr. Iyer"),
+    });
+    expect(otherDoctor.status).toBe(409);
+    expect((await otherDoctor.json()).error).toBe(
+      "Knee replacement is Dr. Khan's operation. Pick Dr. Khan or use a new name.",
+    );
+    expect(fetchMock.mock.calls.length).toBe(calls);
+  });
+
   it("writes the script, translates, checks each line, makes clips and starts in review", async () => {
     const who = await cookie("counselor");
     const { run, procedureId } = await generated(who);
@@ -692,6 +787,7 @@ describe("generate", () => {
       name: "Hernia",
       languages: ["hi", "te", "en"],
       voices: ["ishita", "ashutosh"],
+      surgeonId: STAFF_IDS().surgeon,
     });
     expect(refused.status).toBe(409);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -718,6 +814,7 @@ describe("generate", () => {
       name: "Hernia small",
       languages: ["en"],
       voices: ["ishita"],
+      surgeonId: STAFF_IDS().surgeon,
     });
     expect(res.status).toBe(202);
     const { runId, procedureId } = await res.json();
@@ -1563,6 +1660,7 @@ describe("the example", () => {
       name: ` ${EXAMPLE_NAME.toUpperCase()} `,
       languages: ["te"],
       voices: ["ishita"],
+      surgeonId: STAFF_IDS().surgeon,
     });
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({
@@ -1646,6 +1744,155 @@ describe("the example", () => {
     expect(own.approve).toBeDefined();
     expect(own.approve).not.toMatch(/ disabled=""/);
     expect(own.html).not.toContain(copy.procedures.exampleStays);
+  });
+});
+
+describe("the operation's doctor", () => {
+  const mehta = () => ({
+    id: idOf("Dr. Mehta"),
+    name: "Dr. Mehta",
+    department: "General surgery",
+  });
+  const exampleId = () => procedureByName(db, EXAMPLE_NAME)?.id ?? 0;
+  const giveTo = (surgeonId: number | null) =>
+    db
+      .prepare("UPDATE procedures SET surgeon_id = ? WHERE id = ?")
+      .run(surgeonId, exampleId());
+
+  it("shows each operation's doctor on the list, the live list and the review", async () => {
+    const counselor = await cookie("counselor");
+    const listed = z
+      .array(OperationSchema)
+      .parse(await (await call(counselor, "GET", "")).json());
+    expect(listed.length).toBeGreaterThan(1);
+    for (const operation of listed) expect(operation.doctor).toEqual(mehta());
+    const live = z
+      .array(LiveProcedureSchema)
+      .parse(await (await call(counselor, "GET", "/live")).json());
+    expect(live.length).toBeGreaterThan(0);
+    for (const procedure of live) expect(procedure.doctor).toEqual(mehta());
+    expect((await reviewOf(counselor, exampleId(), "te")).surgeons).toEqual([
+      "Dr. Mehta",
+    ]);
+  });
+
+  it("sends a held line only to the operation's doctor, and only they keep or edit it", async () => {
+    const counselor = await cookie("counselor");
+    const owner = await cookie("surgeon");
+    const other = await cookieFor("Dr. Iyer");
+    const line = lineOf(
+      await reviewOf(counselor, exampleId(), "te"),
+      "risks.risks-l6",
+    );
+    await call(counselor, "POST", `/lines/${line.id}/doctor`);
+    expect((await heldList(owner)).map((l) => l.lineId)).toEqual([line.id]);
+    expect(await heldList(other)).toEqual([]);
+    const keep = await call(other, "POST", `/lines/${line.id}/keep`);
+    expect(keep.status).toBe(403);
+    expect((await keep.json()).error).toBe(
+      "Only Dr. Mehta can keep or edit this line.",
+    );
+    const edit = await call(other, "POST", `/lines/${line.id}/edit`, {
+      text: "Some new words.",
+    });
+    expect(edit.status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(
+      lineOf(await reviewOf(counselor, exampleId(), "te"), "risks.risks-l6")
+        .withDoctor,
+    ).toBe(true);
+
+    giveTo(idOf("Dr. Iyer"));
+    expect(await heldList(owner)).toEqual([]);
+    expect((await heldList(other)).map((l) => l.lineId)).toEqual([line.id]);
+    expect((await reviewOf(counselor, exampleId(), "te")).surgeons).toEqual([
+      "Dr. Iyer",
+    ]);
+    expect((await call(owner, "POST", `/lines/${line.id}/keep`)).status).toBe(
+      403,
+    );
+    expect((await call(other, "POST", `/lines/${line.id}/keep`)).status).toBe(
+      204,
+    );
+  });
+
+  it("lets any surgeon answer a line on an operation with no doctor", async () => {
+    const counselor = await cookie("counselor");
+    const other = await cookieFor("Dr. Iyer");
+    giveTo(null);
+    const line = lineOf(
+      await reviewOf(counselor, exampleId(), "te"),
+      "risks.risks-l6",
+    );
+    await call(counselor, "POST", `/lines/${line.id}/doctor`);
+    expect((await heldList(await cookie("surgeon"))).length).toBe(1);
+    expect((await heldList(other)).length).toBe(1);
+    expect((await call(other, "POST", `/lines/${line.id}/keep`)).status).toBe(
+      204,
+    );
+  });
+
+  it("lets only the operation's doctor edit a line that is not held", async () => {
+    const counselor = await cookie("counselor");
+    const line = lineOf(
+      await reviewOf(counselor, exampleId(), "te"),
+      "risks.risks-l6",
+    );
+    const edit = await call(
+      await cookieFor("Dr. Iyer"),
+      "POST",
+      `/lines/${line.id}/edit`,
+      { text: "[te-IN] new words" },
+    );
+    expect(edit.status).toBe(403);
+    expect((await edit.json()).error).toBe(
+      "Only Dr. Mehta can keep or edit this line.",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(
+      (
+        await call(await cookie("surgeon"), "POST", `/lines/${line.id}/edit`, {
+          text: "[te-IN] new words",
+        })
+      ).status,
+    ).toBe(200);
+  });
+
+  it("shows another surgeon the review without Keep or Edit, and says whose lines they are", async () => {
+    const counselor = await cookie("counselor");
+    const held = lineOf(
+      await reviewOf(counselor, exampleId(), "te"),
+      "risks.risks-l6",
+    );
+    await call(counselor, "POST", `/lines/${held.id}/doctor`);
+    const review = await reviewOf(counselor, exampleId(), "te");
+    expect(review.doctor).toEqual(mehta());
+    const page = (id: number, name: string) =>
+      renderToStaticMarkup(
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(ProceduresReview, {
+            me: {
+              id,
+              name,
+              role: "surgeon",
+              title: "Surgeon",
+              chip: "XX",
+              hospital: "City Hospital",
+            },
+            given: { review, language: "te" },
+          }),
+        ),
+      );
+    const other = page(idOf("Dr. Iyer"), "Dr. Iyer");
+    expect(other).not.toContain(`>${copy.procedures.editLine}<`);
+    expect(other).not.toContain(copy.procedures.keepWords);
+    expect(other).toContain(copy.procedures.onlyDoctor("Dr. Mehta"));
+    const own = page(idOf("Dr. Mehta"), "Dr. Mehta");
+    expect(own).toContain(`>${copy.procedures.editLine}<`);
+    expect(own).toContain(copy.procedures.keepWords);
+    expect(own).not.toContain(copy.procedures.onlyDoctor("Dr. Mehta"));
   });
 });
 

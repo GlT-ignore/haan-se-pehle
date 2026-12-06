@@ -84,45 +84,183 @@ function me(cookie?: string) {
   });
 }
 
+const SEEDED = [
+  {
+    name: "Sunita R.",
+    role: "counselor",
+    title: "Counselor",
+    department: null,
+  },
+  {
+    name: "Dr. Mehta",
+    role: "surgeon",
+    title: "Surgeon",
+    department: "General surgery",
+  },
+  {
+    name: "Dr. Iyer",
+    role: "surgeon",
+    title: "Surgeon",
+    department: "Cardiac",
+  },
+  { name: "Dr. Rao", role: "surgeon", title: "Surgeon", department: "Neuro" },
+  {
+    name: "Dr. Khan",
+    role: "surgeon",
+    title: "Surgeon",
+    department: "Orthopedics",
+  },
+  {
+    name: "Dr. Reddy",
+    role: "surgeon",
+    title: "Surgeon",
+    department: "Gynecology",
+  },
+];
+
+function staffRows() {
+  return db
+    .prepare(
+      "SELECT id, name, role, title, department, pin_hash, pin_fails FROM staff ORDER BY id",
+    )
+    .all() as {
+    id: number;
+    name: string;
+    role: string;
+    title: string;
+    department: string | null;
+    pin_hash: string;
+    pin_fails: number;
+  }[];
+}
+
+const doctorOf = (slug: string) =>
+  (
+    db
+      .prepare(
+        "SELECT s.name FROM procedures p JOIN staff s ON s.id = p.surgeon_id WHERE p.slug = ?",
+      )
+      .get(slug) as { name: string } | undefined
+  )?.name;
+
 describe("staff seeding", () => {
-  it("seeds Sunita and Dr. Mehta once, with the PIN stored only as a scrypt hash", async () => {
+  it("seeds the counselor and one surgeon per department once, with the PIN stored only as a scrypt hash", async () => {
     await seedStaff(db, "9999");
-    const rows = db
-      .prepare("SELECT name, role, title, pin_hash FROM staff ORDER BY id")
-      .all() as {
-      name: string;
-      role: string;
-      title: string;
-      pin_hash: string;
-    }[];
+    const rows = staffRows();
     expect(
-      rows.map(({ name, role, title }) => ({ name, role, title })),
-    ).toEqual([
-      { name: "Sunita R.", role: "counselor", title: "Counselor" },
-      { name: "Dr. Mehta", role: "surgeon", title: "Surgeon" },
-    ]);
+      rows.map(({ name, role, title, department }) => ({
+        name,
+        role,
+        title,
+        department,
+      })),
+    ).toEqual(SEEDED);
+    expect(rows.map((row) => row.id)).toEqual([1, 2, 3, 4, 5, 6]);
     for (const row of rows) {
       expect(row.pin_hash).toMatch(/^scrypt\$/);
       expect(row.pin_hash).not.toContain("2026");
     }
-    expect(rows[0].pin_hash).not.toBe(rows[1].pin_hash);
-    expect(
-      (await signIn({ staffId: idOf("Sunita R."), pin: "2026" })).status,
-    ).toBe(200);
+    expect(new Set(rows.map((row) => row.pin_hash)).size).toBe(rows.length);
+    for (const { name } of SEEDED)
+      expect((await signIn({ staffId: idOf(name), pin: "2026" })).status).toBe(
+        200,
+      );
+    expect(await demoPinInUse(db)).toBe("2026");
   });
 
-  it("lists the people to pick and shows the demo PIN only while it is the demo PIN", async () => {
+  it("adds the new doctors to a volume seeded before departments and leaves the old staff alone", async () => {
+    db.exec(
+      "UPDATE procedures SET surgeon_id = NULL; DELETE FROM staff_sessions; DELETE FROM staff;",
+    );
+    const oldHash = await hashPin("2026");
+    db.prepare(
+      "INSERT INTO staff (id, name, role, title, pin_hash, pin_fails) VALUES (1, 'Sunita R.', 'counselor', 'Counselor', ?, 0), (2, 'Dr. Mehta', 'surgeon', 'Surgeon', ?, 2)",
+    ).run(oldHash, oldHash);
+    await seedStaff(db, "2026");
+    await seedStaff(db, "2026");
+    const rows = staffRows();
+    expect(
+      rows.map(({ id, name, department }) => ({ id, name, department })),
+    ).toEqual(
+      SEEDED.map(({ name, department }, i) => ({
+        id: i + 1,
+        name,
+        department,
+      })),
+    );
+    expect(rows[1]).toMatchObject({ pin_hash: oldHash, pin_fails: 2 });
+    expect(
+      (await signIn({ staffId: idOf("Dr. Reddy"), pin: "2026" })).status,
+    ).toBe(200);
+    expect(await demoPinInUse(db)).toBe("2026");
+    expect(doctorOf("gallbladder")).toBe("Dr. Mehta");
+  });
+
+  it("gives the new doctors the PIN the volume already uses, not the one in the environment", async () => {
+    db.exec(
+      "UPDATE procedures SET surgeon_id = NULL; DELETE FROM staff_sessions; DELETE FROM staff;",
+    );
+    const hospitalHash = await hashPin("4821");
+    db.prepare(
+      "INSERT INTO staff (id, name, role, title, pin_hash) VALUES (1, 'Sunita R.', 'counselor', 'Counselor', ?), (2, 'Dr. Mehta', 'surgeon', 'Surgeon', ?)",
+    ).run(hospitalHash, hospitalHash);
+    await seedStaff(db, "2026");
+    expect(
+      (await signIn({ staffId: idOf("Dr. Iyer"), pin: "4821" })).status,
+    ).toBe(200);
+    expect(
+      (await signIn({ staffId: idOf("Dr. Rao"), pin: "2026" })).status,
+    ).toBe(401);
+    expect(await demoPinInUse(db)).toBeUndefined();
+  });
+
+  it("gives every operation without a doctor to Dr. Mehta and keeps one that has a doctor", async () => {
+    expect(doctorOf("gallbladder")).toBe("Dr. Mehta");
+    const example = db
+      .prepare("SELECT slug FROM procedures WHERE slug != 'gallbladder'")
+      .all() as { slug: string }[];
+    expect(example.length).toBeGreaterThan(0);
+    for (const { slug } of example) expect(doctorOf(slug)).toBe("Dr. Mehta");
+    db.prepare(
+      "INSERT INTO procedures (slug, name_en, created_at, surgeon_id) VALUES ('knee', 'Knee replacement', ?, ?)",
+    ).run(new Date().toISOString(), idOf("Dr. Khan"));
+    db.prepare(
+      "INSERT INTO procedures (slug, name_en, created_at) VALUES ('appendix', 'Appendix removal', ?)",
+    ).run(new Date().toISOString());
+    await seedStaff(db, "2026");
+    expect(doctorOf("knee")).toBe("Dr. Khan");
+    expect(doctorOf("appendix")).toBe("Dr. Mehta");
+  });
+
+  it("returns the same person from /me as from sign-in, department included", async () => {
+    const res = await signIn({ staffId: idOf("Dr. Iyer"), pin: "2026" });
+    const signedInAs = await res.json();
+    const current = await (await me(cookieOf(res))).json();
+    expect(current).toEqual(signedInAs);
+    expect(current.department).toBe("Cardiac");
+    const counselor = await (await me(await signedIn("Sunita R."))).json();
+    expect(counselor).not.toHaveProperty("department");
+  });
+
+  it("lists the people to pick with their department and shows the demo PIN only while it is the demo PIN", async () => {
     const people = StaffPeopleSchema.parse(
       await (await app.request("/staff/people")).json(),
     );
-    expect(people).toEqual({
-      hospital: "City Hospital",
-      demoPin: "2026",
-      people: [
-        expect.objectContaining({ name: "Sunita R.", role: "counselor" }),
-        expect.objectContaining({ name: "Dr. Mehta", role: "surgeon" }),
-      ],
-    });
+    expect(people.hospital).toBe("City Hospital");
+    expect(people.demoPin).toBe("2026");
+    expect(
+      people.people.map(({ name, role, department }) => ({
+        name,
+        role,
+        department,
+      })),
+    ).toEqual(
+      SEEDED.map(({ name, role, department }) => ({
+        name,
+        role,
+        department: department ?? undefined,
+      })),
+    );
     const custom = await (
       await mount(undefined).request("/staff/people")
     ).json();

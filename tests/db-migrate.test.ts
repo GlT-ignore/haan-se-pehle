@@ -51,6 +51,8 @@ describe("openDb migration for who sent a line to the doctor", () => {
       UPDATE procedure_lines SET with_doctor = 1 WHERE id = (SELECT min(id) FROM procedure_lines);
       ALTER TABLE procedure_lines DROP COLUMN doctor_sent_by;
       ALTER TABLE procedure_lines DROP COLUMN doctor_sent_at;
+      ALTER TABLE procedures DROP COLUMN surgeon_id;
+      ALTER TABLE staff DROP COLUMN department;
       DROP TRIGGER sessions_keep_closed;
       ALTER TABLE sessions DROP COLUMN declined_at;
       ALTER TABLE sessions DROP COLUMN demo_code;
@@ -64,7 +66,7 @@ describe("openDb migration for who sent a line to the doctor", () => {
     old.close();
     const db = openDb(dir);
     try {
-      expect(db.pragma("user_version", { simple: true })).toBe(17);
+      expect(db.pragma("user_version", { simple: true })).toBe(18);
       expect(
         db
           .prepare(

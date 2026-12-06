@@ -891,6 +891,7 @@ export const copy = {
     dateLabel: "Surgery date",
     dateHelp: "The patient link works until the end of this day.",
     surgeonLabel: "Surgeon",
+    surgeonFromOperation: "The operation sets the surgeon.",
     languageLabel: "Language · भाषा",
     languageHelp:
       "Saathi speaks and listens in this language. The patient can change it on the first screen.",
@@ -1015,6 +1016,8 @@ export const copy = {
     backHome: "Back to home",
     signedInAs: (chip: string) => `You are signed in as ${chip}.`,
     whoLabel: "Who is signing in",
+    departmentLabel: "Department",
+    allDepartments: "All",
     pinLabel: "PIN",
     pinHelp: "4 to 8 digits.",
     signIn: "Sign in",
@@ -1136,6 +1139,11 @@ export const copy = {
     newTitleHi: "नया ऑपरेशन",
     nameLabel: "Operation name",
     nameHelp: "As it appears on the consent sheet.",
+    doctorLabel: "Doctor",
+    doctorPick: "Pick the doctor",
+    doctorHelp:
+      "Lines you send to the doctor go to this doctor. The doctor cannot be changed later.",
+    needDoctor: "Pick the operation's doctor.",
     sheetLabel: "Consent sheet (English)",
     choose: "Choose a file",
     chooseHelp: "PDF, .docx or .txt, up to 5 MB.",
@@ -1221,6 +1229,8 @@ export const copy = {
       `${line} is back with you. You can edit it now.`,
     keptDone: (line: string) => `You kept the words of ${line}.`,
     keepWords: "Keep these words",
+    onlyDoctor: (doctor: string) =>
+      `Only ${doctor} can keep or edit these lines.`,
     approve: (language: string, version: number) =>
       `Approve ${language} version ${version}`,
     makingLive: "Making it live...",

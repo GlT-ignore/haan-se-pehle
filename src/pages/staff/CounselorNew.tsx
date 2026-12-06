@@ -221,8 +221,9 @@ function SessionForm({
   const [left, setLeft] = useState<ReadonlySet<Input>>(new Set());
   const [tried, setTried] = useState(false);
 
-  const surgeon = surgeonId ?? surgeons[0]?.id;
   const operations = [...new Map(procedures.map((p) => [p.slug, p])).values()];
+  const doctor = operations.find((p) => p.slug === procedure)?.doctor;
+  const surgeon = doctor?.id ?? surgeonId ?? surgeons[0]?.id;
   const chosen = procedures.find(
     (p) => p.slug === procedure && p.language === language,
   );
@@ -403,20 +404,6 @@ function SessionForm({
         </Field>
       </div>
       <div className="flex flex-col gap-5 lg:flex-row lg:gap-4">
-        <Field id="surgeon" label={text.surgeonLabel}>
-          <select
-            id="surgeon"
-            value={surgeon ?? ""}
-            onChange={(e) => setSurgeonId(Number(e.target.value))}
-            className={field}
-          >
-            {surgeons.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </Field>
         <Field
           id="procedure"
           label={text.procedureLabel}
@@ -434,6 +421,34 @@ function SessionForm({
               </option>
             ))}
           </select>
+        </Field>
+        <Field
+          id="surgeon"
+          label={text.surgeonLabel}
+          help={doctor ? text.surgeonFromOperation : undefined}
+        >
+          {doctor ? (
+            <output
+              id="surgeon"
+              aria-describedby="surgeon-help"
+              className="block min-h-14 w-full rounded-2xl border-[1.5px] border-hairline bg-canvas px-5 py-3 text-xl text-ink-2"
+            >
+              {[doctor.name, doctor.department].filter(Boolean).join(" · ")}
+            </output>
+          ) : (
+            <select
+              id="surgeon"
+              value={surgeon ?? ""}
+              onChange={(e) => setSurgeonId(Number(e.target.value))}
+              className={field}
+            >
+              {surgeons.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          )}
         </Field>
       </div>
       <fieldset className="flex flex-col gap-2">

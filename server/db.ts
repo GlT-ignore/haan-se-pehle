@@ -275,6 +275,8 @@ const MIGRATIONS = [
   CREATE TRIGGER sessions_keep_closed BEFORE DELETE ON sessions
     WHEN (OLD.closed_at IS NOT NULL OR OLD.declined_at IS NOT NULL) AND OLD.is_demo = 0
     BEGIN SELECT RAISE(ABORT, 'a closed session is kept'); END;`,
+  `ALTER TABLE staff ADD COLUMN department TEXT;
+  ALTER TABLE procedures ADD COLUMN surgeon_id INTEGER REFERENCES staff(id);`,
 ];
 
 const ID_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";

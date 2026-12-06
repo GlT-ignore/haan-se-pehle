@@ -49,7 +49,14 @@ import {
   readSheet,
   SheetError,
 } from "./sheet.ts";
-import { requireStaff, staffList, type StaffEnv } from "./staff.ts";
+import {
+  doctorOf,
+  requireStaff,
+  staffById,
+  staffList,
+  type Staff,
+  type StaffEnv,
+} from "./staff.ts";
 
 const DEFAULT_CAP_RUPEES = 150;
 const LANGUAGES: Language[] = ["hi", "te", "en"];
@@ -137,6 +144,7 @@ export function operations(db: Database.Database): Operation[] {
         titleHi: title && title !== procedure.name_en ? title : undefined,
         liveAt: live?.approved_at ?? undefined,
         liveBy: live?.approved_by_name ?? undefined,
+        doctor: doctorOf(db, procedure.id),
         masterVersion: master?.master_version ?? 0,
         sourceName: master?.source_name ?? undefined,
         masterAt: master?.created_at ?? new Date().toISOString(),
@@ -216,9 +224,8 @@ export function review(
       approvedAt: loaded.approvedAt,
     },
     liveVersion: rows.find((r) => r.status === "live")?.version,
-    surgeons: staffList(db)
-      .filter((s) => s.role === "surgeon")
-      .map((s) => s.name),
+    surgeons: surgeonsFor(db, loaded.procedureId),
+    doctor: doctorOf(db, loaded.procedureId),
     lines: versionLines(db, row.id).map((line) => {
       const slot = slots.get(line.key);
       return {
@@ -242,7 +249,26 @@ export function review(
   };
 }
 
-function heldLines(db: Database.Database): HeldLine[] {
+function surgeonsFor(db: Database.Database, procedureId: number): string[] {
+  const doctor = doctorOf(db, procedureId);
+  if (doctor) return [doctor.name];
+  return staffList(db)
+    .filter((s) => s.role === "surgeon")
+    .map((s) => s.name);
+}
+
+function notTheDoctor(
+  db: Database.Database,
+  procedureId: number,
+  staff: Staff,
+): string | undefined {
+  const doctor = doctorOf(db, procedureId);
+  return doctor && doctor.id !== staff.id
+    ? `Only ${doctor.name} can keep or edit this line.`
+    : undefined;
+}
+
+function heldLines(db: Database.Database, surgeonId: number): HeldLine[] {
   const rows = db
     .prepare(
       `SELECT l.id, l.line_key, l.version_id, v.procedure_id, p.name_en, v.language, v.version,
@@ -252,9 +278,10 @@ function heldLines(db: Database.Database): HeldLine[] {
        JOIN procedures p ON p.id = v.procedure_id
        LEFT JOIN staff s ON s.id = l.doctor_sent_by
        WHERE l.with_doctor = 1 AND v.status = 'review'
+         AND (p.surgeon_id = ? OR p.surgeon_id IS NULL)
        ORDER BY l.doctor_sent_at, l.id`,
     )
-    .all() as {
+    .all(surgeonId) as {
     id: number;
     line_key: string;
     version_id: number;
@@ -399,6 +426,7 @@ export function liveProcedures(db: Database.Database): LiveProcedure[] {
             language: v.language,
             version: v.version,
             title: v.content.title,
+            doctor: doctorOf(db, v.procedureId),
           },
         ]
       : [],
@@ -428,7 +456,9 @@ export function procedureRoutes(
 
   api.get("/", (c) => c.json(operations(db)));
 
-  api.get("/held", requireStaff(db, "surgeon"), (c) => c.json(heldLines(db)));
+  api.get("/held", requireStaff(db, "surgeon"), (c) =>
+    c.json(heldLines(db, c.var.staff.id)),
+  );
 
   // The file comes as the raw body with its name in a header: no form parsing, and the size cap applies as it streams.
   api.post(
@@ -451,13 +481,17 @@ export function procedureRoutes(
           new Uint8Array(await c.req.arrayBuffer()),
         );
         keepSheet(sheet);
+        const master = masterBySha(db, sheet.sha256);
         const info: SheetInfo = {
           name: sheet.name,
           sha256: sheet.sha256,
           pages: sheet.pages,
           words: sheet.words,
           characters: sheet.characters,
-          existing: masterBySha(db, sheet.sha256),
+          existing: master && {
+            ...master,
+            doctor: doctorOf(db, master.procedureId),
+          },
         };
         return c.json(info);
       } catch (error) {
@@ -474,18 +508,29 @@ export function procedureRoutes(
       return c.json(
         {
           error:
-            "Send the sheet, an operation name, at least one language and one voice.",
+            "Send the sheet, an operation name, a doctor, at least one language and one voice.",
         },
         400,
       );
+    if (staffById(db, parsed.data.surgeonId)?.role !== "surgeon")
+      return c.json({ error: "Pick the operation's doctor." }, 400);
     const example = procedureByName(db, EXAMPLE_NAME);
-    if (example && procedureByName(db, parsed.data.name)?.id === example.id)
+    const named = procedureByName(db, parsed.data.name);
+    if (example && named?.id === example.id)
       return c.json(
         { error: "That name belongs to the example. Use another name." },
         409,
       );
+    const owner = named && doctorOf(db, named.id);
+    if (named && owner && owner.id !== parsed.data.surgeonId)
+      return c.json(
+        {
+          error: `${named.nameEn} is ${owner.name}'s operation. Pick ${owner.name} or use a new name.`,
+        },
+        409,
+      );
     if (sarvamMode() === "keyless") return c.json(KEY_NOT_SET, 503);
-    const { sha256, name, languages, voices } = parsed.data;
+    const { sha256, name, languages, voices, surgeonId } = parsed.data;
     const sheet = keptSheet(sha256);
     if (!sheet)
       return c.json(
@@ -518,7 +563,7 @@ export function procedureRoutes(
         409,
       );
     const procedureId =
-      procedureByName(db, name)?.id ?? createProcedure(db, name);
+      procedureByName(db, name)?.id ?? createProcedure(db, name, surgeonId);
     const runId = startRun(db, {
       procedureId,
       sheet,
@@ -597,6 +642,9 @@ export function procedureRoutes(
     // Refused before the paid check: the surgeon has this line until it is taken back.
     if (line.withDoctor && staff.role !== "surgeon")
       return c.json(WITH_DOCTOR, 409);
+    const elsewhere =
+      staff.role === "surgeon" && notTheDoctor(db, version.procedureId, staff);
+    if (elsewhere) return c.json({ error: elsewhere }, 403);
     try {
       const { spentPaise } = await editLine(db, {
         line,
@@ -631,14 +679,14 @@ export function procedureRoutes(
 
   function holdLine(
     c: Context<StaffEnv>,
-    change: (line: LineRow) => Response | undefined,
+    change: (line: LineRow, procedureId: number) => Response | undefined,
   ) {
     return db.transaction(() => {
       const line = lineById(db, id(c));
       const version = line && loadVersion(db, line.versionId);
       if (!line || !version) return c.json(NOT_FOUND, 404);
       if (version.status !== "review") return c.json(LOCKED, 409);
-      return change(line) ?? c.body(null, 204);
+      return change(line, version.procedureId) ?? c.body(null, 204);
     })();
   }
 
@@ -666,7 +714,7 @@ export function procedureRoutes(
 
   // A page loaded before a take back still shows Keep; keeping words nobody sent would write a false note.
   api.post("/lines/:id{[0-9]+}/keep", requireStaff(db, "surgeon"), (c) =>
-    holdLine(c, (line) => {
+    holdLine(c, (line, procedureId) => {
       if (!line.withDoctor)
         return c.json(
           {
@@ -675,6 +723,8 @@ export function procedureRoutes(
           },
           409,
         );
+      const elsewhere = notTheDoctor(db, procedureId, c.var.staff);
+      if (elsewhere) return c.json({ error: elsewhere }, 403);
       const note = [
         line.note,
         `${c.var.staff.name} read this line and kept the words.`,

@@ -209,6 +209,7 @@ const StaffPersonSchema = z.object({
   name: z.string().min(1),
   role: StaffRoleSchema,
   title: z.string().min(1),
+  department: z.string().min(1).optional(),
 });
 
 // demoPin is sent only while the server still uses the demo PIN, so a hospital's own PIN is never shown.
@@ -217,6 +218,13 @@ export const StaffPeopleSchema = z.object({
   demoPin: z.string().optional(),
   people: z.array(StaffPersonSchema),
 });
+
+export const DoctorSchema = StaffPersonSchema.pick({
+  id: true,
+  name: true,
+  department: true,
+});
+export type Doctor = z.infer<typeof DoctorSchema>;
 
 export const StaffMeSchema = StaffPersonSchema.extend({
   chip: z.string().min(1),
@@ -230,6 +238,7 @@ export const LiveProcedureSchema = z.object({
   language: LanguageSchema,
   version: z.number().int(),
   title: Text,
+  doctor: DoctorSchema.optional(),
 });
 
 const ModeSchema = z.enum(["sarvam", "keyless"]);
@@ -359,6 +368,7 @@ export const CounselorSessionRowSchema = z.object({
   surgeryDate: z.string().optional(),
   status: SessionStatusSchema,
   createdAt: z.string().min(1),
+  doctor: DoctorSchema.optional(),
 });
 
 export const CounselorSessionSchema = z.object({
@@ -647,6 +657,7 @@ export const OperationSchema = z.object({
   titleHi: z.string().optional(),
   liveAt: z.string().optional(),
   liveBy: z.string().optional(),
+  doctor: DoctorSchema.optional(),
   masterVersion: z.number().int(),
   sourceName: z.string().optional(),
   masterAt: z.string().min(1),
@@ -681,6 +692,7 @@ export const SheetInfoSchema = z.object({
       procedureId: z.number().int(),
       nameEn: z.string().min(1),
       masterVersion: z.number().int(),
+      doctor: DoctorSchema.optional(),
     })
     .optional(),
 });
@@ -697,6 +709,7 @@ const OperationName = z
 export const GenerateBody = z.object({
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
   name: OperationName,
+  surgeonId: z.number().int().positive(),
   languages: z
     .array(LanguageSchema)
     .min(1)
@@ -754,6 +767,7 @@ export const ReviewSchema = z.object({
   }),
   liveVersion: z.number().int().optional(),
   surgeons: z.array(z.string()),
+  doctor: DoctorSchema.optional(),
   lines: z.array(ReviewLineSchema),
 });
 

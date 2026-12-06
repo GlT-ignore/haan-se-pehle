@@ -151,6 +151,10 @@ describe("creating a conversation", () => {
     [{ age: 15 }, "A patient under 18 needs a guardian."],
     [{ surgeonId: 1 }, "Pick a surgeon from the list."],
     [
+      { surgeonId: 3 },
+      "This operation's doctor is Dr. Mehta. Reload the form.",
+    ],
+    [
       { phone: "1234567890" },
       "Enter a 10-digit mobile number that starts with 6, 7, 8 or 9.",
     ],
@@ -310,6 +314,18 @@ describe("the desk", () => {
       ["Asha", "not_started"],
     ]);
     expect(list[0]?.procedure).toBe("Laparoscopic gallbladder removal");
+    expect(list[0]?.doctor).toEqual({
+      id: 2,
+      name: "Dr. Mehta",
+      department: "General surgery",
+    });
+  });
+
+  it("takes any surgeon for an operation that has no doctor", async () => {
+    db.prepare(
+      "UPDATE procedures SET surgeon_id = NULL WHERE slug = 'gallbladder'",
+    ).run();
+    expect((await create({ surgeonId: 3 })).status).toBe(201);
   });
 
   it("shows locked and closed first in the status", async () => {

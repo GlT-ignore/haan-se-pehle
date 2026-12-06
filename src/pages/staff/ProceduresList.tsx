@@ -1,6 +1,11 @@
 import { Fragment, useEffect, useState } from "react";
 import { Link } from "react-router";
 import type { Operation, StaffMe } from "../../../shared/schema.ts";
+import {
+  DepartmentChips,
+  departmentsOf,
+  inDepartment,
+} from "../../components/DepartmentChips.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { card, focus, pill } from "../../components/styles.ts";
 import { copy } from "../../copy.ts";
@@ -48,6 +53,8 @@ function OperationRow({ operation }: { operation: Operation }) {
     waiting ?? operation.languages.find((l) => l.status !== "generating");
   const run = operation.run;
   const facts = [
+    operation.doctor?.name,
+    operation.doctor?.department,
     operation.masterVersion > 0 && text.master(operation.masterVersion),
     operation.sourceName?.split("/").at(-1),
     operation.liveAt &&
@@ -132,7 +139,15 @@ export function ProceduresList({
   const [loaded, setOperations] = useState<Operation[] | undefined>();
   const operations = given ?? loaded;
   const [failed, setFailed] = useState(false);
+  const [department, setDepartment] = useState<string | undefined>();
   const running = operations?.some((o) => o.run?.status === "running");
+  const departments = departmentsOf(operations?.map((o) => o.doctor) ?? []);
+  const shown =
+    department !== undefined &&
+    departments.length > 1 &&
+    departments.includes(department)
+      ? department
+      : undefined;
 
   useEffect(() => {
     if (given) return;
@@ -185,11 +200,18 @@ export function ProceduresList({
         <p className="text-ink-3">{copy.staff.refreshError}</p>
       )}
       {!failed && !operations && <p role="status">{text.loading}</p>}
+      <DepartmentChips
+        departments={departments}
+        value={shown}
+        onChange={setDepartment}
+      />
       {operations && operations.length > 0 && (
         <ul className={`${card} divide-y divide-hairline p-5 lg:p-8`}>
-          {operations.map((operation) => (
-            <OperationRow key={operation.id} operation={operation} />
-          ))}
+          {operations
+            .filter((operation) => inDepartment(operation.doctor, shown))
+            .map((operation) => (
+              <OperationRow key={operation.id} operation={operation} />
+            ))}
         </ul>
       )}
     </ProceduresShell>

@@ -108,12 +108,11 @@ export function tourRoutes(
   api.get("/hospital", (c) => {
     const { example, ids } = seeded();
     if (!example) return c.json({ error: "The example is missing." }, 500);
+    const surgeon = staffList(db).find((p) => p.role === "surgeon");
     const hospital: TourHospital = {
       hospital: settings.hospitalName,
       operations: operations(db).filter((o) => ids.has(o.id)),
-      surgeons: staffList(db)
-        .filter((p) => p.role === "surgeon")
-        .map(({ id, name }) => ({ id, name })),
+      surgeons: surgeon ? [{ id: surgeon.id, name: surgeon.name }] : [],
       live: liveProcedures(db).filter((p) => p.slug === DEFAULT_PROCEDURE),
       exampleId: example.id,
     };
