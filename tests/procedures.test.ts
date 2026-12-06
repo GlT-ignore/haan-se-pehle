@@ -1064,6 +1064,30 @@ describe("review", () => {
     ).toMatchObject({ text: line.text, withDoctor: true });
   });
 
+  it("tries a Sarvam call again after a 429, and not after a 504", async () => {
+    const counselor = await cookie("counselor");
+    const hernia = procedureByName(db, EXAMPLE_NAME)?.id ?? 0;
+    const line = lineOf(
+      await reviewOf(counselor, hernia, "te"),
+      "risks.risks-l6",
+    );
+    const edit = () =>
+      call(counselor, "POST", `/lines/${line.id}/edit`, {
+        text: "[te-IN] new words",
+      });
+    fetchMock.mockImplementationOnce(
+      async () => new Response("{}", { status: 504 }),
+    );
+    expect((await edit()).status).toBe(502);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fetchMock.mockClear();
+    fetchMock.mockImplementationOnce(
+      async () => new Response("{}", { status: 429 }),
+    );
+    expect((await edit()).status).toBe(200);
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(fetchMock.mock.calls[0]?.[0]);
+  });
+
   it("clears the hold when the surgeon edits the held line, and notes who changed it", async () => {
     const counselor = await cookie("counselor");
     const surgeon = await cookie("surgeon");

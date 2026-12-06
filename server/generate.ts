@@ -46,8 +46,10 @@ import type { Sheet } from "./sheet.ts";
 const BASE_URL = "https://api.sarvam.ai";
 const CHAT_TIMEOUT_MS = 180_000;
 const TRANSLATE_TIMEOUT_MS = 30_000;
-const PARALLEL_CALLS = 4;
-const RETRIES = 2;
+const PARALLEL_CALLS = 2;
+const RETRIES = 4;
+const RETRY_CAP_MS = 60_000;
+const RETRY_STATUSES = new Set([429, 500, 502, 503]);
 const VOICES: Voice[] = ["ishita", "ashutosh"];
 const LANGUAGE_NAMES: Record<Language, string> = {
   hi: "Hindi",
@@ -88,6 +90,21 @@ function apiKey(): string {
 const pause = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+// Sarvam's retry guide: only these statuses, 1 s doubling to at most 60 s, 5 tries in all, Retry-After when sent (docs.sarvam.ai/api/getting-started/errors-troubleshooting).
+export function retryDelay(
+  status: number | undefined,
+  attempt: number,
+  retryAfter: string | undefined,
+): number | undefined {
+  if (status !== undefined && !RETRY_STATUSES.has(status)) return undefined;
+  if (attempt >= RETRIES) return undefined;
+  const asked =
+    retryAfter !== undefined && /^\d+$/.test(retryAfter.trim())
+      ? Number(retryAfter) * 1000
+      : 0;
+  return Math.min(asked > 0 ? asked : 1000 * 2 ** attempt, RETRY_CAP_MS);
+}
+
 // Only the path and status reach the log: a Sarvam error body can quote the sheet text.
 async function post(
   path: string,
@@ -97,6 +114,7 @@ async function post(
   const key = apiKey();
   for (let attempt = 0; ; attempt++) {
     let status: number | undefined;
+    let retryAfter: string | undefined;
     try {
       const res = await fetch(`${BASE_URL}${path}`, {
         method: "POST",
@@ -109,18 +127,19 @@ async function post(
       });
       if (res.ok) return await res.json();
       status = res.status;
+      retryAfter = res.headers.get("retry-after") ?? undefined;
     } catch (error) {
       if (error instanceof SyntaxError)
         throw new CallError(`Sarvam ${path} sent a body that is not JSON`);
     }
-    const retry = status === undefined || status === 429 || status >= 500;
-    if (!retry || attempt >= RETRIES)
+    const wait = retryDelay(status, attempt, retryAfter);
+    if (wait === undefined)
       throw new CallError(
         status === undefined
           ? `Sarvam ${path} did not answer`
           : `Sarvam ${path} returned ${status}`,
       );
-    await pause(1500 * (attempt + 1));
+    await pause(wait);
   }
 }
 
