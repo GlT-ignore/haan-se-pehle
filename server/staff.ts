@@ -120,6 +120,15 @@ export async function seedStaff(
     db.prepare(
       "UPDATE procedures SET surgeon_id = (SELECT id FROM staff WHERE role = 'surgeon' ORDER BY id LIMIT 1) WHERE surgeon_id IS NULL",
     ).run();
+    // A conversation made before each one named a doctor has none, and the surgeon list shows those to every surgeon.
+    // A closed one stays with the surgeon who signed it.
+    db.prepare(
+      `UPDATE sessions SET surgeon_id = COALESCE(
+         closed_by,
+         (SELECT p.surgeon_id FROM procedure_versions v JOIN procedures p ON p.id = v.procedure_id
+          WHERE v.id = sessions.procedure_version_id))
+       WHERE surgeon_id IS NULL`,
+    ).run();
   })();
 }
 
