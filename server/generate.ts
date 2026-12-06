@@ -6,6 +6,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import type Database from "better-sqlite3";
 import { z } from "zod";
 import {
@@ -61,18 +62,26 @@ export class CapReached extends Error {
   name = "CapReached";
 }
 
+export class TimeUpError extends Error {
+  name = "TimeUpError";
+}
+
 class CallError extends Error {
   name = "CallError";
 }
 
 // Spend is counted before each call, at its most, so a run stops before the call that would pass the cap.
+// An edit's time limit rides on the meter because the meter already reaches every call and every wait to try again.
 class Meter {
   spent = 0;
   readonly cap: number;
-  constructor(cap: number) {
+  readonly deadline: AbortSignal | undefined;
+  constructor(cap: number, deadline?: AbortSignal) {
     this.cap = cap;
+    this.deadline = deadline;
   }
   reserve(paise: number): void {
+    if (this.deadline?.aborted) throw new TimeUpError();
     if (this.spent + paise > this.cap) throw new CapReached();
     this.spent += paise;
   }
@@ -87,8 +96,13 @@ function apiKey(): string {
   return key;
 }
 
-const pause = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
+async function pause(ms: number, deadline: AbortSignal | undefined) {
+  try {
+    await sleep(ms, undefined, { signal: deadline });
+  } catch {
+    throw new TimeUpError();
+  }
+}
 
 // Sarvam's retry guide: only these statuses, 1 s doubling to at most 60 s, 5 tries in all, Retry-After when sent (docs.sarvam.ai/api/getting-started/errors-troubleshooting).
 export function retryDelay(
@@ -110,6 +124,7 @@ async function post(
   path: string,
   body: object,
   timeoutMs: number,
+  deadline: AbortSignal | undefined,
 ): Promise<unknown> {
   const key = apiKey();
   for (let attempt = 0; ; attempt++) {
@@ -123,12 +138,15 @@ async function post(
           "content-type": "application/json",
         },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: deadline
+          ? AbortSignal.any([AbortSignal.timeout(timeoutMs), deadline])
+          : AbortSignal.timeout(timeoutMs),
       });
       if (res.ok) return await res.json();
       status = res.status;
       retryAfter = res.headers.get("retry-after") ?? undefined;
     } catch (error) {
+      if (deadline?.aborted) throw new TimeUpError();
       if (error instanceof SyntaxError)
         throw new CallError(`Sarvam ${path} sent a body that is not JSON`);
     }
@@ -139,7 +157,7 @@ async function post(
           ? `Sarvam ${path} did not answer`
           : `Sarvam ${path} returned ${status}`,
       );
-    await pause(wait);
+    await pause(wait, deadline);
   }
 }
 
@@ -219,6 +237,7 @@ async function translate(
         numerals_format: "international",
       },
       TRANSLATE_TIMEOUT_MS,
+      meter.deadline,
     );
     const parsed = TranslateResponse.safeParse(json);
     if (!parsed.success)
@@ -282,6 +301,7 @@ ${JSON.stringify(input.example)}`;
         max_tokens: input.maxTokens,
       },
       CHAT_TIMEOUT_MS,
+      meter.deadline,
     );
     const parsed = ChatResponse.safeParse(json);
     if (!parsed.success)
@@ -319,11 +339,15 @@ async function speak(
   voice: Voice,
 ): Promise<Buffer> {
   meter.reserve(speechPaise(text.length));
-  const result = await tts(text, { language, voice });
-  if (result.kind === "ok") return result.audio;
-  throw new CallError(
-    result.kind === "keyless" ? "Sarvam key not set" : result.message,
-  );
+  for (let attempt = 0; ; attempt++) {
+    const result = await tts(text, { language, voice }, meter.deadline);
+    if (result.kind === "ok") return result.audio;
+    if (meter.deadline?.aborted) throw new TimeUpError();
+    if (result.kind === "keyless") throw new CallError("Sarvam key not set");
+    const wait = retryDelay(result.status, attempt, result.retryAfter);
+    if (wait === undefined) throw new CallError(result.message);
+    await pause(wait, meter.deadline);
+  }
 }
 
 const STRUCTURE_INSTRUCTIONS = [
@@ -964,6 +988,7 @@ export async function editLine(
     capPaise: number;
     // The surgeon's name when a surgeon edits: saving a line sent to them answers the hold.
     surgeon?: string;
+    deadline: AbortSignal;
   },
 ): Promise<{ spentPaise: number }> {
   const { line, version, text, surgeon } = input;
@@ -975,7 +1000,7 @@ export async function editLine(
   slot.text[language] = text;
   // Ashutosh's own Hindi form belonged to the old words.
   if (language === "hi") delete slot.text.hiMale;
-  const meter = new Meter(input.capPaise);
+  const meter = new Meter(input.capPaise, input.deadline);
   let backText: string | undefined = language === "en" ? text : undefined;
   let verdict: Verdict = {
     check: "to_check",

@@ -15,7 +15,8 @@ import {
 } from "../shared/schema.ts";
 import { RefusedError, REQUEST_TIMEOUT_MS } from "./api.ts";
 
-// A Sarvam check of one edited line runs a translation, a model call and up to two clips.
+// A Sarvam check of one edited line runs a translation, a model call and up to two clips. The server stops
+// sooner (EDIT_LIMIT_MS in server/procedures-routes.ts), so it always answers before this.
 const EDIT_TIMEOUT_MS = 90_000;
 const ErrorBody = z.object({ error: z.string().min(1) });
 

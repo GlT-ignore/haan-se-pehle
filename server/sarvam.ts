@@ -5,7 +5,12 @@ const BASE_URL = "https://api.sarvam.ai";
 const TIMEOUT_MS = 8_000;
 
 type Keyless = { kind: "keyless" };
-type Failed = { kind: "error"; status: number | undefined; message: string };
+type Failed = {
+  kind: "error";
+  status: number | undefined;
+  message: string;
+  retryAfter?: string;
+};
 
 export type SttResult =
   | Keyless
@@ -49,8 +54,11 @@ async function post(
   path: string,
   key: string,
   body: FormData | object,
+  deadline?: AbortSignal,
 ): Promise<{ kind: "ok"; json: unknown } | Failed> {
   const isForm = body instanceof FormData;
+  // Kept for a failure after Sarvam answered, so a retry never asks again for an answer already paid for.
+  let status: number | undefined;
   try {
     const res = await fetch(`${BASE_URL}${path}`, {
       method: "POST",
@@ -59,21 +67,27 @@ async function post(
         ...(isForm ? {} : { "content-type": "application/json" }),
       },
       body: isForm ? body : JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: deadline
+        ? AbortSignal.any([AbortSignal.timeout(TIMEOUT_MS), deadline])
+        : AbortSignal.timeout(TIMEOUT_MS),
     });
+    status = res.status;
     if (!res.ok)
-      return fail(
-        `Sarvam ${path} returned ${res.status}`,
-        res.status,
-        await errorCode(res),
-      );
+      return {
+        ...fail(
+          `Sarvam ${path} returned ${res.status}`,
+          res.status,
+          await errorCode(res),
+        ),
+        retryAfter: res.headers.get("retry-after") ?? undefined,
+      };
     return { kind: "ok", json: await res.json() };
   } catch (error) {
     // A parse message quotes the body and a bad header message quotes the key, so only the error name is logged.
     let detail = "unknown error";
     if (error instanceof SyntaxError) detail = "body is not JSON";
     else if (error instanceof Error) detail = error.name;
-    return fail(`Sarvam ${path} request threw`, undefined, detail);
+    return fail(`Sarvam ${path} request threw`, status, detail);
   }
 }
 
@@ -112,20 +126,27 @@ const TtsResponse = z.object({ audios: z.array(z.string().min(1)).min(1) });
 export async function tts(
   text: string,
   speech: { language: Language; voice: string },
+  deadline?: AbortSignal,
 ): Promise<TtsResult> {
   const key = apiKey();
   if (!key) return { kind: "keyless" };
-  const res = await post("/text-to-speech", key, {
-    text,
-    language_code: `${speech.language}-IN`,
-    model: "bulbul:v3",
-    speaker: speech.voice,
-    output_audio_codec: "mp3",
-    pace: 1,
-  });
+  const res = await post(
+    "/text-to-speech",
+    key,
+    {
+      text,
+      language_code: `${speech.language}-IN`,
+      model: "bulbul:v3",
+      speaker: speech.voice,
+      output_audio_codec: "mp3",
+      pace: 1,
+    },
+    deadline,
+  );
   if (res.kind === "error") return res;
   const parsed = TtsResponse.safeParse(res.json);
-  if (!parsed.success) return fail("Sarvam TTS returned an unexpected body");
+  if (!parsed.success)
+    return fail("Sarvam TTS returned an unexpected body", 200);
   return {
     kind: "ok",
     audio: Buffer.from(parsed.data.audios[0], "base64"),

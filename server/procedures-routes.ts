@@ -23,6 +23,7 @@ import {
   runInProgress,
   runStep,
   startRun,
+  TimeUpError,
 } from "./generate.ts";
 import { jsonLimit, limitBody, readBody, requireJson } from "./http.ts";
 import {
@@ -59,6 +60,9 @@ import {
 } from "./staff.ts";
 
 const DEFAULT_CAP_RUPEES = 150;
+// Under the browser's wait for an edit (EDIT_TIMEOUT_MS in src/procedures-api.ts), so the counselor always hears what
+// happened.
+const EDIT_LIMIT_MS = 75_000;
 const LANGUAGES: Language[] = ["hi", "te", "en"];
 const EXAMPLE_SHEET = new URL("../content/hernia-sheet.txt", import.meta.url);
 
@@ -653,11 +657,19 @@ export function procedureRoutes(
         staffId: staff.id,
         capPaise,
         surgeon: staff.role === "surgeon" ? staff.name : undefined,
+        deadline: AbortSignal.timeout(EDIT_LIMIT_MS),
       });
       return c.json({ spentPaise });
     } catch (error) {
       if (error instanceof LockedError) return c.json(LOCKED, 409);
       if (error instanceof HeldError) return c.json(WITH_DOCTOR, 409);
+      if (error instanceof TimeUpError) {
+        console.error("Line edit check stopped at the time limit");
+        return c.json(
+          { error: "This took too long. Nothing was saved; try again." },
+          504,
+        );
+      }
       if (error instanceof CapReached)
         return c.json(
           { error: "This check would go over the cap for one run." },
